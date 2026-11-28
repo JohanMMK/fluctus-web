@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS LEAD GENERATOR — KAART PER GEMEENTE  v1.12.0
+     ENERGIE-COMPAS LEAD GENERATOR — KAART PER GEMEENTE  v1.13.0
+     v1.13.0 (29-11, Johan): «🔌 Laadpleinstudie» in de fiche voor ELKE adviseur → destination-rapport (AC / AC+DC,
+       concessie of eigen investering) in een nieuw tabblad, met de bedrijven die de parking gebruiken. «🏢 Wie gebruikt de
+       parking?» → bedrijven binnen 120 m (Google Places Nearby): naam, type, adres, telefoon, website, aantal reviews.
+       Enkel in het geheugen getoond (niet lokaal bewaard); de server logt «parking_gebruikers» en «destination_rapport».
      v1.12.0 (28-11, Johan): fiche sluiten — vaste kopbalk «✕ Sluiten — terug naar de lijst» (blijft zichtbaar bij scrollen),
        knop onderaan en Esc. EIGEN LOCATIE: klik op de kaart (gebouw/luchtfoto) of op een MS-cabine → «📍 Bekijk & verrijk
        deze plek» → adres via Nominatim, fiche met dichtste cabine + laadpalen, verrijken zoekt «bedrijf» binnen ± 200 m.
@@ -870,15 +874,71 @@
         (LP_GELADEN ? (s._lp ? '<div>🔌 <b>' + s._lpPt + '</b> bestaande laadpunt' + (s._lpPt === 1 ? '' : 'en') + ' op ' + s._lp + ' locatie' + (s._lp === 1 ? '' : 's') + ' ≤' + LP_STRAAL + ' m' + (s._lpDc ? ' (waarvan ' + s._lpDc + ' DC)' : '') + ' — dichtste op ' + nf(s._lpM) + ' m</div>'
                                 : '<div>🔌 Geen bestaande laadpalen ≤' + LP_STRAAL + ' m</div>') : '') +
         (st ? '<div class="ok">' + (st.status === 'lead' ? '⭐ Genoteerd als lead' : '✕ Gemarkeerd als geen lead') + (st.opm ? ' — ' + esc(st.opm) : '') + '</div>' : '') +
-        vrHtml(s) + vlParkingHtml(s) +
+        vrHtml(s) + vlParkingHtml(s) + gebHtml(s) +
         '<textarea rows="2" placeholder="Opmerking (bedrijf, contact, waarom interessant…)" data-act="opm">' + esc(st && st.opm || '') + '</textarea>' +
         '<div class="btns">' +
           '<button class="lead" data-act="lead">⭐ Noteren als lead</button>' +
           ((VR[s._id] || VLG.bySite[s._id]) ? '' : '<button class="vrk" data-act="verrijk" title="Telefoon, website en zonpotentieel van het dak opzoeken (Google)"' + (VR_BEZIG[s._id] ? ' disabled' : '') + '>📞 Verrijken</button>') +
           '<button data-act="geen">✕ Geen lead</button>' +
+          '<button class="dest" data-act="dest" title="Destination-charging rapport: AC en AC+DC, concessie of eigen investering, wie de parking gebruikt"' + (DEST_BEZIG[s._id] ? ' disabled' : '') + '>' + (DEST_BEZIG[s._id] ? '⏳ Rapport wordt gemaakt…' : '🔌 Laadpleinstudie') + '</button>' +
+          (GEB[s._id] ? '' : '<button data-act="geb" title="Bedrijven rond de parking met telefoon en website (Google)"' + (GEB_BEZIG[s._id] ? ' disabled' : '') + '>' + (GEB_BEZIG[s._id] ? '⏳ Zoeken…' : '🏢 Wie gebruikt de parking?') + '</button>') +
           '<a class="bt" data-act="gmaps" href="' + gm + '" target="_blank" rel="noopener">📍 Google Maps</a>' +
           '<a class="bt" data-act="streetview" href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=' + s.lat + ',' + s.lng + '" target="_blank" rel="noopener">👁 Street View</a>' +
         '</div></div>';
+    }
+    // v1.13.0 — WIE GEBRUIKT DE PARKING + LAADPLEINSTUDIE (destination-rapport) voor elke adviseur
+    var GEB = {}, GEB_BEZIG = {}, DEST_BEZIG = {};   // GEB enkel in het geheugen (Google-inhoud niet lokaal bewaren)
+    function gebHtml(s){
+      var g = GEB[s._id]; if (!g) return '';
+      if (!g.ok) return '<div class="vr" style="margin-top:6px">🏢 ' + esc(g.melding || 'Niet gelukt.') + '</div>';
+      var L = g.lijst || [];
+      var rij = function(d){
+        var tel = d.telefoon ? ' · <a href="tel:' + esc(String(d.telefoon).replace(/[^0-9+]/g, '')) + '">' + esc(d.telefoon) + '</a>' : '';
+        var web = d.website ? ' · <a href="' + esc(d.website) + '" target="_blank" rel="noopener">website</a>' : '';
+        var rev = d.reviews != null ? ' · ' + nf(d.reviews) + ' reviews' : '';
+        return '<div style="padding:4px 0;border-top:1px solid #e3e8ef"><b>' + (d.maps ? '<a href="' + esc(d.maps) + '" target="_blank" rel="noopener">' + esc(d.naam || '—') + '</a>' : esc(d.naam || '—')) + '</b>' +
+               ' <span class="m">' + esc(d.type || '') + (d.afstand_m != null ? ' · ' + d.afstand_m + ' m' : '') + '</span>' +
+               '<div class="m">' + esc(d.adres || '') + tel + web + rev + '</div></div>';
+      };
+      return '<div class="vr" style="margin-top:6px"><b>🏢 Wie gebruikt de parking?</b> <span class="m">binnen ' + (g.straal || 120) + ' m</span>' +
+             (L.length ? L.map(rij).join('') : '<div class="m">Geen bedrijven gevonden rond de parking.</div>') +
+             '<div class="m" style="margin-top:3px">Bron: Google' + (g.cache ? ' (al opgehaald, gratis)' : '') + ' · reviews = indicatie van bezoek, geen telling</div></div>';
+    }
+    function gebOphalen(s){
+      if (GEB_BEZIG[s._id]) return; GEB_BEZIG[s._id] = true; herteken(s);
+      verseToken().then(function(t){
+        return fetch(PROXY_BASE + '/api/leadgen/gebruikers', { method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + t },
+          body: JSON.stringify({ lat: s.lat, lng: s.lng, straal: 120, site: s.n || '', site_id: s._id, slug: SLUG, gemeente: GEM }) });
+      }).then(function(r){ return r.json().catch(function(){ return { ok:false, melding:'HTTP ' + r.status }; }); })
+        .then(function(j){ GEB[s._id] = j; }, function(e){ GEB[s._id] = { ok:false, melding: e.message }; })
+        .then(function(){ delete GEB_BEZIG[s._id]; herteken(s); });
+    }
+    function destType(s){
+      var t = String(s.t || '').toLowerCase();
+      if (/sport|stadium|pitch|swim|fitness/.test(t)) return 'sport';
+      if (/school|college|university|kindergarten/.test(t)) return 'school';
+      if (/hospital|clinic|nursing|care|zorg/.test(t)) return 'zorg';
+      return 'geen';
+    }
+    function destRapport(s){
+      if (DEST_BEZIG[s._id]) return;
+      var w = window.open('', '_blank');   // synchroon openen (geen pop-upblokkering), nadien vullen
+      if (w){ try { w.document.write('<!doctype html><title>Laadpleinstudie…</title><body style="font:15px Arial;padding:40px;color:#1F3864">⏳ Laadpleinstudie voor ' + esc(s.n || 'deze locatie') + ' wordt gemaakt… (± 20 s)</body>'); } catch(_){} }
+      DEST_BEZIG[s._id] = true; herteken(s);
+      verseToken().then(function(t){
+        return fetch(PROXY_BASE + '/api/destination-rapport', { method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + t },
+          body: JSON.stringify({ naam: s.n || 'Locatie', type: destType(s), lat: s.lat, lng: s.lng, gemeente: GEM, plaatsen: s.p || 0, site_id: s._id, slug: SLUG, bron: 'gemeentekaart' }) });
+      }).then(function(r){
+        if (!r.ok) return r.json().catch(function(){ return {}; }).then(function(j){ throw new Error(j.melding || j.error || ('HTTP ' + r.status)); });
+        return r.text();
+      }).then(function(html){
+        if (w){ try { w.document.open(); w.document.write(html); w.document.close(); } catch(_){ w.location = URL.createObjectURL(new Blob([html], { type:'text/html' })); } }
+        else window.open(URL.createObjectURL(new Blob([html], { type:'text/html' })), '_blank');
+        status(w ? '🔌 Laadpleinstudie geopend in een nieuw tabblad' : '🔌 Laadpleinstudie klaar — sta pop-ups toe', 4000);
+      }).catch(function(e){
+        if (w){ try { w.close(); } catch(_){} }
+        status('✗ Laadpleinstudie mislukt: ' + String(e.message).slice(0, 80), 6000);
+      }).then(function(){ delete DEST_BEZIG[s._id]; herteken(s); });
     }
     function siteDetails(s){
       return { site: s.n || '', plaatsen: s.p || 0, type: s.t || '', band: !!s.o, lat: rnd(s.lat, 5), lng: rnd(s.lng, 5),
@@ -1065,6 +1125,8 @@
       var d = siteDetails(s);
       if (act === 'gmaps' || act === 'streetview'){ log(act === 'gmaps' ? 'google_maps_klik' : 'streetview_klik', d, s.n); return; }
       if (act === 'verrijk'){ gpVerrijk(s); return; }
+      if (act === 'dest'){ destRapport(s); return; }
+      if (act === 'geb'){ gebOphalen(s); return; }
       if (act === 'vr_force'){ var zi = pop.querySelector('[data-vrzoek]'); delete VR[id]; vrBewaar(); gpVerrijk(s, { force:true, zoek: zi && zi.value.trim() || '' }); return; }
       if (act === 'vr_opnieuw'){ delete VR[id]; vrBewaar(); gpVerrijk(s); return; }   // v1.10.2: oude lokale verrijking → in de bellijst zetten   // v1.8.0 — de server logt «lead_verrijkt» (wie, waar, gevonden)
       if (act === 'vr_opm'){
