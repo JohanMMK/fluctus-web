@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS LEAD GENERATOR — KAART PER GEMEENTE  v1.11.1
+     ENERGIE-COMPAS LEAD GENERATOR — KAART PER GEMEENTE  v1.12.0
+     v1.12.0 (28-11, Johan): fiche sluiten — vaste kopbalk «✕ Sluiten — terug naar de lijst» (blijft zichtbaar bij scrollen),
+       knop onderaan en Esc. EIGEN LOCATIE: klik op de kaart (gebouw/luchtfoto) of op een MS-cabine → «📍 Bekijk & verrijk
+       deze plek» → adres via Nominatim, fiche met dichtste cabine + laadpalen, verrijken zoekt «bedrijf» binnen ± 200 m.
+       Verrijkte eigen locaties komen bij het laden terug op de kaart (uit de bellijst).
      v1.11.1: fiche hertekend zodra de bellijst van de gemeente geladen is (anders ontbrak het bellijstblok bij openen via &lead=).
      v1.11.0 (28-11, Johan): FICHE-MODUS — klik op een parking (kaart, lijst, adreskader of bellijstpunt) toont de fiche
        LINKS in plaats van een popup (geen verspringend scherm); de kaart zoomt in, alle lagen aan, oranje ring rond de plek.
@@ -95,6 +99,9 @@
     .gk-side.fiche #gk-fiche{display:block;} .gk-side.fiche .gk-filt,.gk-side.fiche .gk-list{display:none;}
     #gk-fiche .gk-pop{min-width:0;font-size:13.5px;} #gk-fiche .fk-terug{display:inline-block;margin-bottom:8px;padding:5px 10px;border:1px solid var(--lijn);border-radius:7px;background:#fff;color:var(--navy);cursor:pointer;font-size:12.5px}
     #gk-fiche .gk-pop .t{font-size:16px}
+    #gk-fiche .fk-kop{position:sticky;top:-10px;z-index:5;background:#fff;margin:-10px -12px 8px;padding:8px 12px;border-bottom:1px solid var(--lijn)}
+    #gk-fiche .fk-sluit{background:var(--navy);color:#fff;border-color:var(--navy);font-weight:bold}
+    #gk-fiche .fk-kop .fk-terug{margin-bottom:0}
     .vl-log{margin-top:6px;border-top:1px solid #d5deec;padding-top:5px}.vl-log .lr{font-size:11.5px;margin:3px 0;color:#2b3b55}.vl-log .lr i{color:#5b6b85;font-style:normal}
     .vl-act{font-size:12px;margin-top:3px}.vl-act.laat{color:#C0392B;font-weight:bold}
     .gk-item{padding:9px 12px;border-bottom:1px solid #F0F4FA;cursor:pointer;font-size:13px;display:flex;gap:8px;align-items:flex-start;}
@@ -235,6 +242,7 @@
                         beverages:'Drankenhandel', bicycle:'Fietsen', bed:'Bedden', hairdresser:'Kapper', sports:'Sport', second_hand:'Tweedehands',
                         department_store:'Warenhuis', yes:'Bedrijfsparking', no:'Parking' };
     function typeKleur(t){ return GROEP_KLEUR[TYPE_GROEP[t] || 'handel']; }
+    TYPE_LBL.adhoc = 'Eigen gekozen locatie';
     function typeLbl(t){ return TYPE_LBL[t] || (t ? String(t).replace(/_/g, ' ') : ''); }
 
     var qs   = new URLSearchParams(location.search);
@@ -366,7 +374,7 @@
       verseToken().then(function(t){
         return fetch(PROXY_BASE + '/api/leadgen/verrijk', {
           method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + t },
-          body: JSON.stringify({ lat: s.lat, lng: s.lng, zoek: opt.zoek || s.n || '', site: s.n || '', site_id: s._id, gemeente: GEM, nis: NIS, slug: SLUG, force: !!opt.force })
+          body: JSON.stringify({ lat: s.lat, lng: s.lng, zoek: opt.zoek || (s.adhoc ? '' : (s.n || '')), site: s.n || '', site_id: s._id, gemeente: GEM, nis: NIS, slug: SLUG, force: !!opt.force })
         }).then(function(res){ return res.json().catch(function(){ return { ok:false, melding:'HTTP ' + res.status }; }); });
       }).then(function(j){
         delete VR_BEZIG[s._id];
@@ -396,7 +404,8 @@
       var el = document.getElementById('gk-fiche'); if (!el) return;
       var ta = el.querySelector('textarea[data-act=opm]'), opm = ta ? ta.value : null;
       var open = {}; Array.prototype.forEach.call(el.querySelectorAll('details[open]'), function(d){ open[d.getAttribute('data-k') || 'f'] = 1; });
-      el.innerHTML = '<button class="fk-terug" data-fiche="terug">← Terug naar de lijst</button> <button class="fk-terug" data-fiche="kaartfoto">🛰 Kaart / luchtfoto</button>' + popHtml(s);
+      el.innerHTML = '<div class="fk-kop"><button class="fk-terug fk-sluit" data-fiche="terug">✕ Sluiten — terug naar de lijst</button> <button class="fk-terug" data-fiche="kaartfoto">🛰 Kaart / luchtfoto</button></div>' + popHtml(s) +
+        '<button class="fk-terug fk-sluit" data-fiche="terug" style="margin-top:12px">✕ Sluiten — terug naar de lijst van ' + esc(GEM) + '</button>';
       if (opm != null){ var ta2 = el.querySelector('textarea[data-act=opm]'); if (ta2) ta2.value = opm; }
       vlLogVul(el);
     }
@@ -432,7 +441,50 @@
       if (a === 'terug') sluitFiche();
       if (a === 'kaartfoto') zetBasis(map.hasLayer(BASIS['Luchtfoto']) ? 'Kaart' : 'Luchtfoto');
     });
+    document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && FOCUS.s && !(e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) sluitFiche(); });
     function siteVan(id){ for (var i = 0; i < SITES.length; i++) if (SITES[i]._id === id) return SITES[i]; return null; }
+
+    // v1.12.0 — EIGEN LOCATIE: klik op de kaart (gebouw, luchtfoto) of op een MS-cabine → «📍 Bekijk & verrijk deze plek»
+    function maakAdhoc(lat, lng, naam){
+      var s = { n: naam || 'Eigen locatie', lat: rnd(lat, 5), lng: rnd(lng, 5), p: 0, t: 'adhoc', adhoc: true };
+      s._id = siteId(s);
+      var bestaand = siteVan(s._id); if (bestaand) return bestaand;
+      var best = null, bd = Infinity;
+      CABINES.forEach(function(c){ var d = afstandM(s.lat, s.lng, c.la, c.lo); if (d < bd){ bd = d; best = c; } });
+      s._cab = best; s._cabM = best ? Math.round(bd) : null;
+      if (LP_GELADEN){ var n = 0, nDc = 0, nPt = 0, lb = null, ld = Infinity;
+        LP.forEach(function(x){ if (Math.abs(x.la - s.lat) > 0.003 || Math.abs(x.lo - s.lng) > 0.005) return; var d = afstandM(s.lat, s.lng, x.la, x.lo);
+          if (d <= LP_STRAAL){ n++; nPt += (x.cap || 1); if (x.dc) nDc++; if (d < ld){ ld = d; lb = x; } } });
+        s._lp = n; s._lpPt = nPt; s._lpDc = nDc; s._lpBest = lb; s._lpM = lb ? Math.round(ld) : null; }
+      SITES.push(s); tekenSites(); renderLijst();
+      return s;
+    }
+    function adresVanPunt(lat, lng){
+      return fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat=' + lat + '&lon=' + lng, { headers:{ 'Accept-Language':'nl' } })
+        .then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+          if (!j) return null; var a = j.address || {};
+          var naam = j.name && !/^\d/.test(j.name) ? j.name : null;
+          var straat = [a.road, a.house_number].filter(Boolean).join(' ');
+          return naam || straat || (j.display_name || '').split(',').slice(0, 2).join(',');
+        }).catch(function(){ return null; });
+    }
+    function openAdhoc(lat, lng, bron){
+      try { map.closePopup(); } catch(e){}
+      status('📍 Adres van deze plek opzoeken…', 2000);
+      adresVanPunt(lat, lng).then(function(naam){
+        var s = maakAdhoc(lat, lng, naam ? '📍 ' + naam : '📍 Eigen locatie');
+        openFiche(s, { zoom: 18, luchtfoto: true });
+        log('eigen_locatie', { lat: rnd(lat, 5), lng: rnd(lng, 5), bron: bron, naam: naam || null }, naam || 'eigen locatie');
+      });
+    }
+    document.addEventListener('click', function(e){
+      var b = e.target.closest && e.target.closest('[data-adhoc]'); if (!b) return;
+      e.preventDefault(); var ll = b.getAttribute('data-adhoc').split(',');
+      openAdhoc(+ll[0], +ll[1], b.getAttribute('data-bron') || 'kaart');
+    }, true);   // capture: Leaflet-popups stoppen het bubbelen
+    function adhocKnop(lat, lng, bron, tekst){
+      return '<button data-adhoc="' + rnd(lat, 6) + ',' + rnd(lng, 6) + '" data-bron="' + bron + '" style="display:block;margin-top:7px;padding:5px 9px;border:1px solid #1F3864;border-radius:6px;background:#1F3864;color:#fff;font-size:12px;cursor:pointer">' + tekst + '</button>';
+    }
 
     function herteken(s){
       if (FOCUS.s && FOCUS.s._id === s._id) ficheRender(s);
@@ -814,7 +866,7 @@
       return '<div class="gk-pop" data-id="' + esc(s._id) + '">' +
         '<b class="t">' + esc(s.n || 'Parking') + '</b><br>' +
         '<span class="m">' + esc(typeLbl(s.t)) + (s.o ? ' · band ±2 km buiten de grens' : '') + '</span>' +
-        '<div style="margin-top:5px">🅿️ ± <b>' + nf(s.p) + '</b> plaatsen (schatting)</div>' + cab +
+        (s.adhoc ? '<div style="margin-top:5px">📍 Eigen gekozen locatie — geen parking uit de lijst</div>' : '<div style="margin-top:5px">🅿️ ± <b>' + nf(s.p) + '</b> plaatsen (schatting)</div>') + cab +
         (LP_GELADEN ? (s._lp ? '<div>🔌 <b>' + s._lpPt + '</b> bestaande laadpunt' + (s._lpPt === 1 ? '' : 'en') + ' op ' + s._lp + ' locatie' + (s._lp === 1 ? '' : 's') + ' ≤' + LP_STRAAL + ' m' + (s._lpDc ? ' (waarvan ' + s._lpDc + ' DC)' : '') + ' — dichtste op ' + nf(s._lpM) + ' m</div>'
                                 : '<div>🔌 Geen bestaande laadpalen ≤' + LP_STRAAL + ' m</div>') : '') +
         (st ? '<div class="ok">' + (st.status === 'lead' ? '⭐ Genoteerd als lead' : '✕ Gemarkeerd als geen lead') + (st.opm ? ' — ' + esc(st.opm) : '') + '</div>' : '') +
@@ -854,7 +906,7 @@
         var m = L.circleMarker([c.la, c.lo], { radius:5, color:'#6b5300', weight:1, fillColor:'#FFD400', fillOpacity:.95 });
         var info = '<b>MS-cabine ' + esc(c.n) + '</b>' + (c.a ? '<br>Restcapaciteit afname: ' + esc(c.a) : '') + (c.i ? '<br>Restcapaciteit injectie: ' + esc(c.i) : '') + (c.v ? '<br>Voeding: ' + esc(c.v) : '');
         m.bindTooltip(info, { direction:'top', sticky:true });
-        m.bindPopup(info);
+        m.bindPopup(info + adhocKnop(c.la, c.lo, 'cabine', '📍 Bekijk & verrijk de omgeving'));
         m.on('popupopen', function(){ log('cabine_bekeken', { cabine: c.n, afname: c.a || null, injectie: c.i || null, lat: rnd(c.la, 5), lng: rnd(c.lo, 5) }); });
         cabLayer.addLayer(m);
       });
@@ -1103,6 +1155,11 @@
       cabLayer  = L.layerGroup().addTo(map);
       chgLayer  = L.layerGroup().addTo(map);
       lpLayer   = L.layerGroup().addTo(map);
+      map.on('click', function(e){   // v1.12.0: klik op een gebouw / lege plek → eigen locatie
+        var t = e.originalEvent && e.originalEvent.target;
+        if (t && t.classList && t.classList.contains('leaflet-interactive')) return;
+        L.popup({ maxWidth: 240 }).setLatLng(e.latlng).setContent('<div style="font-size:12.5px"><b>📍 Deze plek</b><br><span style="color:#5b6b85">Geen parking uit de lijst? Bekijk de plek als eigen locatie.</span>' + adhocKnop(e.latlng.lat, e.latlng.lng, 'kaart', '🔍 Bekijk & verrijk deze plek') + '</div>').openOn(map);
+      });
 
       status('Kaart van ' + GEM + ' laden…');
       laadData().then(function(){
@@ -1265,7 +1322,9 @@
     function vlgLaden(){
       if (VLG.laden) return VLG.laden;
       VLG.laden = vlApi('/api/leadgen/leads?slug=' + encodeURIComponent(SLUG)).then(function(j){
-        if (j && j.ok){ VLG.leads = j.leads || []; VLG.bySite = {}; VLG.leads.forEach(function(l){ VLG.bySite[l.site_id] = l; }); VLG.geladen = true;  if (FOCUS.s) ficheRender(FOCUS.s); }
+        if (j && j.ok){ VLG.leads = j.leads || []; VLG.bySite = {}; VLG.leads.forEach(function(l){ VLG.bySite[l.site_id] = l;
+            if (l.slug === SLUG && !siteVan(l.site_id) && isFinite(+l.lat) && typeof CABINES !== 'undefined' && CABINES.length) maakAdhoc(+l.lat, +l.lng, l.site || '📍 Eigen locatie'); });   // v1.12.0: eigen locaties terug op de kaart
+          VLG.geladen = true;  if (FOCUS.s) ficheRender(FOCUS.s); }
       }).catch(function(){}).then(function(){ VLG.laden = null; });
       return VLG.laden;
     }
