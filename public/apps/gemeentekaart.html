@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS LEAD GENERATOR — KAART PER GEMEENTE  v1.10.2
+     ENERGIE-COMPAS LEAD GENERATOR — KAART PER GEMEENTE  v1.10.3
+     v1.10.3 (28-11, Johan): «📞 Verrijken» verborgen als de parking al in de bellijst staat (ook verrijkt door een andere
+       adviseur of in een andere browser); de Google-gegevens komen dan uit de opslag (≤ 30 d), daarna «🔄 Ververs». Server 1.2.3
+       gebruikt bij een verrijking eerst de opslag (gratis) → nooit dubbel betalen.
      v1.10.2 (28-11, Johan): «✅ Bevestigd» en «💾 Bewaar» (belstatus, contact, telefoon, eigen naam/kWp, notitie) ook in het
        parkingvenster, onder de verrijking. Verrijkt vóór de bellijst → knop «📋 Zet in bellijst» (opnieuw verrijken).
      v1.10.1 (28-11, Johan): knop «✅ Bevestigd» in de lead legt telefoon én eigen kWp blijvend vast (lege velden eerst
@@ -300,8 +303,15 @@
     }
     function vrBewaar(){ try { localStorage.setItem(vrKey(), JSON.stringify(VR)); } catch(e){} }
     function vrHtml(s){
-      var v = VR[s._id];
       if (VR_BEZIG[s._id]) return '<div class="vr">⏳ Bedrijfsgegevens opzoeken…</div>';
+      return vrHtmlVan(VR[s._id]);
+    }
+    function vlgAlsVr(l){   // v1.10.3: Google-inhoud uit de opslag (lead) in dezelfde vorm als een lokale verrijking
+      if (!l || !l.google) return null; var g = l.google;
+      return { t: l.google_tot ? Date.parse(l.google_tot) - 30 * 864e5 : Date.now(), r: (g.naam || g.telefoon || g.website) ? g : null,
+               z: g.solar ? Object.assign({ gevonden: true }, g.solar) : null };
+    }
+    function vrHtmlVan(v){
       if (!v) return '';
       if (v.fout) return '<div class="vr"><span class="w">⚠ ' + esc(v.fout) + '</span></div>';
       var zon = zonHtml(v.z);
@@ -747,7 +757,7 @@
         '<textarea rows="2" placeholder="Opmerking (bedrijf, contact, waarom interessant…)" data-act="opm">' + esc(st && st.opm || '') + '</textarea>' +
         '<div class="btns">' +
           '<button class="lead" data-act="lead">⭐ Noteren als lead</button>' +
-          (VR[s._id] ? '' : '<button class="vrk" data-act="verrijk" title="Telefoon, website en zonpotentieel van het dak opzoeken (Google)"' + (VR_BEZIG[s._id] ? ' disabled' : '') + '>📞 Verrijken</button>') +
+          ((VR[s._id] || VLG.bySite[s._id]) ? '' : '<button class="vrk" data-act="verrijk" title="Telefoon, website en zonpotentieel van het dak opzoeken (Google)"' + (VR_BEZIG[s._id] ? ' disabled' : '') + '>📞 Verrijken</button>') +
           '<button data-act="geen">✕ Geen lead</button>' +
           '<a class="bt" data-act="gmaps" href="' + gm + '" target="_blank" rel="noopener">📍 Google Maps</a>' +
           '<a class="bt" data-act="streetview" href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=' + s.lat + ',' + s.lng + '" target="_blank" rel="noopener">👁 Street View</a>' +
@@ -945,7 +955,7 @@
       if (act === 'verrijk'){ gpVerrijk(s); return; }
       if (act === 'vr_opnieuw'){ delete VR[id]; vrBewaar(); gpVerrijk(s); return; }   // v1.10.2: oude lokale verrijking → in de bellijst zetten   // v1.8.0 — de server logt «lead_verrijkt» (wie, waar, gevonden)
       if (act === 'vr_opm'){
-        var v = VR[id];
+        var v = VR[id] || vlgAlsVr(VLG.bySite[id]);
         if (v && (v.r || (v.z && v.z.gevonden)) && ta){ var tx = vrTekst(v.r, v.z); if (ta.value.indexOf(tx) < 0) ta.value = (ta.value.trim() ? ta.value.trim() + ' — ' : '') + tx; ta.focus(); }
         return;
       }
@@ -1177,10 +1187,12 @@
       var l = VLG.bySite[s._id];
       if (l){
         var st = VL_STATUS[l.belstatus] || VL_STATUS.nieuw;
-        return '<div class="vl-pop" style="margin-top:7px"><div class="vl-k" data-lid="' + l.id + '" style="border-left:4px solid ' + st[1] + ';background:#F4F7FB;box-shadow:none;padding:6px 8px">' +
+        var gHtml = (!VR[s._id] && l.google && !l.google_verlopen) ? vrHtmlVan(vlgAlsVr(l)) : '';
+        return gHtml + '<div class="vl-pop" style="margin-top:7px"><div class="vl-k" data-lid="' + l.id + '" style="border-left:4px solid ' + st[1] + ';background:#F4F7FB;box-shadow:none;padding:6px 8px">' +
           '<div class="vl-t"><b>📋 Bellijst</b> <span class="vl-b" style="background:' + st[1] + '">' + st[0] + '</span></div>' +
           '<div class="vl-m">📞 ' + (l.tel_bevestigd ? '<b>' + esc(l.tel_bevestigd) + '</b> ✅ bevestigd' : 'nummer nog niet bevestigd') +
           '<br>☀️ ' + (l.kwp_eigen != null ? '<b>' + nf(l.kwp_eigen) + ' kWp</b> ' + (l.kwp_bron === 'grb' ? '(GRB-dak, nog niet bevestigd)' : '✅ bevestigd') : 'geen eigen kWp') + '</div>' +
+          (l.google_verlopen ? '<button class="vl-btn" data-lact="ververs">🔄 Ververs bij Google (betaald)</button>' : '') +
           vlFormHtml(l, true) + '</div></div>';
       }
       if (VR[s._id] && !VR[s._id].fout && VLG.geladen)
