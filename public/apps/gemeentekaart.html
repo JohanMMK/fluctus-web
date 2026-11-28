@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS LEAD GENERATOR — KAART PER GEMEENTE  v1.10.1
+     ENERGIE-COMPAS LEAD GENERATOR — KAART PER GEMEENTE  v1.10.2
+     v1.10.2 (28-11, Johan): «✅ Bevestigd» en «💾 Bewaar» (belstatus, contact, telefoon, eigen naam/kWp, notitie) ook in het
+       parkingvenster, onder de verrijking. Verrijkt vóór de bellijst → knop «📋 Zet in bellijst» (opnieuw verrijken).
      v1.10.1 (28-11, Johan): knop «✅ Bevestigd» in de lead legt telefoon én eigen kWp blijvend vast (lege velden eerst
        aangevuld met Google) en bewaart meteen; kWp toont «✅ bevestigd» of «GRB …, nog niet bevestigd».
      v1.10.0 (28-11, Johan): «📞 Verrijkte leads» linksboven (alle gebruikers): filters naam, periode van–tot, belstatus,
@@ -349,6 +351,7 @@
         }
         if (!VR[s._id].fout) vrBewaar();
         if (!VR[s._id].fout && VL.geladen) vlLaden();
+        if (!VR[s._id].fout) vlgLaden().then(function(){ herteken(s); });
         herteken(s);
         if (VR[s._id].fout) delete VR[s._id];   // fout niet onthouden: volgende klik probeert opnieuw
         renderLijst();
@@ -740,7 +743,7 @@
         (LP_GELADEN ? (s._lp ? '<div>🔌 <b>' + s._lpPt + '</b> bestaande laadpunt' + (s._lpPt === 1 ? '' : 'en') + ' op ' + s._lp + ' locatie' + (s._lp === 1 ? '' : 's') + ' ≤' + LP_STRAAL + ' m' + (s._lpDc ? ' (waarvan ' + s._lpDc + ' DC)' : '') + ' — dichtste op ' + nf(s._lpM) + ' m</div>'
                                 : '<div>🔌 Geen bestaande laadpalen ≤' + LP_STRAAL + ' m</div>') : '') +
         (st ? '<div class="ok">' + (st.status === 'lead' ? '⭐ Genoteerd als lead' : '✕ Gemarkeerd als geen lead') + (st.opm ? ' — ' + esc(st.opm) : '') + '</div>' : '') +
-        vrHtml(s) +
+        vrHtml(s) + vlParkingHtml(s) +
         '<textarea rows="2" placeholder="Opmerking (bedrijf, contact, waarom interessant…)" data-act="opm">' + esc(st && st.opm || '') + '</textarea>' +
         '<div class="btns">' +
           '<button class="lead" data-act="lead">⭐ Noteren als lead</button>' +
@@ -939,7 +942,8 @@
       var opm = ta ? ta.value.trim().slice(0, 500) : '';
       var d = siteDetails(s);
       if (act === 'gmaps' || act === 'streetview'){ log(act === 'gmaps' ? 'google_maps_klik' : 'streetview_klik', d, s.n); return; }
-      if (act === 'verrijk'){ gpVerrijk(s); return; }   // v1.8.0 — de server logt «lead_verrijkt» (wie, waar, gevonden)
+      if (act === 'verrijk'){ gpVerrijk(s); return; }
+      if (act === 'vr_opnieuw'){ delete VR[id]; vrBewaar(); gpVerrijk(s); return; }   // v1.10.2: oude lokale verrijking → in de bellijst zetten   // v1.8.0 — de server logt «lead_verrijkt» (wie, waar, gevonden)
       if (act === 'vr_opm'){
         var v = VR[id];
         if (v && (v.r || (v.z && v.z.gevonden)) && ta){ var tx = vrTekst(v.r, v.z); if (ta.value.indexOf(tx) < 0) ta.value = (ta.value.trim() ? ta.value.trim() + ' — ' : '') + tx; ta.focus(); }
@@ -1056,6 +1060,7 @@
         ov['🔌 Bestaande laadpalen'] = lpLayer;
         LAYERCTL = L.control.layers(basis, ov, { collapsed: window.innerWidth < 760, position:'topright' }).addTo(map);
         installVerrijkteLeads(); // v1.10.0 — laag/bellijst verrijkte leads (alle gebruikers)
+        vlgLaden();              // v1.10.2 — leads van deze gemeente voor het formulier in het parkingvenster
         installOekeneLagen();   // 4 bestemmings-lagen (sportclub/school/zorg/OC), enkel oekene, gefilterd op deze gemeente
         var lg = L.control({ position:'bottomright' });
         lg.onAdd = function(){ var d = L.DomUtil.create('div', 'gk-legend');
@@ -1143,6 +1148,48 @@
       return null;
     }
     function vlNaam(l){ return l.eigen_naam || (l.google && l.google.naam) || l.site || 'Parking'; }
+    function vlFormHtml(l, open){
+      var g = l.google || {}, t = vlTel(l);
+      var opts = Object.keys(VL_STATUS).map(function(k){ return '<option value="' + k + '"' + (k === l.belstatus ? ' selected' : '') + '>' + VL_STATUS[k][0] + '</option>'; }).join('');
+      return '<details class="vl-f"' + (open ? ' open' : '') + '><summary>✏️ Belresultaat & eigen gegevens</summary>' +
+          '<label>Belstatus<select data-lf="belstatus">' + opts + '</select></label>' +
+          '<label>Contactpersoon<input data-lf="contactpersoon" value="' + esc(l.contactpersoon || '') + '"></label>' +
+          '<label>Telefoon (bevestigd)<input data-lf="tel_bevestigd" value="' + esc(l.tel_bevestigd || '') + '" placeholder="' + esc(t && !t.eigen ? t.nr : 'nummer') + '"></label>' +
+          '<div class="vl-m" style="margin-top:4px">«✅ Bevestigd» legt telefoon en eigen kWp vast (lege velden worden eerst aangevuld met de Google-waarde).</div>' +
+          '<label>Bedrijfsnaam (eigen)<input data-lf="eigen_naam" value="' + esc(l.eigen_naam || '') + '" placeholder="' + esc((g.naam || l.site || '')) + '"></label>' +
+          '<label>Eigen kWp-schatting<input data-lf="kwp_eigen" type="number" min="0" value="' + (l.kwp_eigen != null ? l.kwp_eigen : '') + '"></label>' +
+          '<label>Notitie<textarea data-lf="notitie" rows="2">' + esc(l.notitie || '') + '</textarea></label>' +
+          '<button class="vl-btn vl-bew" data-lact="bevestig" type="button" style="background:#05803B;border-color:#05803B">✅ Bevestigd</button>' +
+          '<button class="vl-btn vl-bew" data-lact="bewaar" type="button">💾 Bewaar</button>' +
+        '</details>';
+    }
+
+    // v1.10.2 — bellijst-formulier ook in het parkingvenster (Bevestigd / Bewaar) — leads van deze gemeente
+    var VLG = { leads: [], bySite: {}, geladen: false, laden: null };
+    function vlgLaden(){
+      if (VLG.laden) return VLG.laden;
+      VLG.laden = vlApi('/api/leadgen/leads?slug=' + encodeURIComponent(SLUG)).then(function(j){
+        if (j && j.ok){ VLG.leads = j.leads || []; VLG.bySite = {}; VLG.leads.forEach(function(l){ VLG.bySite[l.site_id] = l; }); VLG.geladen = true; }
+      }).catch(function(){}).then(function(){ VLG.laden = null; });
+      return VLG.laden;
+    }
+    function vlParkingHtml(s){
+      var l = VLG.bySite[s._id];
+      if (l){
+        var st = VL_STATUS[l.belstatus] || VL_STATUS.nieuw;
+        return '<div class="vl-pop" style="margin-top:7px"><div class="vl-k" data-lid="' + l.id + '" style="border-left:4px solid ' + st[1] + ';background:#F4F7FB;box-shadow:none;padding:6px 8px">' +
+          '<div class="vl-t"><b>📋 Bellijst</b> <span class="vl-b" style="background:' + st[1] + '">' + st[0] + '</span></div>' +
+          '<div class="vl-m">📞 ' + (l.tel_bevestigd ? '<b>' + esc(l.tel_bevestigd) + '</b> ✅ bevestigd' : 'nummer nog niet bevestigd') +
+          '<br>☀️ ' + (l.kwp_eigen != null ? '<b>' + nf(l.kwp_eigen) + ' kWp</b> ' + (l.kwp_bron === 'grb' ? '(GRB-dak, nog niet bevestigd)' : '✅ bevestigd') : 'geen eigen kWp') + '</div>' +
+          vlFormHtml(l, true) + '</div></div>';
+      }
+      if (VR[s._id] && !VR[s._id].fout && VLG.geladen)
+        return '<div class="vr" style="margin-top:6px">📋 Nog niet in de bellijst (verrijkt vóór de bellijst bestond). <button class="vrk" data-act="vr_opnieuw">📋 Zet in bellijst</button><br><span class="m" style="font-size:11px">vraagt Google opnieuw op (paar cent)</span></div>';
+      return '';
+    }
+    function vlHertekenSite(siteId){
+      for (var i = 0; i < SITES.length; i++) if (SITES[i]._id === siteId){ herteken(SITES[i]); return; }
+    }
     function vlKaart(l){
       var g = l.google || {}, t = vlTel(l), s = VL_STATUS[l.belstatus] || VL_STATUS.nieuw, z = g.solar;
       var opts = Object.keys(VL_STATUS).map(function(k){ return '<option value="' + k + '"' + (k === l.belstatus ? ' selected' : '') + '>' + VL_STATUS[k][0] + '</option>'; }).join('');
@@ -1157,17 +1204,7 @@
         '<div class="vl-m">verrijkt ' + String(l.laatst_op || '').slice(0,10).split('-').reverse().join('/') + ' door ' + esc(l.laatst_door_naam || '–') +
           (l.bijgewerkt_op ? ' · bijgewerkt ' + String(l.bijgewerkt_op).slice(0,10).split('-').reverse().join('/') + ' door ' + esc(l.bijgewerkt_door_naam || '–') : '') + '</div>' +
         (l.google_verlopen ? '<button class="vl-btn" data-lact="ververs">🔄 Ververs bij Google (betaald)</button>' : '') +
-        '<details class="vl-f"><summary>✏️ Belresultaat & eigen gegevens</summary>' +
-          '<label>Belstatus<select data-lf="belstatus">' + opts + '</select></label>' +
-          '<label>Contactpersoon<input data-lf="contactpersoon" value="' + esc(l.contactpersoon || '') + '"></label>' +
-          '<label>Telefoon (bevestigd)<input data-lf="tel_bevestigd" value="' + esc(l.tel_bevestigd || '') + '" placeholder="' + esc(t && !t.eigen ? t.nr : 'nummer') + '"></label>' +
-          '<div class="vl-m" style="margin-top:4px">«✅ Bevestigd» legt telefoon en eigen kWp vast (lege velden worden eerst aangevuld met de Google-waarde).</div>' +
-          '<label>Bedrijfsnaam (eigen)<input data-lf="eigen_naam" value="' + esc(l.eigen_naam || '') + '" placeholder="' + esc((g.naam || l.site || '')) + '"></label>' +
-          '<label>Eigen kWp-schatting<input data-lf="kwp_eigen" type="number" min="0" value="' + (l.kwp_eigen != null ? l.kwp_eigen : '') + '"></label>' +
-          '<label>Notitie<textarea data-lf="notitie" rows="2">' + esc(l.notitie || '') + '</textarea></label>' +
-          '<button class="vl-btn vl-bew" data-lact="bevestig" type="button" style="background:#05803B;border-color:#05803B">✅ Bevestigd</button>' +
-          '<button class="vl-btn vl-bew" data-lact="bewaar" type="button">💾 Bewaar</button>' +
-        '</details>' +
+        vlFormHtml(l, false) +
         '<div class="vl-m" style="margin-top:4px"><a href="#" data-lact="kaart" data-url="' + esc(kaartUrl) + '">🗺 toon op kaart</a>' + (g.maps ? ' · <a href="' + esc(g.maps) + '" target="_blank" rel="noopener">Google</a>' : '') + '</div>' +
       '</div>';
     }
@@ -1196,10 +1233,13 @@
         '<div class="vl-lijst"></div>';
       document.body.appendChild(d); VL.drawer = d; vlTekenLijst();
     }
-    function vlZoek(id){ for (var i = 0; i < VL.leads.length; i++) if (String(VL.leads[i].id) === String(id)) return VL.leads[i]; return null; }
+    function vlZoek(id){ for (var i = 0; i < VL.leads.length; i++) if (String(VL.leads[i].id) === String(id)) return VL.leads[i];
+      for (var k = 0; k < VLG.leads.length; k++) if (String(VLG.leads[k].id) === String(id)) return VLG.leads[k]; return null; }
     function vlVervang(lead){
       for (var i = 0; i < VL.leads.length; i++) if (VL.leads[i].id === lead.id){ VL.leads[i] = lead; }
       if (VL.drawer && VL.drawer.style.display !== 'none'){ var oud = VL.drawer.querySelector('.vl-k[data-lid="' + lead.id + '"]'); if (oud) oud.outerHTML = vlKaart(lead); }
+      for (var k = 0; k < VLG.leads.length; k++) if (VLG.leads[k].id === lead.id){ VLG.leads[k] = lead; }
+      if (lead.slug === SLUG){ VLG.bySite[lead.site_id] = lead; vlHertekenSite(lead.site_id); }
       vlTekenKaart();
     }
     function vlCsv(metG){
