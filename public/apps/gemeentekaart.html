@@ -1,6 +1,11 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS LEAD GENERATOR — KAART PER GEMEENTE  v1.10.3
+     ENERGIE-COMPAS LEAD GENERATOR — KAART PER GEMEENTE  v1.11.0
+     v1.11.0 (28-11, Johan): FICHE-MODUS — klik op een parking (kaart, lijst, adreskader of bellijstpunt) toont de fiche
+       LINKS in plaats van een popup (geen verspringend scherm); de kaart zoomt in, alle lagen aan, oranje ring rond de plek.
+       Na «Verrijken» en vanuit de bellijst: zoom 18 + luchtfoto. «← Terug naar de lijst», «🛰 Kaart / luchtfoto».
+       CRM-begin: «Volgende actie» + «Gepland op», logboek per lead (notities per datum, automatisch bij status/actie),
+       filter «📅 Actie gepland t/m vandaag». «🔄 Opnieuw zoeken» (andere naam, betaald) als Google het verkeerde bedrijf koos.
      v1.10.3 (28-11, Johan): «📞 Verrijken» verborgen als de parking al in de bellijst staat (ook verrijkt door een andere
        adviseur of in een andere browser); de Google-gegevens komen dan uit de opslag (≤ 30 d), daarna «🔄 Ververs». Server 1.2.3
        gebruikt bij een verrijking eerst de opslag (gratis) → nooit dubbel betalen.
@@ -84,6 +89,13 @@
     .gk-filt .r input[type=range]{flex:1;accent-color:var(--groen);}
     .gk-filt label{cursor:pointer;}
     .gk-list{flex:1;overflow:auto;min-height:0;}
+    /* v1.11.0 fiche-modus: één locatie links i.p.v. popup */
+    #gk-fiche{display:none;flex:1;overflow:auto;min-height:0;padding:10px 12px 30px;}
+    .gk-side.fiche #gk-fiche{display:block;} .gk-side.fiche .gk-filt,.gk-side.fiche .gk-list{display:none;}
+    #gk-fiche .gk-pop{min-width:0;font-size:13.5px;} #gk-fiche .fk-terug{display:inline-block;margin-bottom:8px;padding:5px 10px;border:1px solid var(--lijn);border-radius:7px;background:#fff;color:var(--navy);cursor:pointer;font-size:12.5px}
+    #gk-fiche .gk-pop .t{font-size:16px}
+    .vl-log{margin-top:6px;border-top:1px solid #d5deec;padding-top:5px}.vl-log .lr{font-size:11.5px;margin:3px 0;color:#2b3b55}.vl-log .lr i{color:#5b6b85;font-style:normal}
+    .vl-act{font-size:12px;margin-top:3px}.vl-act.laat{color:#C0392B;font-weight:bold}
     .gk-item{padding:9px 12px;border-bottom:1px solid #F0F4FA;cursor:pointer;font-size:13px;display:flex;gap:8px;align-items:flex-start;}
     .gk-item:hover,.gk-item.act{background:#EAF0F8;}
     .gk-item .nm{font-weight:bold;flex:1;}
@@ -183,6 +195,7 @@
         </div>
       </div>
       <div class="gk-list" id="gk-list"><div class="gk-leeg">Laden…</div></div>
+      <div id="gk-fiche"></div>
       <div class="gk-voet">Plaatsen = automatische schatting, te verifiëren. Cabines: restcapaciteit afname/injectie volgens netbeheerder.</div>
     </div>
     <div id="gk-map"></div>
@@ -311,11 +324,16 @@
       return { t: l.google_tot ? Date.parse(l.google_tot) - 30 * 864e5 : Date.now(), r: (g.naam || g.telefoon || g.website) ? g : null,
                z: g.solar ? Object.assign({ gevonden: true }, g.solar) : null };
     }
+    function vrOpnieuwHtml(){
+      return '<details style="margin-top:6px"><summary class="m" style="cursor:pointer">🔄 Verkeerd bedrijf? Opnieuw zoeken</summary>' +
+        '<input data-vrzoek placeholder="naam van het bedrijf op deze plek" style="width:100%;box-sizing:border-box;margin:4px 0;padding:4px 6px;border:1px solid #C9D6EC;border-radius:6px;font-size:12px">' +
+        '<button data-act="vr_force">🔄 Opnieuw zoeken bij Google (betaald)</button></details>';
+    }
     function vrHtmlVan(v){
       if (!v) return '';
       if (v.fout) return '<div class="vr"><span class="w">⚠ ' + esc(v.fout) + '</span></div>';
       var zon = zonHtml(v.z);
-      if (!v.r) return '<div class="vr">Geen bedrijf gevonden op Google bij deze parking.' + zon + ((v.z && v.z.gevonden) ? '<div class="btns" style="margin-top:6px"><button data-act="vr_opm">➕ In opmerking</button></div>' : '') + '</div>';
+      if (!v.r) return '<div class="vr">Geen bedrijf gevonden op Google bij deze parking.' + zon + ((v.z && v.z.gevonden) ? '<div class="btns" style="margin-top:6px"><button data-act="vr_opm">➕ In opmerking</button></div>' : '') + vrOpnieuwHtml() + '</div>';
       var r = v.r, tel = r.telefoon_int || r.telefoon;
       return '<div class="vr">🏢 <b>' + esc(r.naam || '–') + '</b>' + (r.status && r.status !== 'OPERATIONAL' ? ' <span class="w">(' + (r.status === 'CLOSED_PERMANENTLY' ? 'definitief gesloten' : 'tijdelijk gesloten') + ')</span>' : '') +
         (r.adres ? '<br><span class="m">' + esc(r.adres) + '</span>' : '') +
@@ -325,7 +343,7 @@
         (r.afstand_m != null ? '<br><span class="' + (r.ver ? 'w' : 'm') + '">' + (r.ver ? '⚠ ' : '') + 'op ' + nf(r.afstand_m) + ' m van de parking' + (r.ver ? ' — controleer of dit het juiste bedrijf is' : '') + '</span>' : '') +
         zon +
         '<div class="btns" style="margin-top:6px"><button data-act="vr_opm">➕ In opmerking</button></div>' +
-        '<span class="m" style="font-size:10.5px">Bron: Google · ' + new Date(v.t).toLocaleDateString('nl-BE') + '</span></div>';
+        '<span class="m" style="font-size:10.5px">Bron: Google · ' + new Date(v.t).toLocaleDateString('nl-BE') + '</span>' + vrOpnieuwHtml() + '</div>';
     }
     function zonHtml(z){
       if (!z || !z.gevonden) return (z && z.fout) ? '<br><span class="m">☀️ zonpotentieel niet beschikbaar</span>' : (z ? '<br><span class="m">☀️ geen dakgegevens van Google voor deze plek</span>' : '');
@@ -340,13 +358,14 @@
       if (z && z.gevonden) t.push('dak ± ' + z.kwp + ' kWp (' + z.panelen + ' panelen, ± ' + Math.round((z.kwh_jaar || 0) / 1000) + ' MWh/j, Google Solar)');
       return t.filter(Boolean).join(' · ');
     }
-    function gpVerrijk(s){
+    function gpVerrijk(s, opt){
+      opt = opt || {};
       if (VR_BEZIG[s._id]) return;
       VR_BEZIG[s._id] = 1; herteken(s);
       verseToken().then(function(t){
         return fetch(PROXY_BASE + '/api/leadgen/verrijk', {
           method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + t },
-          body: JSON.stringify({ lat: s.lat, lng: s.lng, zoek: s.n || '', site: s.n || '', site_id: s._id, gemeente: GEM, nis: NIS, slug: SLUG })
+          body: JSON.stringify({ lat: s.lat, lng: s.lng, zoek: opt.zoek || s.n || '', site: s.n || '', site_id: s._id, gemeente: GEM, nis: NIS, slug: SLUG, force: !!opt.force })
         }).then(function(res){ return res.json().catch(function(){ return { ok:false, melding:'HTTP ' + res.status }; }); });
       }).then(function(j){
         delete VR_BEZIG[s._id];
@@ -361,7 +380,7 @@
         }
         if (!VR[s._id].fout) vrBewaar();
         if (!VR[s._id].fout && VL.geladen) vlLaden();
-        if (!VR[s._id].fout) vlgLaden().then(function(){ herteken(s); });
+        if (!VR[s._id].fout){ openFiche(s, { zoom: 18, luchtfoto: true, stil: true }); vlgLaden().then(function(){ herteken(s); }); }
         herteken(s);
         if (VR[s._id].fout) delete VR[s._id];   // fout niet onthouden: volgende klik probeert opnieuw
         renderLijst();
@@ -370,7 +389,52 @@
         VR[s._id] = { t: Date.now(), fout: 'Verrijken mislukt (' + (e && e.message || e) + ')' }; herteken(s); delete VR[s._id];
       });
     }
+    // v1.11.0 — FICHE-MODUS: één locatie in het linkerpaneel, kaart ingezoomd, alle lagen aan
+    var FOCUS = { s: null, ring: null }, BASIS = null;
+    function ficheRender(s){
+      var el = document.getElementById('gk-fiche'); if (!el) return;
+      var ta = el.querySelector('textarea[data-act=opm]'), opm = ta ? ta.value : null;
+      var open = {}; Array.prototype.forEach.call(el.querySelectorAll('details[open]'), function(d){ open[d.getAttribute('data-k') || 'f'] = 1; });
+      el.innerHTML = '<button class="fk-terug" data-fiche="terug">← Terug naar de lijst</button> <button class="fk-terug" data-fiche="kaartfoto">🛰 Kaart / luchtfoto</button>' + popHtml(s);
+      if (opm != null){ var ta2 = el.querySelector('textarea[data-act=opm]'); if (ta2) ta2.value = opm; }
+      vlLogVul(el);
+    }
+    function openFiche(s, opt){
+      opt = opt || {};
+      FOCUS.s = s; try { map.closePopup(); } catch(e){}
+      var sd = document.getElementById('gk-side'); sd.classList.add('fiche'); sd.classList.remove('dicht');
+      ficheRender(s);
+      document.getElementById('gk-fiche').scrollTop = 0;
+      if (opt.luchtfoto) zetBasis('Luchtfoto');
+      [siteLayer, cabLayer, chgLayer, lpLayer].forEach(function(lg){ if (lg && !map.hasLayer(lg)) map.addLayer(lg); });
+      var z = opt.zoom || Math.max(map.getZoom(), 17);
+      setTimeout(function(){ map.invalidateSize(); map.setView([s.lat, s.lng], z); }, 30);
+      if (FOCUS.ring) map.removeLayer(FOCUS.ring);
+      FOCUS.ring = L.circle([s.lat, s.lng], { radius: 45, color:'#E8821E', weight:3, fill:false, dashArray:'6 4', interactive:false }).addTo(map);
+      if (!BEKEKEN[s._id]){ BEKEKEN[s._id] = 1; N_BEKEKEN++; }
+      if (!opt.stil) log('parking_bekeken', siteDetails(s), s.n);
+      markeerLijst(s._id);
+    }
+    function sluitFiche(){
+      FOCUS.s = null; var sd = document.getElementById('gk-side'); sd.classList.remove('fiche');
+      if (FOCUS.ring){ map.removeLayer(FOCUS.ring); FOCUS.ring = null; }
+      setTimeout(function(){ map.invalidateSize(); }, 30);
+    }
+    function zetBasis(naam){
+      if (!BASIS || !BASIS[naam]) return;
+      Object.keys(BASIS).forEach(function(k){ if (k !== naam && map.hasLayer(BASIS[k])) map.removeLayer(BASIS[k]); });
+      if (!map.hasLayer(BASIS[naam])) map.addLayer(BASIS[naam]);
+    }
+    document.addEventListener('click', function(e){
+      var b = e.target.closest && e.target.closest('[data-fiche]'); if (!b) return;
+      var a = b.getAttribute('data-fiche');
+      if (a === 'terug') sluitFiche();
+      if (a === 'kaartfoto') zetBasis(map.hasLayer(BASIS['Luchtfoto']) ? 'Kaart' : 'Luchtfoto');
+    });
+    function siteVan(id){ for (var i = 0; i < SITES.length; i++) if (SITES[i]._id === id) return SITES[i]; return null; }
+
     function herteken(s){
+      if (FOCUS.s && FOCUS.s._id === s._id) ficheRender(s);
       var m = MARKERS[s._id]; if (!m || !m.isPopupOpen()) return;
       var el = m.getPopup() && m.getPopup().getElement(), ta = el && el.querySelector('textarea[data-act=opm]'), opm = ta ? ta.value : null;
       m.setPopupContent(popHtml(s));
@@ -655,7 +719,7 @@
           if (!extra.length) return;
           LP = LP.concat(extra); LP_BRON = LP_BRON + ' + OpenStreetMap';
           try { localStorage.setItem(key, JSON.stringify({ ts: Date.now(), lp: LP, bron: LP_BRON })); } catch(e){}
-          lpVerrijk(); tekenLp(); tekenSites(); renderLijst(); adresVernieuw();
+          lpVerrijk(); tekenLp(); tekenSites(); renderLijst(); adresVernieuw(); if (FOCUS.s) ficheRender(FOCUS.s);
           setLpLabel('🔌 Bestaande laadpalen (' + LP.length + ' locaties)');
           document.getElementById('k-lp').textContent = nf(LP.length);
           log('laadpalen_aangevuld', { extra: extra.length, bron: 'OpenStreetMap' });
@@ -670,7 +734,7 @@
       setLpLabel('🔌 Bestaande laadpalen (laden…)');
       p.then(function(r){
         LP = r.lp; LP_GELADEN = true; LP_BRON = r.bron || '';
-        lpVerrijk(); tekenLp(); tekenSites(); renderLijst(); adresVernieuw();
+        lpVerrijk(); tekenLp(); tekenSites(); renderLijst(); adresVernieuw(); if (FOCUS.s) ficheRender(FOCUS.s);
         var nDc = LP.filter(function(x){ return x.dc; }).length;
         var nPunt = LP.reduce(function(a, x){ return a + (x.cap || 1); }, 0);
         setLpLabel('🔌 Bestaande laadpalen (' + LP.length + ' locaties)');
@@ -774,12 +838,7 @@
       zichtbareSites().forEach(function(s){
         var m = L.marker([s.lat, s.lng], { icon: pinIcon(s), riseOnHover:true });
         m.bindTooltip('<b>' + esc(s.n || 'Parking') + '</b><br>± ' + nf(s.p) + ' plaatsen' + (s._cabM != null ? '<br>cabine op ' + nf(s._cabM) + ' m' : ''), { direction:'top', offset:[0, -8] });
-        m.bindPopup(function(){ return popHtml(s); }, { maxWidth:300 });
-        m.on('popupopen', function(){
-          if (!BEKEKEN[s._id]){ BEKEKEN[s._id] = 1; N_BEKEKEN++; }
-          log('parking_bekeken', siteDetails(s), s.n);
-          markeerLijst(s._id);
-        });
+        m.on('click', function(){ openFiche(s); });   // v1.11.0: fiche links i.p.v. popup (geen verspringend scherm)
         var hoverT = null;
         m.on('mouseover', function(){ hoverT = setTimeout(function(){ log('parking_hover', { site: s.n || '', plaatsen: s.p || 0 }, s.n); }, 1500); });
         m.on('mouseout', function(){ clearTimeout(hoverT); });
@@ -938,7 +997,7 @@
       var row = e.target.closest && e.target.closest('[data-adr-site]'); if (!row) return;
       var m = MARKERS[row.getAttribute('data-adr-site')];
       if (!m){ F.band = true; document.getElementById('f-band').checked = true; tekenSites(); renderLijst(); m = MARKERS[row.getAttribute('data-adr-site')]; }
-      if (m){ map.setView(m.getLatLng(), Math.max(map.getZoom(), 17)); m.openPopup(); }
+      if (m){ openFiche(m._site || siteVan(row.getAttribute('data-adr-site'))); }
     });
 
     // klikken in de popup (lead / geen lead / Google Maps)
@@ -953,6 +1012,7 @@
       var d = siteDetails(s);
       if (act === 'gmaps' || act === 'streetview'){ log(act === 'gmaps' ? 'google_maps_klik' : 'streetview_klik', d, s.n); return; }
       if (act === 'verrijk'){ gpVerrijk(s); return; }
+      if (act === 'vr_force'){ var zi = pop.querySelector('[data-vrzoek]'); delete VR[id]; vrBewaar(); gpVerrijk(s, { force:true, zoek: zi && zi.value.trim() || '' }); return; }
       if (act === 'vr_opnieuw'){ delete VR[id]; vrBewaar(); gpVerrijk(s); return; }   // v1.10.2: oude lokale verrijking → in de bellijst zetten   // v1.8.0 — de server logt «lead_verrijkt» (wie, waar, gevonden)
       if (act === 'vr_opm'){
         var v = VR[id] || vlgAlsVr(VLG.bySite[id]);
@@ -965,7 +1025,8 @@
         d.opmerking = opm;
         log(act === 'lead' ? 'lead_genoteerd' : 'geen_lead', d, s.n);
         var m = MARKERS[id];
-        if (m){ m.setIcon(pinIcon(s)); m.setPopupContent(popHtml(s)); }
+        if (m){ m.setIcon(pinIcon(s)); if (m.getPopup()) m.setPopupContent(popHtml(s)); }
+        if (FOCUS.s && FOCUS.s._id === s._id) ficheRender(s);   // v1.11.0
         renderLijst();
         status(act === 'lead' ? '⭐ ' + (s.n || 'Parking') + ' genoteerd als lead' : '✕ ' + (s.n || 'Parking') + ' gemarkeerd als geen lead', 2500);
       }
@@ -1016,8 +1077,7 @@
         var it = e.target.closest('.gk-item'); if (!it) return;
         var id = it.getAttribute('data-id'), m = MARKERS[id]; if (!m) return;
         log('lijst_klik', { site: m._site.n || '', plaatsen: m._site.p || 0 }, m._site.n);
-        map.setView(m.getLatLng(), Math.max(map.getZoom(), 16));
-        m.openPopup();
+        openFiche(m._site || siteVan(id));
       });
       document.getElementById('gk-toggle').addEventListener('click', function(){
         var sd = document.getElementById('gk-side'); sd.classList.toggle('dicht');
@@ -1033,7 +1093,7 @@
       leadsLaden(); vrLaden();
       if (!SLUG){ status('Geen gemeente opgegeven — open de kaart via de Lead Generator.'); return; }
 
-      var basis = {
+      var basis = BASIS = {
         'Kaart': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution:'© OpenStreetMap', maxZoom:19 }),
         'Luchtfoto': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution:'© Esri', maxZoom:20 })
       };
@@ -1070,6 +1130,7 @@
         ov['🔌 Bestaande laadpalen'] = lpLayer;
         LAYERCTL = L.control.layers(basis, ov, { collapsed: window.innerWidth < 760, position:'topright' }).addTo(map);
         installVerrijkteLeads(); // v1.10.0 — laag/bellijst verrijkte leads (alle gebruikers)
+        if (qs.get('lead')){ var sl = siteVan(qs.get('lead')); if (sl) setTimeout(function(){ openFiche(sl, { zoom: 18, luchtfoto: true }); }, 400); }   // v1.11.0
         vlgLaden();              // v1.10.2 — leads van deze gemeente voor het formulier in het parkingvenster
         installOekeneLagen();   // 4 bestemmings-lagen (sportclub/school/zorg/OC), enkel oekene, gefilterd op deze gemeente
         var lg = L.control({ position:'bottomright' });
@@ -1122,6 +1183,7 @@
     //  eigen gegevens (bevestigd nummer, contact, belstatus, notitie, eigen kWp) blijven.
     // =====================================================================
     var VL = { leads: [], geladen: false, scope: 'gem', toon: false, grp: null, meta: null, drawer: null, box: null };
+    var VL_ACTIES = { bellen:'📞 Bellen', terugbellen:'🔁 Terugbellen', mail_sturen:'✉️ Mail sturen', offerte_maken:'📝 Offerte maken', offerte_opvolgen:'📌 Offerte opvolgen', bezoek:'🚗 Bezoek ter plaatse', afspraak:'🤝 Afspraak', factuur_opvragen:'🧾 Energiefactuur opvragen' };
     var VL_STATUS = { nieuw:['Nieuw','#1F3864'], geen_antwoord:['Geen antwoord','#7f8c9a'], terugbellen:['Terugbellen','#E8821E'],
                       interesse:['Interesse','#05B050'], afspraak:['Afspraak','#05803B'], geen_interesse:['Geen interesse','#C0392B'], ongeldig_nummer:['Ongeldig nummer','#4a4a4a'] };
     function vlFilters(){
@@ -1130,6 +1192,7 @@
       var q = { naam: v('[data-vf=naam]').trim(), van: v('[data-vf=van]'), tot: v('[data-vf=tot]'), status: v('[data-vf=status]'), minkwp: v('[data-vf=minkwp]'), door: v('[data-vf=door]') };
       if (b.querySelector('[data-vf=tel]').checked) q.tel = '1';
       if (q.status === 'open'){ q.open = '1'; q.status = ''; }
+      if (q.status === 'todo'){ q.todo = '1'; q.status = ''; }
       if (VL.scope === 'gem') q.slug = SLUG;
       return q;
     }
@@ -1158,6 +1221,23 @@
       return null;
     }
     function vlNaam(l){ return l.eigen_naam || (l.google && l.google.naam) || l.site || 'Parking'; }
+    function vlActieHtml(l){
+      if (!l.volgende_actie) return '';
+      var vandaag = new Date().toISOString().slice(0,10), laat = l.actie_datum && l.actie_datum <= vandaag;
+      return '<div class="vl-act' + (laat ? ' laat' : '') + '">➡ ' + (VL_ACTIES[l.volgende_actie] || l.volgende_actie) + (l.actie_datum ? ' op ' + l.actie_datum.split('-').reverse().join('/') : '') + (laat ? ' — te doen' : '') + '</div>';
+    }
+    function vlLogVul(root){
+      Array.prototype.forEach.call(root.querySelectorAll('.vl-log[data-loglid]:not([data-geladen])'), function(d){ vlLogLaad(d); });
+    }
+    function vlLogLaad(d){
+      d.setAttribute('data-geladen', '1'); d.innerHTML = '<span class="m">⏳ logboek…</span>';
+      vlApi('/api/leadgen/lead/' + d.getAttribute('data-loglid') + '/log').then(function(j){
+        if (!j || !j.ok){ d.innerHTML = '<span class="m">⚠ logboek niet beschikbaar</span>'; return; }
+        d.innerHTML = '<b style="font-size:12px;color:#1F3864">📜 Logboek</b>' + (j.log.length ? j.log.map(function(r){
+          return '<div class="lr"><i>' + String(r.datum || '').split('-').reverse().join('/') + ' · ' + esc(r.door_naam || '') + '</i><br>' + (r.soort === 'notitie' ? '' : '<i>[' + esc(r.soort) + ']</i> ') + esc(r.tekst || '') + '</div>';
+        }).join('') : '<div class="lr"><i>nog geen notities</i></div>');
+      });
+    }
     function vlFormHtml(l, open){
       var g = l.google || {}, t = vlTel(l);
       var opts = Object.keys(VL_STATUS).map(function(k){ return '<option value="' + k + '"' + (k === l.belstatus ? ' selected' : '') + '>' + VL_STATUS[k][0] + '</option>'; }).join('');
@@ -1168,9 +1248,14 @@
           '<div class="vl-m" style="margin-top:4px">«✅ Bevestigd» legt telefoon en eigen kWp vast (lege velden worden eerst aangevuld met de Google-waarde).</div>' +
           '<label>Bedrijfsnaam (eigen)<input data-lf="eigen_naam" value="' + esc(l.eigen_naam || '') + '" placeholder="' + esc((g.naam || l.site || '')) + '"></label>' +
           '<label>Eigen kWp-schatting<input data-lf="kwp_eigen" type="number" min="0" value="' + (l.kwp_eigen != null ? l.kwp_eigen : '') + '"></label>' +
-          '<label>Notitie<textarea data-lf="notitie" rows="2">' + esc(l.notitie || '') + '</textarea></label>' +
+          '<label>Volgende actie<select data-lf="volgende_actie"><option value="">— geen —</option>' + Object.keys(VL_ACTIES).map(function(k){ return '<option value="' + k + '"' + (k === l.volgende_actie ? ' selected' : '') + '>' + VL_ACTIES[k] + '</option>'; }).join('') + '</select></label>' +
+          '<label>Gepland op<input data-lf="actie_datum" type="date" value="' + esc(l.actie_datum || '') + '"></label>' +
+          '<label>Vaste notitie<textarea data-lf="notitie" rows="2">' + esc(l.notitie || '') + '</textarea></label>' +
+          '<label>Nieuwe logboeknotitie<textarea data-lf="log_tekst" rows="2" placeholder="wat is er besproken / gebeurd?"></textarea></label>' +
+          '<label>Datum notitie<input data-lf="log_datum" type="date" value="' + new Date().toISOString().slice(0,10) + '"></label>' +
           '<button class="vl-btn vl-bew" data-lact="bevestig" type="button" style="background:#05803B;border-color:#05803B">✅ Bevestigd</button>' +
           '<button class="vl-btn vl-bew" data-lact="bewaar" type="button">💾 Bewaar</button>' +
+          '<div class="vl-log" data-loglid="' + l.id + '"><a href="#" data-lact="loglaad">📜 Logboek tonen</a></div>' +
         '</details>';
     }
 
@@ -1191,7 +1276,7 @@
         return gHtml + '<div class="vl-pop" style="margin-top:7px"><div class="vl-k" data-lid="' + l.id + '" style="border-left:4px solid ' + st[1] + ';background:#F4F7FB;box-shadow:none;padding:6px 8px">' +
           '<div class="vl-t"><b>📋 Bellijst</b> <span class="vl-b" style="background:' + st[1] + '">' + st[0] + '</span></div>' +
           '<div class="vl-m">📞 ' + (l.tel_bevestigd ? '<b>' + esc(l.tel_bevestigd) + '</b> ✅ bevestigd' : 'nummer nog niet bevestigd') +
-          '<br>☀️ ' + (l.kwp_eigen != null ? '<b>' + nf(l.kwp_eigen) + ' kWp</b> ' + (l.kwp_bron === 'grb' ? '(GRB-dak, nog niet bevestigd)' : '✅ bevestigd') : 'geen eigen kWp') + '</div>' +
+          '<br>☀️ ' + (l.kwp_eigen != null ? '<b>' + nf(l.kwp_eigen) + ' kWp</b> ' + (l.kwp_bron === 'grb' ? '(GRB-dak, nog niet bevestigd)' : '✅ bevestigd') : 'geen eigen kWp') + '</div>' + vlActieHtml(l) +
           (l.google_verlopen ? '<button class="vl-btn" data-lact="ververs">🔄 Ververs bij Google (betaald)</button>' : '') +
           vlFormHtml(l, true) + '</div></div>';
       }
@@ -1213,6 +1298,7 @@
         (g.website ? '<div class="vl-m">🌐 <a href="' + esc(g.website) + '" target="_blank" rel="noopener">' + esc(String(g.website).replace(/^https?:\/\/(www\.)?/,'').replace(/\/$/,'').slice(0,38)) + '</a></div>' : '') +
         '<div class="vl-m">☀️ ' + (l.kwp_eigen != null ? '<b>' + nf(l.kwp_eigen) + ' kWp</b> eigen (' + (l.kwp_bron === 'grb' ? 'GRB-dak ' + nf(l.dak_m2_grb) + ' m², nog niet bevestigd' : '✅ bevestigd') + ')' : 'geen eigen schatting') +
           (z ? ' · Google ± ' + nf(z.kwp) + ' kWp' : '') + '</div>' +
+        vlActieHtml(l) +
         '<div class="vl-m">verrijkt ' + String(l.laatst_op || '').slice(0,10).split('-').reverse().join('/') + ' door ' + esc(l.laatst_door_naam || '–') +
           (l.bijgewerkt_op ? ' · bijgewerkt ' + String(l.bijgewerkt_op).slice(0,10).split('-').reverse().join('/') + ' door ' + esc(l.bijgewerkt_door_naam || '–') : '') + '</div>' +
         (l.google_verlopen ? '<button class="vl-btn" data-lact="ververs">🔄 Ververs bij Google (betaald)</button>' : '') +
@@ -1225,7 +1311,9 @@
       VL.leads.filter(function(l){ return l.slug === SLUG && isFinite(+l.lat); }).forEach(function(l){
         var s = VL_STATUS[l.belstatus] || VL_STATUS.nieuw;
         var m = L.circleMarker([+l.lat, +l.lng], { radius:11, weight:3, color:s[1], fillColor:'#fff', fillOpacity:0.15, pane:'vlPane' });
-        m.bindPopup(function(){ return '<div class="vl-pop">' + vlKaart(l) + '</div>'; }, { maxWidth:320 });
+        var st0 = siteVan(l.site_id);
+        if (st0) m.on('click', function(){ openFiche(st0, { zoom: 18, luchtfoto: true }); });   // v1.11.0
+        else m.bindPopup(function(){ return '<div class="vl-pop">' + vlKaart(l) + '</div>'; }, { maxWidth:320 });
         m._vlId = l.id; VL.grp.addLayer(m);
       });
     }
@@ -1271,11 +1359,13 @@
       if (act === 'csv' || act === 'csvg'){ vlCsv(act === 'csvg'); return; }
       var k = el.closest('.vl-k'); if (!k) return; var id = k.getAttribute('data-lid'), l = vlZoek(id); if (!l) return;
       if (act === 'kaart'){
-        if (l.slug === SLUG){ map.setView([+l.lat, +l.lng], 18); VL.toon = true; vlKnoppen(); vlTekenKaart();
-          VL.grp.eachLayer(function(m){ if (String(m._vlId) === String(id)) setTimeout(function(){ m.openPopup(); }, 300); }); }
-        else window.open(el.getAttribute('data-url'), '_blank');
+        if (l.slug === SLUG){ VL.toon = true; vlKnoppen(); vlTekenKaart(); var sf = siteVan(l.site_id);
+          if (sf){ if (VL.drawer) VL.drawer.style.display = 'none'; openFiche(sf, { zoom: 18, luchtfoto: true }); }
+          else { map.setView([+l.lat, +l.lng], 18); VL.grp.eachLayer(function(m){ if (String(m._vlId) === String(id)) setTimeout(function(){ m.openPopup(); }, 300); }); } }
+        else window.open(el.getAttribute('data-url') + '&lead=' + encodeURIComponent(l.site_id), '_blank');
         return;
       }
+      if (act === 'loglaad'){ var dl = k.querySelector('.vl-log'); if (dl) vlLogLaad(dl); return; }
       if (act === 'bevestig'){
         // v1.10.1: één klik legt telefoon én eigen kWp vast (lege velden eerst aangevuld met de Google-waarde) en bewaart.
         var tb = vlTel(l), ti = k.querySelector('[data-lf=tel_bevestigd]'), ki = k.querySelector('[data-lf=kwp_eigen]'), zg = l.google && l.google.solar;
@@ -1345,7 +1435,7 @@
             '<div class="bd">' +
               '<input data-vf="naam" placeholder="Naam bedrijf / parking / gemeente">' +
               '<div class="rw"><input data-vf="van" type="date" title="verrijkt vanaf"><input data-vf="tot" type="date" max="' + vandaag + '" title="verrijkt tot"></div>' +
-              '<select data-vf="status"><option value="">Alle belstatussen</option><option value="open">Nog te bellen / lopend</option>' +
+              '<select data-vf="status"><option value="">Alle belstatussen</option><option value="todo">📅 Actie gepland t/m vandaag</option><option value="open">Nog te bellen / lopend</option>' +
                 Object.keys(VL_STATUS).map(function(k){ return '<option value="' + k + '">' + VL_STATUS[k][0] + '</option>'; }).join('') + '</select>' +
               '<select data-vf="door" style="display:none"><option value="">Alle adviseurs</option></select>' +
               '<div class="rw"><input data-vf="minkwp" type="number" min="0" placeholder="min. kWp"><label class="ck"><input type="checkbox" data-vf="tel"> met tel.</label></div>' +
