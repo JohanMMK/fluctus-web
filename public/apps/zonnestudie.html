@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESTUDIE  v1.5.0  (29-11-2026, Johan)
+     ENERGIE-COMPAS — ZONNESTUDIE  v1.5.1  (29-11-2026, Johan)
+     v1.5.1: INSTALLATEURSSTIJL (Johan): enkel volle oost-west-paren, rechte rijen; rijstukken < 3 paren weg; schuifbalk bouwt per paar af.
      v1.5.0: LEGPLAN PLAT DAK = ALTIJD OOST-WEST 10° (Johan): panelen liggend, rug aan rug in oost-west-paren (rij langs de
        dakas die het dichtst bij noord-zuid ligt), 2 cm tussen panelen, 0,30 m tussen paren, looppad 0,80 m na elke 5 paren,
        1,0 m vrij van de dakrand (dakmasker), enkel waar Google ook panelen legde (obstakels + schaduw blijven vermeden).
@@ -403,7 +404,7 @@
         // 2 · productie
         '<div class="zs-vis"><h3><span class="n">2</span>Productie</h3><canvas id="zs-c-pan"></canvas>' +
           '<div class="zs-leg"><span id="zs-pan-min"></span><div class="bar" style="background:' + grad(IJZER) + '"></div><span id="zs-pan-max"></span></div>' +
-          '<div class="zs-m">Panelen gekleurd naar hun jaaropbrengst (kWh/paneel). Ook op de kaart.' + (j.legplan ? ' Plat dak: oost-west-paren van 10°, 1 m vrij van de dakrand, looppad om de 5 rijen.' : '') + '</div>' +
+          '<div class="zs-m">Panelen gekleurd naar hun jaaropbrengst (kWh/paneel). Ook op de kaart.' + (j.legplan ? ' Plat dak: oost-west-paren van 10° in rechte rijen (enkel volle paren, minstens 3 paren per rijstuk), 1 m vrij van de dakrand, looppad om de 5 rijen.' : '') + '</div>' +
           '<div class="zs-m zs-noprint" id="zs-uitl"></div>' +
           '<canvas id="zs-c-prod" style="margin-top:8px"></canvas>' +
           '<div class="zs-leg"><span>0</span><div class="bar" style="background:' + grad(ZON) + '"></div><span id="zs-prod-max"></span></div>' +
@@ -522,7 +523,7 @@
       LAGEN_CTL.addOverlay(dakLaag, 'Dakbeeld Google (rond het gebouw)');
     }
     // ── v1.5.0 LEGPLAN PLAT DAK: altijd oost-west 10° ──────────────────────────────────────────────────────────
-    var OW = { tilt: 10, langs: 0.02, rug: 0.05, paar: 0.30, pad: 0.80, padNa: 5, rand: 1.0, factor: 0.97, minVlak: 6 };
+    var OW = { tilt: 10, langs: 0.02, rug: 0.05, paar: 0.30, pad: 0.80, padNa: 5, rand: 1.0, factor: 0.97, minVlak: 6, minRij: 3 };
     function legplanOW(){
       var M = VIS.mask, F = VIS.flux; if (!M || !F || !R || !R.google) return;
       var g = R.gebouw, Gp = R.google.panelen, kW = g.paneel_w / 1000;
@@ -566,10 +567,13 @@
         var L = [], v = vmin - pad + ov, nPaar = 0;
         while (v < vmax + pad){
           var vw = v + bproj / 2, ve = v + bproj + OW.rug + bproj / 2;   // west- en oostpaneel van het paar
+          // installateursstijl: enkel volle paren (west + oost), in rechte rijen; stukjes rij korter dan OW.minRij paren vallen weg
+          var run = [];
+          var sluit = function(){ if (run.length >= OW.minRij) run.forEach(function(uu){ L.push([uu, vw, 'W'], [uu, ve, 'O']); }); run = []; };
           for (var u = umin - pad + ou; u < umax + pad; u += stapU){
-            if (ok(u, vw)) L.push([u, vw, 'W']);
-            if (ok(u, ve)) L.push([u, ve, 'O']);
+            if (ok(u, vw) && ok(u, ve)) run.push(u); else sluit();
           }
+          sluit();
           v += paarB + OW.paar; nPaar++;
           if (nPaar % OW.padNa === 0) v += OW.pad;
         }
@@ -577,11 +581,15 @@
       };
       var best = [];
       for (var iu = 0; iu < 4; iu++) for (var iv = 0; iv < 4; iv++){ var L = leg(iu * stapU / 4, iv * (paarB + OW.paar) / 4); if (L.length > best.length) best = L; }
-      var nieuw = best.map(function(x){ var ll = naarLL(x[0], x[1]), f = flux(x[0], x[1]); return [ll[0], ll[1], 0, 'ow', Math.round(f * kW * cal * OW.factor * 10) / 10, rho, a, bproj / 2]; });
-      zetPanelen(nieuw.concat(hellend), { tekst: 'plat dak oost-west 10° (' + nieuw.length + ' panelen)' + (hellend.length ? ' + hellende dakvlakken zoals Google (' + hellend.length + ')' : '') + ', 1 m van de dakrand' });
+      var nieuw = [];
+      for (var k = 0; k + 1 < best.length; k += 2){   // best = [W, O, W, O, …] per paar
+        var kwh = (flux(best[k][0], best[k][1]) + flux(best[k + 1][0], best[k + 1][1])) / 2 * kW * cal * OW.factor;
+        [best[k], best[k + 1]].forEach(function(x){ var ll = naarLL(x[0], x[1]); nieuw.push([ll[0], ll[1], 0, 'ow', Math.round(kwh * 10) / 10, rho, a, bproj / 2, k / 2]); });
+      }
+      zetPanelen(nieuw.concat(hellend), { tekst: 'plat dak oost-west 10° (' + nieuw.length + ' panelen)' + (hellend.length ? ' + hellende dakvlakken zoals Google (' + hellend.length + ')' : '') + ', rechte rijen met enkel volle paren, 1 m van de dakrand' });
     }
     function zetPanelen(P, legplan){
-      P = P.slice().sort(function(x, y){ return y[4] - x[4]; });
+      P = P.slice().sort(function(x, y){ return (y[4] - x[4]) || ((x[8] || 0) - (y[8] || 0)); });   // paren blijven samen
       var cf = [], som = 0, n = P.length, stap = Math.max(1, Math.round(n / 60));
       P.forEach(function(p, i){ som += p[4]; if ((i + 1) % stap === 0 || i === n - 1) cf.push([i + 1, Math.round(som)]); });
       R.panelen = P; R.configs = cf; R.legplan = legplan;
