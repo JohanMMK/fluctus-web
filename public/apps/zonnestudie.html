@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESTUDIE  v1.5.1  (29-11-2026, Johan)
+     ENERGIE-COMPAS — ZONNESTUDIE  v1.6.0  (29-11-2026, Johan)
+     v1.6.0: ZONES MET BESTAANDE PANELEN (Johan): de adviseur tikt twee hoeken op de kaart (rechthoek volgens de dakrichting);
+       het legplan wordt herrekend zonder die zones (+ 0,5 m marge). Tik op een zone om ze te wissen. Zones blijven bewaard
+       per gebouw in deze browser.
      v1.5.1: INSTALLATEURSSTIJL (Johan): enkel volle oost-west-paren, rechte rijen; rijstukken < 3 paren weg; schuifbalk bouwt per paar af.
      v1.5.0: LEGPLAN PLAT DAK = ALTIJD OOST-WEST 10° (Johan): panelen liggend, rug aan rug in oost-west-paren (rij langs de
        dakas die het dichtst bij noord-zuid ligt), 2 cm tussen panelen, 0,30 m tussen paren, looppad 0,80 m na elke 5 paren,
@@ -229,6 +232,7 @@
       pin = L.marker([lat, lng], { icon: L.divIcon({ className:'', html:'<div class="zs-pin">📍</div>', iconSize:[30,30], iconAnchor:[15,30] }) }).addTo(map);
     }
     map.on('click', function(e){
+      if (TEKEN){ zoneKlik(e.latlng); return; }
       zetPin(e.latlng.lat, e.latlng.lng);
       var html = '<div style="font-size:13px"><b>Deze plek</b><br><button class="zs-b p" id="zs-pop-go" style="margin-top:6px">☀️ Zonnestudie voor dit dak</button></div>';
       L.popup({ offset:[0,-26] }).setLatLng(e.latlng).setContent(html).openOn(map);
@@ -352,7 +356,7 @@
       var res = document.getElementById('zs-res');
       res.innerHTML = '<div class="zs-hint">⏳ Dak zoeken en zonnestudie berekenen… (± 5–10 s)</div>';
       paneelLaag.clearLayers(); if (dakKader){ map.removeLayer(dakKader); dakKader = null; } if (dakLaag){ map.removeLayer(dakLaag); LAGEN_CTL.removeLayer(dakLaag); dakLaag = null; }
-      VIS = { flux:null, rgb:null, mask:null };
+      VIS = { flux:null, rgb:null, mask:null }; zoneStop(); ZONES = []; zoneLaag.clearLayers();
       verseToken().then(function(t){
         return fetch(PROXY + '/api/solar/studie', { method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + t },
           body: JSON.stringify({ lat: lat, lng: lng, bron: bron, naam: CTX.naam || null, gemeente: CTX.gemeente || null, slug: CTX.slug || null, site_id: CTX.site_id || null }) });
@@ -363,12 +367,13 @@
           if (!j.ok){ var lh = limietHtml(j); res.innerHTML = lh || '<div class="zs-w">✗ ' + esc(j.melding || j.error || 'Niet gelukt') + '</div>'; if (lh) limietKnoppen(); return; }
           if (!j.gevonden){ res.innerHTML = '<div class="zs-w">' + esc(j.melding || 'Geen dak gevonden.') + '</div>'; return; }
           R = j; R.google = { panelen: j.panelen, configs: j.configs, max: j.max }; R.legplan = null; KEUZE = j.configs.length ? j.configs.length - 1 : -1; UITL = null;
+          zonesLaden(); if (ZONES.length) herbereken(true);
           if (j.kaart_nodig) betaalPaneel(true, j.lagen_melding);
           if (j.gebouw.kader){ dakKader = L.rectangle(j.gebouw.kader, { color:'#FFD400', weight:2, fill:false, dashArray:'5 5' }).addTo(map); map.fitBounds(j.gebouw.kader, { maxZoom:20, padding:[30,30] }); }
           toon();
           if (j.lagen && j.lagen.flux){
             Promise.all([haalTif(j.lagen.rgb), haalTif(j.lagen.mask), haalTif(j.lagen.flux)])
-              .then(function(a){ VIS.rgb = a[0]; VIS.mask = a[1]; VIS.flux = a[2]; berekenUitlijning(); legplanOW(); dakOverlay(); var sd = document.getElementById('zs-side'), sc = sd.scrollTop; toon(); sd.scrollTop = sc; })
+              .then(function(a){ VIS.rgb = a[0]; VIS.mask = a[1]; VIS.flux = a[2]; berekenUitlijning(); herbereken(true); dakOverlay(); var sd = document.getElementById('zs-side'), sc = sd.scrollTop; toon(); sd.scrollTop = sc; })
               .catch(function(e){ var el = document.getElementById('zs-dak-m'); if (el) el.innerHTML = '<span class="zs-w">Dakbeeld niet geladen: ' + esc(e.message) + '</span>'; });
           }
         }).catch(function(e){ res.innerHTML = '<div class="zs-w">✗ ' + esc(e.message) + '</div>'; });
@@ -395,8 +400,10 @@
              '<div class="zs-m">Waarvan afschakelen bij negatieve injectieprijs: ' + eur(k.curtail - k.zonder) + ' · sturing op de onbalans: ' + eur(k.sturing - k.curtail) + ' per jaar.</div>'
            : '<div class="zs-w">Marktdata nog niet geladen op de server — enkel de opbrengst in MWh.</div>') +
         (j.configs.length > 1 ? '<div class="zs-sl zs-noprint"><span>Panelen</span><input type="range" id="zs-n" min="0" max="' + (j.configs.length - 1) + '" value="' + KEUZE + '"><b id="zs-nv">' + nf(k.n) + ' × ' + g.paneel_w + ' W</b></div>' : '<div class="zs-m">' + nf(k.n) + ' panelen × ' + g.paneel_w + ' W</div>') +
-        (j.legplan ? '<div class="zs-m">Legplan: <b>' + esc(j.legplan.tekst) + '</b>. Maximaal ' + nf(j.max.panelen) + ' panelen (' + nf(j.max.kwp, 0) + ' kWp)' + (g.dak_m2 ? ' · dak ± ' + nf(g.dak_m2) + ' m²' : '') + '. Ter vergelijking de ligging van Google (platte vlakken horizontaal, rand tegen rand): ' + nf(j.google.max.panelen) + ' panelen, ' + nf(j.google.max.kwp, 0) + ' kWp. Bestaande panelen worden niet afgetrokken.</div>'
+        (j.legplan ? '<div class="zs-m">Legplan: <b>' + esc(j.legplan.tekst) + '</b>. Maximaal ' + nf(j.max.panelen) + ' panelen (' + nf(j.max.kwp, 0) + ' kWp)' + (g.dak_m2 ? ' · dak ± ' + nf(g.dak_m2) + ' m²' : '') + '. Ter vergelijking de ligging van Google (platte vlakken horizontaal, rand tegen rand): ' + nf(j.google.max.panelen) + ' panelen, ' + nf(j.google.max.kwp, 0) + ' kWp.' + (ZONES.length ? '' : ' Liggen er al panelen? Duid die zone aan met de knop hieronder.') + '</div>'
           : '<div class="zs-m">' + (j.lagen ? '⏳ Voorlopig de ligging van Google (plat, rand tegen rand); het oost-west-legplan volgt zodra het dakbeeld geladen is. ' : 'Ligging van Google (geen dakbeeld beschikbaar voor een eigen legplan). ') + 'Maximaal ' + nf(j.max.panelen) + ' panelen (' + nf(j.max.kwp, 0) + ' kWp)' + (g.dak_m2 ? ' · dak ± ' + nf(g.dak_m2) + ' m²' : '') + '. Google ziet geen bestaande panelen.</div>') +
+        '<div class="zs-noprint" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 2px"><button class="zs-b" id="zs-zone">▭ Zone met bestaande panelen aanduiden</button>' +
+          (ZONES.length ? '<button class="zs-b" id="zs-zone-wis">✕ ' + ZONES.length + (ZONES.length > 1 ? ' zones' : ' zone') + ' wissen</button>' : '') + '</div>' +
         // 1 · instraling
         '<div class="zs-vis"><h3><span class="n">1</span>Instraling op het dak</h3><canvas id="zs-c-flux"></canvas>' +
           '<div class="zs-leg"><span>laag</span><div class="bar" style="background:' + grad(IJZER) + '"></div><span id="zs-flux-max">hoog</span></div>' +
@@ -422,6 +429,8 @@
       if (sl){ sl.oninput = function(){ KEUZE = +sl.value; var k = keuzeCijfers(), nv = document.getElementById('zs-nv'); if (nv) nv.textContent = nf(k.n) + ' × ' + R.gebouw.paneel_w + ' W · ' + nf(k.kwp, 0) + ' kWp'; };
                sl.onchange = function(){ KEUZE = +sl.value; var sd = document.getElementById('zs-side'), sc = sd.scrollTop; toon(); sd.scrollTop = sc; }; }
       document.getElementById('zs-print').onclick = function(){ window.print(); };
+      var bz = document.getElementById('zs-zone'); if (bz) bz.onclick = zoneStart;
+      var bw = document.getElementById('zs-zone-wis'); if (bw) bw.onclick = function(){ ZONES = []; zonesBewaar(); herbereken(); };
       Array.prototype.forEach.call(document.querySelectorAll('.zs-tabs button'), function(b){ b.onclick = function(){ HM_MODUS = b.getAttribute('data-m'); tekenWaarde(); }; });
       tekenPanelen(); tekenDak(); tekenProductie(); tekenWaarde();
     }
@@ -523,15 +532,15 @@
       LAGEN_CTL.addOverlay(dakLaag, 'Dakbeeld Google (rond het gebouw)');
     }
     // ── v1.5.0 LEGPLAN PLAT DAK: altijd oost-west 10° ──────────────────────────────────────────────────────────
-    var OW = { tilt: 10, langs: 0.02, rug: 0.05, paar: 0.30, pad: 0.80, padNa: 5, rand: 1.0, factor: 0.97, minVlak: 6, minRij: 3 };
+    var OW = { tilt: 10, langs: 0.02, rug: 0.05, paar: 0.30, pad: 0.80, padNa: 5, rand: 1.0, factor: 0.97, minVlak: 6, minRij: 3, zoneMarge: 0.5 };
     function legplanOW(){
       var M = VIS.mask, F = VIS.flux; if (!M || !F || !R || !R.google) return;
       var g = R.gebouw, Gp = R.google.panelen, kW = g.paneel_w / 1000;
       var plat = Gp.filter(function(p){ var sg = R.segmenten[p[3]]; return sg && sg.helling <= 10; });
       // hellende vlakken: zoals Google, maar vlakjes met minder dan 6 panelen weg
       var perSeg = {}; Gp.forEach(function(p){ var sg = R.segmenten[p[3]]; if (sg && sg.helling > 10) (perSeg[p[3]] = perSeg[p[3]] || []).push(p); });
-      var hellend = []; Object.keys(perSeg).forEach(function(k){ if (perSeg[k].length >= OW.minVlak) hellend = hellend.concat(perSeg[k]); });
-      if (plat.length < OW.minVlak){ if (hellend.length) zetPanelen(hellend, { tekst: 'hellend dak: ligging Google (vlakjes met minder dan 6 panelen weggelaten)' }); return; }
+      var hellend = []; Object.keys(perSeg).forEach(function(k){ var vrij = perSeg[k].filter(function(p){ return !paneelInZone(p); }); if (vrij.length >= OW.minVlak) hellend = hellend.concat(vrij); });
+      if (plat.length < OW.minVlak){ if (hellend.length){ zetPanelen(hellend, { tekst: 'hellend dak: ligging Google (vlakjes met minder dan 6 panelen weggelaten)' + zoneTekst() }); return true; } return false; }
       // rijrichting: dakas die het dichtst bij noord-zuid ligt (panelen hellen dan naar oost en west)
       var phi = RICHTING != null ? RICHTING : 0, q = Math.PI / 2, rho = ((phi % q) + q) % q; if (rho > q / 2) rho -= q;
       var la0 = 0, lo0 = 0; plat.forEach(function(p){ la0 += p[0]; lo0 += p[1]; }); la0 /= plat.length; lo0 /= plat.length;
@@ -557,8 +566,14 @@
       var fMed = fl.length ? fl[Math.floor(fl.length / 2)] : 0;
       // afmetingen: liggend, lange zijde langs de rij; korte zijde helt 10° → horizontale projectie
       var a = g.paneel_h_m / 2, bproj = g.paneel_b_m * Math.cos(OW.tilt * D2R), stapU = g.paneel_h_m + OW.langs, paarB = 2 * bproj + OW.rug;
+      var zUV = ZONES.map(function(z){ return zoneHoeken(z).map(function(c){ return naarUV(c[0], c[1]); }); });
       var ok = function(u, v){ // één paneel (middelpunt u, v)
         var hb = bproj / 2, e = OW.rand;
+        for (var zi = 0; zi < zUV.length; zi++){   // zone met bestaande panelen (+ marge): paneelhoeken in de zone of zonehoek in het paneel
+          var pts = [[-a, -hb], [a, -hb], [a, hb], [-a, hb], [0, 0], [0, hb], [0, -hb], [a, 0], [-a, 0]];
+          for (var pi = 0; pi < pts.length; pi++){ var lp = naarLL(u + pts[pi][0], v + pts[pi][1]); if (inZone(ZONES[zi], lp[0], lp[1], OW.zoneMarge)) return false; }
+          for (var ci = 0; ci < 4; ci++){ var c = zUV[zi][ci]; if (Math.abs(c[0] - u) <= a + OW.zoneMarge && Math.abs(c[1] - v) <= hb + OW.zoneMarge) return false; }
+        }
         if (!gedekt(u, v) || !gedekt(u + a * .9, v + hb * .9) || !gedekt(u - a * .9, v + hb * .9) || !gedekt(u + a * .9, v - hb * .9) || !gedekt(u - a * .9, v - hb * .9)) return false;
         if (!opDak(u + a + e, v + hb + e) || !opDak(u - a - e, v + hb + e) || !opDak(u + a + e, v - hb - e) || !opDak(u - a - e, v - hb - e) || !opDak(u, v + hb + e) || !opDak(u, v - hb - e) || !opDak(u + a + e, v) || !opDak(u - a - e, v)) return false;
         var f = flux(u, v); return f > 0.75 * fMed;
@@ -586,7 +601,8 @@
         var kwh = (flux(best[k][0], best[k][1]) + flux(best[k + 1][0], best[k + 1][1])) / 2 * kW * cal * OW.factor;
         [best[k], best[k + 1]].forEach(function(x){ var ll = naarLL(x[0], x[1]); nieuw.push([ll[0], ll[1], 0, 'ow', Math.round(kwh * 10) / 10, rho, a, bproj / 2, k / 2]); });
       }
-      zetPanelen(nieuw.concat(hellend), { tekst: 'plat dak oost-west 10° (' + nieuw.length + ' panelen)' + (hellend.length ? ' + hellende dakvlakken zoals Google (' + hellend.length + ')' : '') + ', rechte rijen met enkel volle paren, 1 m van de dakrand' });
+      zetPanelen(nieuw.concat(hellend), { tekst: 'plat dak oost-west 10° (' + nieuw.length + ' panelen)' + (hellend.length ? ' + hellende dakvlakken zoals Google (' + hellend.length + ')' : '') + ', rechte rijen met enkel volle paren, 1 m van de dakrand' + zoneTekst() });
+      return true;
     }
     function zetPanelen(P, legplan){
       P = P.slice().sort(function(x, y){ return (y[4] - x[4]) || ((x[8] || 0) - (y[8] || 0)); });   // paren blijven samen
@@ -597,6 +613,70 @@
       R.max = { panelen: n, kwp: kwp, mwh_jaar: Math.round(som * R.ac_factor / 100) / 10 };
       KEUZE = cf.length - 1;
     }
+    // ── v1.6.0 ZONES MET BESTAANDE PANELEN ──────────────────────────────────────────────────────────────────
+    // zone = { la, lo (eerste hoek), k (koers van de rij-as, rad), u, v (afmetingen langs/dwars, m, met teken) }
+    var ZONES = [], TEKEN = null, zoneLaag = L.layerGroup().addTo(map), zoneHint = null;
+    function rijKoers(){ var phi = RICHTING != null ? RICHTING : 0, q = Math.PI / 2, rho = ((phi % q) + q) % q; if (rho > q / 2) rho -= q; return rho; }
+    function lokaal(z, la, lo){ var N = (la - z.la) * 111320, E = (lo - z.lo) * 111320 * Math.cos(z.la * D2R); return [E * Math.sin(z.k) + N * Math.cos(z.k), E * Math.cos(z.k) - N * Math.sin(z.k)]; }
+    function zoneHoeken(z){ return [[0, 0], [z.u, 0], [z.u, z.v], [0, z.v]].map(function(c){ var E = c[0] * Math.sin(z.k) + c[1] * Math.cos(z.k), N = c[0] * Math.cos(z.k) - c[1] * Math.sin(z.k); return [z.la + N / 111320, z.lo + E / (111320 * Math.cos(z.la * D2R))]; }); }
+    function inZone(z, la, lo, m){ var c = lokaal(z, la, lo); return c[0] >= Math.min(0, z.u) - m && c[0] <= Math.max(0, z.u) + m && c[1] >= Math.min(0, z.v) - m && c[1] <= Math.max(0, z.v) + m; }
+    function paneelInZone(p){ if (!ZONES.length) return false; var hk = paneelHoeken(p).concat([[p[0], p[1]]]);
+      return ZONES.some(function(z){ return hk.some(function(c){ return inZone(z, c[0], c[1], OW.zoneMarge); }); }); }
+    function zoneTekst(){ return ZONES.length ? ', zonder ' + ZONES.length + (ZONES.length > 1 ? ' zones' : ' zone') + ' met bestaande panelen' : ''; }
+    function zoneSleutel(){ var c = R && R.gebouw && R.gebouw.kader; return c ? 'zs_zones_' + [c[0][0], c[0][1], c[1][0], c[1][1]].map(function(x){ return (+x).toFixed(5); }).join('_') : null; }
+    function zonesLaden(){ ZONES = []; var k = zoneSleutel(); try { if (k) ZONES = JSON.parse(localStorage.getItem(k) || '[]') || []; } catch (e) { ZONES = []; } tekenZones(); }
+    function zonesBewaar(){ var k = zoneSleutel(); try { if (k){ if (ZONES.length) localStorage.setItem(k, JSON.stringify(ZONES)); else localStorage.removeItem(k); } } catch (e) {} }
+    function tekenZones(){
+      zoneLaag.clearLayers();
+      ZONES.forEach(function(z, i){
+        L.polygon(zoneHoeken(z), { color:'#C62828', weight:2, dashArray:'6 4', fillColor:'#C62828', fillOpacity:0.18, bubblingMouseEvents:false })
+          .bindTooltip('Bestaande panelen · tik om deze zone te wissen', { sticky:true })
+          .on('click', function(ev){ L.DomEvent.stop(ev); if (TEKEN){ zoneKlik(ev.latlng); return; } ZONES.splice(i, 1); zonesBewaar(); herbereken(); })
+          .addTo(zoneLaag);
+      });
+    }
+    function herbereken(stil){
+      if (!R || !R.google) return;
+      var gezet = (VIS.mask && VIS.flux) ? legplanOW() : false;
+      if (!gezet){
+        if (ZONES.length) zetPanelen(R.google.panelen.filter(function(p){ return !paneelInZone(p); }), { tekst: 'ligging Google' + zoneTekst() });
+        else { R.panelen = R.google.panelen; R.configs = R.google.configs; R.max = R.google.max; R.legplan = null; KEUZE = R.configs.length - 1; }
+      }
+      tekenZones();
+      if (stil) return;
+      var sd = document.getElementById('zs-side'), sc = sd.scrollTop; toon(); sd.scrollTop = sc;
+    }
+    function zoneHintZet(t){
+      if (!zoneHint){ zoneHint = document.createElement('div'); zoneHint.style.cssText = 'position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:1000;background:#0B1F3A;color:#fff;font-size:13px;padding:8px 12px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.3);max-width:90%;text-align:center'; map.getContainer().appendChild(zoneHint); }
+      zoneHint.innerHTML = esc(t) + ' <button class="zs-b" id="zs-zone-stop" style="margin-left:8px;padding:3px 8px">Annuleer</button>';
+      document.getElementById('zs-zone-stop').onclick = function(ev){ ev.stopPropagation(); zoneStop(); };
+      L.DomEvent.disableClickPropagation(zoneHint);
+    }
+    function zoneStart(){
+      if (!R) return; zoneStop(); TEKEN = { a: null, vb: null, k: rijKoers() };
+      map.getContainer().style.cursor = 'crosshair';
+      zoneHintZet('Tik op een hoek van de zone met bestaande panelen.');
+      map.on('mousemove', zoneBeweeg);
+      if (window.innerWidth < 900) document.getElementById('zs-map').scrollIntoView({ behavior:'smooth' });
+    }
+    function zoneStop(){
+      if (TEKEN && TEKEN.vb) map.removeLayer(TEKEN.vb);
+      TEKEN = null; map.off('mousemove', zoneBeweeg); map.getContainer().style.cursor = '';
+      if (zoneHint){ zoneHint.remove(); zoneHint = null; }
+    }
+    function zoneVan(a, b, k){ var z = { la: a.lat, lo: a.lng, k: k, u: 0, v: 0 }, c = lokaal(z, b.lat, b.lng); z.u = Math.round(c[0] * 100) / 100; z.v = Math.round(c[1] * 100) / 100; return z; }
+    function zoneBeweeg(e){
+      if (!TEKEN || !TEKEN.a) return;
+      var z = zoneVan(TEKEN.a, e.latlng, TEKEN.k);
+      if (TEKEN.vb) TEKEN.vb.setLatLngs(zoneHoeken(z)); else TEKEN.vb = L.polygon(zoneHoeken(z), { color:'#C62828', weight:2, dashArray:'4 4', fillOpacity:0.1, interactive:false }).addTo(map);
+    }
+    function zoneKlik(ll){
+      if (!TEKEN.a){ TEKEN.a = ll; zoneHintZet('Tik nu op de tegenoverliggende hoek.'); return; }
+      var z = zoneVan(TEKEN.a, ll, TEKEN.k); zoneStop();
+      if (Math.abs(z.u) < 0.5 || Math.abs(z.v) < 0.5){ status('Zone te klein — tik twee hoeken die verder uit elkaar liggen.', 4000); return; }
+      ZONES.push(z); zonesBewaar(); herbereken();
+    }
+    document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && TEKEN) zoneStop(); });
     function paneelPos(p){
       var u = UITLIJNEN && UITL && UITL[p[3]];
       if (!u) return [p[0], p[1], 0];
