@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESTUDIE  v1.3.0  (29-11-2026, Johan)
+     ENERGIE-COMPAS — ZONNESTUDIE  v1.3.1  (29-11-2026, Johan)
+     v1.3.1: Google-luchtbeeld van het dak als laag OP DE KAART (herprojecteerd naar lat/lng) — de Esri-luchtfoto staat bij
+       sommige gebouwen enkele graden anders gedraaid dan Google, waardoor correct liggende panelen scheef leken.
      v1.3.0: panelen op PLATTE dakvlakken (helling ≤ 10°) uitgelijnd op de dakrand: richting van de dakranden uit het
        dakmasker van Google (randen → dominante richting mod 90°), panelen per dakvlak rond hun zwaartepunt meegedraaid.
        Schakelaar «Uitlijnen op de dakrand» (standaard aan); hellende daken blijven zoals Google ze legt.
@@ -205,7 +207,8 @@
       'Kaart': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution:'© OpenStreetMap', maxZoom:21, maxNativeZoom:19 })
     };
     lagen['Luchtfoto'].addTo(map); L.control.layers(lagen, null, { position:'topright' }).addTo(map);
-    var pin = null, paneelLaag = L.layerGroup().addTo(map), dakKader = null;
+    map.createPane('dakbeeld'); map.getPane('dakbeeld').style.zIndex = 350;
+    var pin = null, paneelLaag = L.layerGroup().addTo(map), dakKader = null, dakLaag = null;
     function zetPin(lat, lng){
       if (pin) map.removeLayer(pin);
       pin = L.marker([lat, lng], { icon: L.divIcon({ className:'', html:'<div class="zs-pin">📍</div>', iconSize:[30,30], iconAnchor:[15,30] }) }).addTo(map);
@@ -333,7 +336,7 @@
       LAATST = [lat, lng, bron];
       var res = document.getElementById('zs-res');
       res.innerHTML = '<div class="zs-hint">⏳ Dak zoeken en zonnestudie berekenen… (± 5–10 s)</div>';
-      paneelLaag.clearLayers(); if (dakKader){ map.removeLayer(dakKader); dakKader = null; }
+      paneelLaag.clearLayers(); if (dakKader){ map.removeLayer(dakKader); dakKader = null; } if (dakLaag){ map.removeLayer(dakLaag); dakLaag = null; }
       VIS = { flux:null, rgb:null, mask:null };
       verseToken().then(function(t){
         return fetch(PROXY + '/api/solar/studie', { method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + t },
@@ -349,7 +352,7 @@
           toon();
           if (j.lagen && j.lagen.flux){
             Promise.all([haalTif(j.lagen.rgb), haalTif(j.lagen.mask), haalTif(j.lagen.flux)])
-              .then(function(a){ VIS.rgb = a[0]; VIS.mask = a[1]; VIS.flux = a[2]; berekenUitlijning(); tekenPanelen(); tekenDak(); toonUitlijnInfo(); })
+              .then(function(a){ VIS.rgb = a[0]; VIS.mask = a[1]; VIS.flux = a[2]; berekenUitlijning(); dakOverlay(); tekenPanelen(); tekenDak(); toonUitlijnInfo(); })
               .catch(function(e){ var el = document.getElementById('zs-dak-m'); if (el) el.innerHTML = '<span class="zs-w">Dakbeeld niet geladen: ' + esc(e.message) + '</span>'; });
           }
         }).catch(function(e){ res.innerHTML = '<div class="zs-w">✗ ' + esc(e.message) + '</div>'; });
@@ -484,6 +487,21 @@
         if (best){ volzet[sleutel(best[0], best[1]) + '|' + u.la] = 1; var ll = naarLL(best[2], best[3]); UITLPOS.set(x.p, [ll[0], ll[1], u.d]); }
         else { var l2 = naarLL(x.c[0], x.c[1]); UITLPOS.set(x.p, [l2[0], l2[1], u.d]); }
       });
+    }
+    // Google-luchtbeeld (UTM-raster) herprojecteren naar een lat/lng-raster en als laag op de kaart leggen
+    function dakOverlay(){
+      var B = VIS.rgb; if (!B || !R || !R.gebouw.centrum || !R.lagen) return;
+      var c = R.gebouw.centrum, rad = (R.lagen.straal_m || 50) * 1.05, dLa = rad / 111320, dLo = rad / (111320 * Math.cos(c[0] * D2R));
+      var N = c[0] + dLa, S = c[0] - dLa, Wl = c[1] - dLo, El = c[1] + dLo, w = B.w, h = B.h;
+      var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      var x = cv.getContext('2d'), id = x.createImageData(w, h), d = id.data, r0 = B.ras[0], g0 = B.ras[1], b0 = B.ras[2];
+      for (var j = 0; j < h; j++){ var la = N - (j + 0.5) * (N - S) / h;
+        for (var i = 0; i < w; i++){ var lo = Wl + (i + 0.5) * (El - Wl) / w, q = B.px(la, lo), px = Math.floor(q[0]), py = Math.floor(q[1]), o = (j * w + i) * 4;
+          if (px < 0 || py < 0 || px >= B.w || py >= B.h){ d[o + 3] = 0; continue; }
+          var k = py * B.w + px; d[o] = r0[k]; d[o + 1] = g0[k]; d[o + 2] = b0[k]; d[o + 3] = 255; } }
+      x.putImageData(id, 0, 0);
+      if (dakLaag) map.removeLayer(dakLaag);
+      dakLaag = L.imageOverlay(cv.toDataURL('image/png'), [[S, Wl], [N, El]], { pane: 'dakbeeld', opacity: 1, attribution: 'Dakbeeld © Google' }).addTo(map);
     }
     function paneelPos(p){
       var u = UITLIJNEN && UITL && UITL[p[3]];
