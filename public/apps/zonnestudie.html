@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<!-- ============================================================
+     ENERGIE-COMPAS — ZONNESTUDIE  v1.0.0  (29-11-2026, Johan)
+     Adviseur kiest een plek (📍 Hier ben ik, adres, klik op kaart of luchtfoto) → inschatting PV op het dichtste dak:
+       kWp, panelen, MWh/jaar, €/jaar bij 100 % injectie zonder sturing en met sturing (spot + onbalans).
+     Visuals: 1) instraling op het dak (Google Solar annualFlux op de luchtfoto), 2) productie: panelen op het dak gekleurd
+       naar opbrengst + kalenderheatmap uur × dag, 3) waarde: kalenderheatmap €/uur zonder sturing, met sturing en meerwaarde.
+     Server: fluctus-proxy POST /api/solar/studie (solar-studie.js) — Google-sleutel blijft op de server; GeoTIFF via
+       GET /api/solar/tif/:tok. Toegang = Lead Generator (app_id gemeenteplan). Log «zonnestudie» server-side.
+     URL: /apps/zonnestudie.html?lat=…&lng=…&naam=…&gemeente=…&slug=…&site_id=…  (vanuit de fiche in de gemeentekaart)
+     ============================================================ -->
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="/favicon-ec.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-ec-32.png">
+  <title>Zonnestudie</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    :root{--navy:#1F3864;--groen:#05B050;--groen-d:#048443;--grijs:#5b6b85;--lijn:#E2E8F2;--bg:#F4F7FB;--geel:#FFD400;--oranje:#F28C28;}
+    html,body{margin:0;padding:0;height:100%;background:var(--bg);font-family:Arial,Helvetica,sans-serif;color:var(--navy);}
+    .zs-top{height:54px;display:flex;align-items:center;gap:12px;padding:0 14px;background:#fff;border-bottom:1px solid var(--lijn);box-sizing:border-box;}
+    .zs-top h1{font-size:16px;margin:0;white-space:nowrap;}
+    .zs-top .sp{flex:1;}
+    .zs-top a.back{color:var(--navy);text-decoration:none;font-size:13px;border:1px solid #C9D6EC;border-radius:8px;padding:6px 11px;background:#fff;white-space:nowrap;}
+    .ec-logo{height:30px;width:auto;display:block;}
+    .zs-wrap{position:absolute;top:54px;left:0;right:0;bottom:0;display:flex;}
+    .zs-side{width:460px;flex:0 0 460px;background:#fff;border-right:1px solid var(--lijn);overflow:auto;padding:12px 14px 40px;box-sizing:border-box;}
+    #zs-map{flex:1;min-width:0;background:#e8eef2;}
+    .zs-zoek{display:flex;gap:6px;position:relative;}
+    .zs-zoek input{flex:1;font-size:14px;padding:9px 10px;border:1px solid #C9D6EC;border-radius:8px;color:var(--navy);min-width:0;}
+    .zs-zoek input:focus{outline:none;border-color:var(--groen);box-shadow:0 0 0 3px rgba(5,176,80,.12);}
+    button.zs-b{font-size:13px;border-radius:8px;padding:8px 11px;cursor:pointer;border:1px solid #C9D6EC;background:#fff;color:var(--navy);white-space:nowrap;}
+    button.zs-b.p{background:var(--groen);border-color:var(--groen);color:#fff;font-weight:bold;}
+    button.zs-b.n{background:var(--navy);border-color:var(--navy);color:#fff;}
+    button.zs-b[disabled]{opacity:.6;cursor:wait;}
+    .adr-lijst{position:absolute;z-index:1300;left:0;right:0;top:calc(100% + 4px);background:#fff;border:1px solid #C9D6EC;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.14);max-height:280px;overflow:auto;display:none;}
+    .adr-lijst.open{display:block;}
+    .adr-item{padding:9px 12px;font-size:13.5px;cursor:pointer;border-bottom:1px solid #F0F4FA;}
+    .adr-item:hover{background:#EAF0F8;}
+    .zs-hint{font-size:12.5px;color:var(--grijs);margin:8px 0 4px;line-height:1.45;}
+    .zs-kop{margin:14px 0 6px;font-size:15px;font-weight:bold;}
+    .zs-kop .m{font-weight:normal;font-size:12px;color:var(--grijs);}
+    .zs-kpi{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;}
+    .zs-kpi div{background:#EAF0F8;border-radius:9px;padding:8px 9px;font-size:11.5px;color:var(--grijs);}
+    .zs-kpi b{display:block;font-size:19px;color:var(--navy);margin-top:2px;}
+    .zs-eur{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;}
+    .zs-eur div{border-radius:9px;padding:9px 10px;font-size:12px;}
+    .zs-eur .z{background:#F1F3F7;color:var(--grijs);}
+    .zs-eur .s{background:#E5F6EC;color:var(--groen-d);border:1px solid #BFE8CF;}
+    .zs-eur b{display:block;font-size:22px;color:var(--navy);margin-top:2px;}
+    .zs-eur .s b{color:var(--groen-d);}
+    .zs-eur small{display:block;margin-top:2px;}
+    .zs-sl{display:flex;align-items:center;gap:8px;font-size:12.5px;margin-top:10px;}
+    .zs-sl input{flex:1;accent-color:var(--groen);}
+    .zs-vis{margin-top:14px;border:1px solid var(--lijn);border-radius:10px;padding:10px;background:#fff;}
+    .zs-vis h3{margin:0 0 6px;font-size:14px;}
+    .zs-vis h3 .n{display:inline-flex;width:20px;height:20px;border-radius:50%;background:var(--navy);color:#fff;font-size:12px;align-items:center;justify-content:center;margin-right:6px;}
+    .zs-vis canvas{width:100%;height:auto;display:block;border-radius:6px;image-rendering:auto;}
+    .zs-leg{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--grijs);margin-top:5px;}
+    .zs-leg .bar{flex:1;height:9px;border-radius:5px;}
+    .zs-tabs{display:flex;gap:4px;margin:4px 0 6px;flex-wrap:wrap;}
+    .zs-tabs button{font-size:12px;border:1px solid #C9D6EC;background:#fff;color:var(--navy);border-radius:999px;padding:4px 10px;cursor:pointer;}
+    .zs-tabs button.act{background:var(--navy);color:#fff;border-color:var(--navy);}
+    .zs-m{font-size:11.5px;color:var(--grijs);line-height:1.45;margin-top:6px;}
+    .zs-w{font-size:12px;color:#9E480E;margin-top:6px;}
+    .zs-tip{position:fixed;z-index:3000;pointer-events:none;background:var(--navy);color:#fff;font-size:12px;padding:5px 8px;border-radius:6px;display:none;white-space:nowrap;}
+    #zs-status{position:absolute;z-index:1000;left:50%;top:70px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:9px 14px;border-radius:9px;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.25);display:none;max-width:90%;}
+    #zs-gate{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;z-index:99999;}
+    #zs-gate .box{background:#fff;border:1px solid var(--lijn);border-radius:14px;padding:30px 34px;max-width:400px;text-align:center;}
+    #zs-gate a{display:inline-block;background:var(--groen);color:#fff;text-decoration:none;font-weight:bold;font-size:14px;padding:11px 22px;border-radius:8px;}
+    .zs-pin{font-size:30px;line-height:30px;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35));}
+    @media (max-width:800px){
+      .zs-wrap{flex-direction:column;}
+      #zs-map{flex:0 0 42%;order:-1;}
+      .zs-side{width:auto;flex:1;border-right:none;}
+      .ec-logo{height:24px;} .zs-top h1{font-size:14px;}
+    }
+    @media print{
+      .zs-top a.back,#zs-map,.zs-zoek,.zs-hint,.zs-tabs,.zs-noprint{display:none!important;}
+      .zs-wrap{position:static;display:block;} .zs-side{width:auto;border:none;overflow:visible;}
+      .zs-vis{break-inside:avoid;}
+    }
+  </style>
+</head>
+<body>
+  <div class="zs-top">
+    <a href="https://www.energie-compas.eu" target="_blank" rel="noopener"><img src="/apps/ec-logo.png" alt="Energie-Compas" class="ec-logo"></a>
+    <h1>☀️ Zonnestudie</h1>
+    <div class="sp"></div>
+    <a class="back" href="/apps/gemeenteplan.html">← Lead Generator</a>
+  </div>
+  <div class="zs-wrap">
+    <div class="zs-side" id="zs-side">
+      <div class="zs-zoek">
+        <input type="text" id="zs-adres" placeholder="📍 Zoek een adres…" autocomplete="off" spellcheck="false">
+        <button class="zs-b n" id="zs-hier" type="button" title="Gebruik de locatie van dit toestel">📍 Hier ben ik</button>
+        <div id="zs-adres-lijst" class="adr-lijst"></div>
+      </div>
+      <div class="zs-hint">Of klik op een dak op de luchtfoto. We nemen het dichtste gebouw en schatten wat zonnepanelen er opbrengen bij <b>100 % injectie</b>, zonder en met sturing op spot en onbalans.</div>
+      <div id="zs-res"></div>
+    </div>
+    <div id="zs-map"></div>
+  </div>
+  <div id="zs-status"></div>
+  <div class="zs-tip" id="zs-tip"></div>
+  <div id="zs-gate"><div class="box"><h2 id="zs-gate-t">Even aanmelden</h2><p id="zs-gate-p" style="color:#5b6b85">De zonnestudie is enkel beschikbaar voor ingelogde adviseurs.</p><a href="https://www.energie-compas.eu/login">Naar MijnEC</a></div></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
+  <script>
+  (function(){
+    'use strict';
+    var SUPA_URL = 'https://haagysosdaorrxkrwkcj.supabase.co';
+    var SUPA_ANON = 'sb_publishable_lnpeEjaj960Jjk_jbc-bdw_WFZnORL3';
+    var PROXY = 'https://lucid-amazement-production.up.railway.app';
+    var APP_ID = 'gemeenteplan';
+    var qs = new URLSearchParams(location.search);
+    var CTX = { naam: qs.get('naam') || '', gemeente: qs.get('gemeente') || '', slug: qs.get('slug') || '', site_id: qs.get('site_id') || '' };
+    var sb = window.supabase.createClient(SUPA_URL, SUPA_ANON);
+    var TOKEN = null;
+
+    function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+    function nf(v, d){ if (v == null || isNaN(v)) return '–'; return Number(v).toLocaleString('nl-BE', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }); }
+    function eur(v){ return (v < 0 ? '− ' : '') + '€ ' + nf(Math.abs(v)); }
+    function status(t, ms){ var el = document.getElementById('zs-status'); el.textContent = t || ''; el.style.display = t ? 'block' : 'none'; if (t && ms) setTimeout(function(){ if (el.textContent === t) el.style.display = 'none'; }, ms); }
+    function verseToken(){ return sb.auth.getSession().then(function(r){ var s = r && r.data && r.data.session; if (s && s.access_token) TOKEN = s.access_token; return TOKEN; }).catch(function(){ return TOKEN; }); }
+    function guard(){
+      return sb.auth.getSession().then(function(r){
+        var s = r && r.data && r.data.session;
+        if (!s){ location.replace('https://www.energie-compas.eu/login'); return false; }
+        TOKEN = s.access_token;
+        try { sb.auth.onAuthStateChange(function(_e, ss){ if (ss && ss.access_token) TOKEN = ss.access_token; }); } catch(e){}
+        return fetch(PROXY + '/api/app-access/check', { method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + TOKEN }, body: JSON.stringify({ app_id: APP_ID }) })
+          .then(function(res){ return res.json().catch(function(){ return {}; }).then(function(j){
+            var mgr = j && ((j.user && j.user.role === 'manager') || j.role === 'manager' || j.manager === true);
+            if (res.ok && j && j.toegang === false && !mgr){ document.getElementById('zs-gate-t').textContent = 'Geen toegang'; document.getElementById('zs-gate-p').textContent = 'Vraag toegang tot de “Lead Generator” aan uw manager.'; document.getElementById('zs-gate').style.display = 'flex'; return false; }
+            return true; }); }).catch(function(){ return true; });
+      }).catch(function(){ location.replace('https://www.energie-compas.eu/login'); return false; });
+    }
+
+    // ------------------------------------------------------------ kleuren
+    // instraling/productie: «ijzer»-schaal (donkerblauw → paars → rood → oranje → geel → wit)
+    var IJZER = [[0,[18,22,64]],[.2,[86,22,130]],[.42,[176,32,96]],[.62,[228,84,40]],[.8,[250,170,30]],[.93,[254,230,110]],[1,[255,252,225]]];
+    function schaal(stops, t){ t = Math.max(0, Math.min(1, t)); for (var i = 1; i < stops.length; i++){ if (t <= stops[i][0]){ var a = stops[i-1], b = stops[i], f = (t - a[0]) / (b[0] - a[0] || 1); return [0,1,2].map(function(k){ return Math.round(a[1][k] + (b[1][k] - a[1][k]) * f); }); } } return stops[stops.length-1][1]; }
+    function css(c){ return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')'; }
+    function grad(stops){ return 'linear-gradient(90deg,' + stops.map(function(s){ return css(s[1]) + ' ' + Math.round(s[0]*100) + '%'; }).join(',') + ')'; }
+    var ZON = [[0,[245,247,250]],[.15,[255,236,170]],[.45,[252,186,60]],[.75,[230,110,30]],[1,[150,45,20]]];
+    var DIV_NEG = [[0,[245,247,250]],[1,[192,57,43]]], DIV_POS = [[0,[245,247,250]],[.5,[120,205,150]],[1,[4,110,55]]];
+
+    // ------------------------------------------------------------ UTM (GeoTIFF's van Google staan in UTM)
+    var D2R = Math.PI / 180;
+    function naarUtm(lat, lon, zone){
+      var a = 6378137, f = 1 / 298.257223563, k0 = 0.9996, e2 = f * (2 - f), ep2 = e2 / (1 - e2);
+      var phi = lat * D2R, lam = lon * D2R, lam0 = ((zone - 1) * 6 - 180 + 3) * D2R;
+      var s = Math.sin(phi), c = Math.cos(phi), t = Math.tan(phi);
+      var N = a / Math.sqrt(1 - e2 * s * s), T = t * t, C = ep2 * c * c, A = c * (lam - lam0);
+      var M = a * ((1 - e2/4 - 3*e2*e2/64 - 5*e2*e2*e2/256) * phi - (3*e2/8 + 3*e2*e2/32 + 45*e2*e2*e2/1024) * Math.sin(2*phi)
+              + (15*e2*e2/256 + 45*e2*e2*e2/1024) * Math.sin(4*phi) - (35*e2*e2*e2/3072) * Math.sin(6*phi));
+      var E = k0 * N * (A + (1 - T + C) * A*A*A / 6 + (5 - 18*T + T*T + 72*C - 58*ep2) * Math.pow(A, 5) / 120) + 500000;
+      var No = k0 * (M + N * t * (A*A/2 + (5 - T + 9*C + 4*C*C) * Math.pow(A, 4) / 24 + (61 - 58*T + T*T + 600*C - 330*ep2) * Math.pow(A, 6) / 720));
+      if (lat < 0) No += 10000000;
+      return [E, No];
+    }
+    function tifLaag(img){
+      var gk = img.getGeoKeys ? img.getGeoKeys() : {};
+      var epsg = gk.ProjectedCSTypeGeoKey || gk.GeographicTypeGeoKey || 32631;
+      var o = img.getOrigin(), r = img.getResolution();
+      var proj;
+      if (epsg >= 32601 && epsg <= 32660) { var z = epsg - 32600; proj = function(la, lo){ return naarUtm(la, lo, z); }; }
+      else if (epsg >= 32701 && epsg <= 32760) { var z2 = epsg - 32700; proj = function(la, lo){ return naarUtm(la, lo, z2); }; }
+      else proj = function(la, lo){ return [lo, la]; };
+      return { w: img.getWidth(), h: img.getHeight(), x0: o[0], y0: o[1], rx: r[0], ry: r[1], proj: proj,
+               px: function(la, lo){ var p = proj(la, lo); return [(p[0] - o[0]) / r[0], (p[1] - o[1]) / r[1]]; } };
+    }
+    function haalTif(tok){
+      return verseToken().then(function(t){ return fetch(PROXY + '/api/solar/tif/' + encodeURIComponent(tok), { headers:{ 'Authorization':'Bearer ' + t } }); })
+        .then(function(r){ if (!r.ok) throw new Error('dakbeeld HTTP ' + r.status); return r.arrayBuffer(); })
+        .then(function(buf){ return GeoTIFF.fromArrayBuffer(buf); })
+        .then(function(tf){ return tf.getImage(); })
+        .then(function(img){ return img.readRasters().then(function(ras){ var L = tifLaag(img); L.ras = ras; return L; }); });
+    }
+
+    // ------------------------------------------------------------ kaart
+    var map = L.map('zs-map', { zoomControl:true }).setView([50.85, 4.35], 8);
+    var lagen = {
+      'Luchtfoto': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution:'© Esri', maxZoom:21, maxNativeZoom:19 }),
+      'Kaart': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution:'© OpenStreetMap', maxZoom:21, maxNativeZoom:19 })
+    };
+    lagen['Luchtfoto'].addTo(map); L.control.layers(lagen, null, { position:'topright' }).addTo(map);
+    var pin = null, paneelLaag = L.layerGroup().addTo(map), dakKader = null;
+    function zetPin(lat, lng){
+      if (pin) map.removeLayer(pin);
+      pin = L.marker([lat, lng], { icon: L.divIcon({ className:'', html:'<div class="zs-pin">📍</div>', iconSize:[30,30], iconAnchor:[15,30] }) }).addTo(map);
+    }
+    map.on('click', function(e){
+      zetPin(e.latlng.lat, e.latlng.lng);
+      var html = '<div style="font-size:13px"><b>Deze plek</b><br><button class="zs-b p" id="zs-pop-go" style="margin-top:6px">☀️ Zonnestudie voor dit dak</button></div>';
+      L.popup({ offset:[0,-26] }).setLatLng(e.latlng).setContent(html).openOn(map);
+      setTimeout(function(){ var b = document.getElementById('zs-pop-go'); if (b) b.onclick = function(){ map.closePopup(); studie(e.latlng.lat, e.latlng.lng, 'kaart'); }; }, 0);
+    });
+
+    // ------------------------------------------------------------ adres + locatie
+    var adrIn = document.getElementById('zs-adres'), adrL = document.getElementById('zs-adres-lijst'), adrT = null;
+    adrIn.addEventListener('input', function(){
+      clearTimeout(adrT); var q = adrIn.value.trim(); if (q.length < 4){ adrL.classList.remove('open'); return; }
+      adrT = setTimeout(function(){
+        fetch('https://nominatim.openstreetmap.org/search?format=json&countrycodes=be&limit=6&q=' + encodeURIComponent(q), { headers:{ 'Accept-Language':'nl' } })
+          .then(function(r){ return r.json(); }).then(function(L){
+            adrL.innerHTML = (L || []).map(function(x, i){ return '<div class="adr-item" data-i="' + i + '">' + esc(x.display_name) + '</div>'; }).join('') || '<div class="adr-item">Geen resultaat</div>';
+            adrL.classList.add('open');
+            Array.prototype.forEach.call(adrL.querySelectorAll('.adr-item[data-i]'), function(el){ el.onclick = function(){ var x = L[+el.getAttribute('data-i')]; adrL.classList.remove('open'); adrIn.value = x.display_name; map.setView([+x.lat, +x.lon], 19); zetPin(+x.lat, +x.lon); studie(+x.lat, +x.lon, 'adres'); }; });
+          }).catch(function(){});
+      }, 450);
+    });
+    document.addEventListener('click', function(e){ if (!adrL.contains(e.target) && e.target !== adrIn) adrL.classList.remove('open'); });
+    document.getElementById('zs-hier').onclick = function(){
+      if (!navigator.geolocation){ status('Locatie niet beschikbaar op dit toestel', 4000); return; }
+      status('📍 Locatie zoeken…');
+      navigator.geolocation.getCurrentPosition(function(p){
+        status(''); var la = p.coords.latitude, lo = p.coords.longitude;
+        map.setView([la, lo], 19); zetPin(la, lo); studie(la, lo, 'hier');
+      }, function(err){ status('Locatie geweigerd of niet gevonden (' + (err && err.message || 'fout') + ')', 5000); }, { enableHighAccuracy:true, timeout:12000, maximumAge:60000 });
+    };
+
+    // ------------------------------------------------------------ studie
+    var R = null, KEUZE = 0, VIS = { flux:null, rgb:null, mask:null }, HM_MODUS = 'sturing';
+    function studie(lat, lng, bron){
+      var res = document.getElementById('zs-res');
+      res.innerHTML = '<div class="zs-hint">⏳ Dak zoeken en zonnestudie berekenen… (± 5–10 s)</div>';
+      paneelLaag.clearLayers(); if (dakKader){ map.removeLayer(dakKader); dakKader = null; }
+      VIS = { flux:null, rgb:null, mask:null };
+      verseToken().then(function(t){
+        return fetch(PROXY + '/api/solar/studie', { method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + t },
+          body: JSON.stringify({ lat: lat, lng: lng, bron: bron, naam: CTX.naam || null, gemeente: CTX.gemeente || null, slug: CTX.slug || null, site_id: CTX.site_id || null }) });
+      }).then(function(r){ return r.json().catch(function(){ return { ok:false, melding:'HTTP ' + r.status }; }); })
+        .then(function(j){
+          if (!j.ok){ res.innerHTML = '<div class="zs-w">✗ ' + esc(j.melding || j.error || 'Niet gelukt') + '</div>'; return; }
+          if (!j.gevonden){ res.innerHTML = '<div class="zs-w">' + esc(j.melding || 'Geen dak gevonden.') + '</div>'; return; }
+          R = j; KEUZE = j.configs.length ? j.configs.length - 1 : -1;
+          if (j.gebouw.kader){ dakKader = L.rectangle(j.gebouw.kader, { color:'#FFD400', weight:2, fill:false, dashArray:'5 5' }).addTo(map); map.fitBounds(j.gebouw.kader, { maxZoom:20, padding:[30,30] }); }
+          toon();
+          if (j.lagen && j.lagen.flux){
+            Promise.all([haalTif(j.lagen.rgb), haalTif(j.lagen.mask), haalTif(j.lagen.flux)])
+              .then(function(a){ VIS.rgb = a[0]; VIS.mask = a[1]; VIS.flux = a[2]; tekenDak(); })
+              .catch(function(e){ var el = document.getElementById('zs-dak-m'); if (el) el.innerHTML = '<span class="zs-w">Dakbeeld niet geladen: ' + esc(e.message) + '</span>'; });
+          }
+        }).catch(function(e){ res.innerHTML = '<div class="zs-w">✗ ' + esc(e.message) + '</div>'; });
+    }
+
+    function keuzeCijfers(){
+      var g = R.gebouw, c = KEUZE >= 0 ? R.configs[KEUZE] : [R.panelen.length, R.panelen.reduce(function(a, p){ return a + p[4]; }, 0)];
+      var n = c[0], mwh = c[1] * R.ac_factor / 1000, kwp = n * g.paneel_w / 1000;
+      var w = R.waarde, pm = w ? w.per_mwh : null;
+      return { n: n, kwp: kwp, mwh: mwh, kwhkwp: kwp ? mwh * 1000 / kwp : null,
+               zonder: pm ? pm.zonder * mwh : null, curtail: pm ? pm.curtail * mwh : null, sturing: pm ? pm.sturing * mwh : null };
+    }
+
+    function toon(){
+      var j = R, g = j.gebouw, k = keuzeCijfers(), w = j.waarde;
+      var meer = (k.sturing != null && k.zonder != null) ? k.sturing - k.zonder : null;
+      var pct = (meer != null && k.zonder > 0) ? Math.round(meer / k.zonder * 100) : null;
+      var titel = CTX.naam ? esc(CTX.naam) : 'Dak';
+      var html = '<div class="zs-kop">' + titel + ' <span class="m">· Google Solar · beeld ' + esc(g.beeld || '?') + ' · kwaliteit ' + esc(g.kwaliteit || '?') + '</span></div>' +
+        (g.afstand_m > 60 ? '<div class="zs-w">⚠ Het gevonden gebouw ligt ' + g.afstand_m + ' m van de gekozen plek — controleer het gele kader op de kaart.</div>' : '') +
+        '<div class="zs-kpi"><div>Vermogen<b>' + nf(k.kwp, k.kwp < 100 ? 1 : 0) + ' kWp</b></div><div>Productie<b>' + nf(k.mwh, 1) + ' MWh/jaar</b></div><div>Specifiek<b>' + nf(k.kwhkwp) + ' kWh/kWp</b></div></div>' +
+        (w ? '<div class="zs-eur"><div class="z">100 % injectie, zonder sturing<b>' + eur(k.zonder) + '/jaar</b><small>alles aan spot − afslag ' + nf(w.afslag_eur_mwh, 0) + ' €/MWh</small></div>' +
+             '<div class="s">100 % injectie, met sturing<b>' + eur(k.sturing) + '/jaar</b><small>spot + onbalans' + (meer != null ? ' · <b style="display:inline;font-size:12px">+ ' + eur(meer) + (pct != null ? ' (+' + pct + ' %)' : '') + '</b>' : '') + '</small></div></div>' +
+             '<div class="zs-m">Waarvan afschakelen bij negatieve injectieprijs: ' + eur(k.curtail - k.zonder) + ' · sturing op de onbalans: ' + eur(k.sturing - k.curtail) + ' per jaar.</div>'
+           : '<div class="zs-w">Marktdata nog niet geladen op de server — enkel de opbrengst in MWh.</div>') +
+        (j.configs.length > 1 ? '<div class="zs-sl zs-noprint"><span>Panelen</span><input type="range" id="zs-n" min="0" max="' + (j.configs.length - 1) + '" value="' + KEUZE + '"><b id="zs-nv">' + nf(k.n) + ' × ' + g.paneel_w + ' W</b></div>' : '<div class="zs-m">' + nf(k.n) + ' panelen × ' + g.paneel_w + ' W</div>') +
+        '<div class="zs-m">Maximaal ' + nf(j.max.panelen) + ' panelen (' + nf(j.max.kwp, 0) + ' kWp) op het hele dak' + (g.dak_m2 ? ' · dak ± ' + nf(g.dak_m2) + ' m²' : '') + '. Google ziet geen bestaande panelen.</div>' +
+        // 1 · instraling
+        '<div class="zs-vis"><h3><span class="n">1</span>Instraling op het dak</h3><canvas id="zs-c-flux"></canvas>' +
+          '<div class="zs-leg"><span>laag</span><div class="bar" style="background:' + grad(IJZER) + '"></div><span id="zs-flux-max">hoog</span></div>' +
+          '<div class="zs-m" id="zs-dak-m">' + (j.lagen ? '⏳ Dakbeeld laden…' : esc(j.lagen_melding || 'Geen dakbeeld beschikbaar.')) + '</div></div>' +
+        // 2 · productie
+        '<div class="zs-vis"><h3><span class="n">2</span>Productie</h3><canvas id="zs-c-pan"></canvas>' +
+          '<div class="zs-leg"><span id="zs-pan-min"></span><div class="bar" style="background:' + grad(IJZER) + '"></div><span id="zs-pan-max"></span></div>' +
+          '<div class="zs-m">Panelen gekleurd naar hun jaaropbrengst (kWh/paneel). Ook op de kaart.</div>' +
+          '<canvas id="zs-c-prod" style="margin-top:8px"></canvas>' +
+          '<div class="zs-leg"><span>0</span><div class="bar" style="background:' + grad(ZON) + '"></div><span id="zs-prod-max"></span></div>' +
+          '<div class="zs-m">Productie per uur (verticaal 0–24 u) en per dag (horizontaal jan → dec), in kWh.</div></div>' +
+        // 3 · waarde
+        (w ? '<div class="zs-vis"><h3><span class="n">3</span>Waarde bij 100 % injectie</h3>' +
+          '<div class="zs-tabs zs-noprint"><button data-m="zonder">Zonder sturing</button><button data-m="sturing">Met sturing (spot + onbalans)</button><button data-m="meer">Meerwaarde sturing</button></div>' +
+          '<canvas id="zs-c-waarde"></canvas><div class="zs-leg"><span id="zs-w-min"></span><div class="bar" id="zs-w-bar"></div><span id="zs-w-max"></span></div>' +
+          '<div class="zs-m" id="zs-w-m"></div></div>' : '') +
+        '<div class="zs-m" style="margin-top:12px">Inschatting op basis van Google Solar (dak, oriëntatie, schaduw) en de marktprijzen ' + (w && w.periode ? esc(w.periode.van) + ' → ' + esc(w.periode.tot) : '') +
+          ' (spot day-ahead en onbalans per kwartier). Waardering met een typische zonnecurve; de oriëntatie van het dak zit in de MWh, niet in de verdeling over de dag. AC = DC × ' + nf(j.ac_factor, 2) + '. Geen offerte.</div>' +
+        '<div class="zs-noprint" style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><button class="zs-b" id="zs-print">🖨 Afdrukken / PDF</button></div>';
+      document.getElementById('zs-res').innerHTML = html;
+      var sl = document.getElementById('zs-n');
+      if (sl){ sl.oninput = function(){ KEUZE = +sl.value; var k = keuzeCijfers(), nv = document.getElementById('zs-nv'); if (nv) nv.textContent = nf(k.n) + ' × ' + R.gebouw.paneel_w + ' W · ' + nf(k.kwp, 0) + ' kWp'; };
+               sl.onchange = function(){ KEUZE = +sl.value; var sd = document.getElementById('zs-side'), sc = sd.scrollTop; toon(); sd.scrollTop = sc; }; }
+      document.getElementById('zs-print').onclick = function(){ window.print(); };
+      Array.prototype.forEach.call(document.querySelectorAll('.zs-tabs button'), function(b){ b.onclick = function(){ HM_MODUS = b.getAttribute('data-m'); tekenWaarde(); }; });
+      tekenPanelen(); tekenDak(); tekenProductie(); tekenWaarde();
+    }
+    // panelen: rechthoek rond het centrum, gedraaid volgens het dakvlak (zelfde aanpak als het Google-voorbeeld)
+    function paneelHoeken(p){
+      var g = R.gebouw, seg = R.segmenten[p[3]] || { azimut: 180 };
+      var w = g.paneel_b_m / 2, h = g.paneel_h_m / 2, th = (seg.azimut + (p[2] ? 90 : 0)) * D2R;
+      return [[w, h], [w, -h], [-w, -h], [-w, h]].map(function(xy){
+        var E = xy[0] * Math.cos(th) + xy[1] * Math.sin(th), N = -xy[0] * Math.sin(th) + xy[1] * Math.cos(th);
+        return [p[0] + N / 111320, p[1] + E / (111320 * Math.cos(p[0] * D2R))];
+      });
+    }
+    function panelenKeuze(){ var k = keuzeCijfers(); return R.panelen.slice(0, k.n); }
+    function panMinMax(){ var mn = Infinity, mx = -Infinity; R.panelen.forEach(function(p){ if (p[4] < mn) mn = p[4]; if (p[4] > mx) mx = p[4]; }); return [mn, mx]; }
+    function tekenPanelen(){
+      paneelLaag.clearLayers();
+      var mm = panMinMax(), P = panelenKeuze();
+      P.forEach(function(p){
+        var c = css(schaal(IJZER, 0.25 + 0.75 * (p[4] - mm[0]) / ((mm[1] - mm[0]) || 1)));
+        L.polygon(paneelHoeken(p), { color: c, weight: 0.6, fillColor: c, fillOpacity: 0.85, interactive:false }).addTo(paneelLaag);
+      });
+      var a = document.getElementById('zs-pan-min'), b = document.getElementById('zs-pan-max');
+      if (a) a.textContent = nf(mm[0] * R.ac_factor) + ' kWh'; if (b) b.textContent = nf(mm[1] * R.ac_factor) + ' kWh';
+    }
+
+    // 1 + 2a: dakbeeld (luchtfoto grijs) met instraling, en met panelen
+    function tekenDak(){
+      var cf = document.getElementById('zs-c-flux'), cp = document.getElementById('zs-c-pan');
+      if (!cf || !cp) return;
+      if (!VIS.rgb || !VIS.flux){ [cf, cp].forEach(function(c){ c.width = 400; c.height = 120; var x = c.getContext('2d'); x.fillStyle = '#EEF2F7'; x.fillRect(0, 0, 400, 120); x.fillStyle = '#5b6b85'; x.font = '13px Arial'; x.fillText(R && R.lagen ? '⏳ dakbeeld laden…' : 'geen dakbeeld', 14, 64); }); return; }
+      var B = VIS.rgb, W = B.w, H = B.h, M = VIS.mask, F = VIS.flux;
+      // fluxbereik op het dak
+      var fx = F.ras[0], mk = M.ras[0], vals = [];
+      for (var i = 0; i < fx.length; i += 3){ var v = fx[i]; if (v > 0 && v < 3000) vals.push(v); }
+      vals.sort(function(a, b){ return a - b; });
+      var lo = vals.length ? vals[Math.floor(vals.length * 0.02)] : 0, hi = vals.length ? vals[Math.floor(vals.length * 0.995)] : 1200;
+      var fm = document.getElementById('zs-flux-max'); if (fm) fm.textContent = nf(hi) + ' kWh/kWp·j';
+      var basis = document.createElement('canvas'); basis.width = W; basis.height = H;
+      var bx = basis.getContext('2d'), id = bx.createImageData(W, H), d = id.data;
+      var r0 = B.ras[0], g0 = B.ras[1], b0 = B.ras[2];
+      var sx = function(L2, x, y){ // geo-coördinaat van rgb-pixel → index in andere laag
+        var E = B.x0 + (x + 0.5) * B.rx, N = B.y0 + (y + 0.5) * B.ry;
+        var px = Math.floor((E - L2.x0) / L2.rx), py = Math.floor((N - L2.y0) / L2.ry);
+        return (px < 0 || py < 0 || px >= L2.w || py >= L2.h) ? -1 : py * L2.w + px;
+      };
+      var fluxImg = new Uint8ClampedArray(W * H * 4);
+      for (var y = 0; y < H; y++) for (var x = 0; x < W; x++){
+        var k = y * W + x, gr = Math.round(0.3 * r0[k] + 0.59 * g0[k] + 0.11 * b0[k]) * 0.75;
+        d[k*4] = r0[k]; d[k*4+1] = g0[k]; d[k*4+2] = b0[k]; d[k*4+3] = 255;
+        var mi = sx(M, x, y), fi = sx(F, x, y), dak = mi >= 0 && mk[mi] > 0, fv = fi >= 0 ? fx[fi] : -1;
+        if (dak && fv > 0){ var c = schaal(IJZER, (fv - lo) / ((hi - lo) || 1)); fluxImg[k*4] = c[0]; fluxImg[k*4+1] = c[1]; fluxImg[k*4+2] = c[2]; }
+        else { fluxImg[k*4] = gr; fluxImg[k*4+1] = gr; fluxImg[k*4+2] = gr; }
+        fluxImg[k*4+3] = 255;
+      }
+      bx.putImageData(id, 0, 0);
+      // 1: instraling
+      cf.width = W; cf.height = H; cf.getContext('2d').putImageData(new ImageData(fluxImg, W, H), 0, 0);
+      // 2a: luchtfoto (gedimd) + panelen gekleurd naar opbrengst
+      cp.width = W; cp.height = H; var px = cp.getContext('2d');
+      px.drawImage(basis, 0, 0); px.fillStyle = 'rgba(16,26,48,.35)'; px.fillRect(0, 0, W, H);
+      var mm = panMinMax();
+      panelenKeuze().forEach(function(p){
+        var hk = paneelHoeken(p).map(function(ll){ return B.px(ll[0], ll[1]); });
+        px.beginPath(); px.moveTo(hk[0][0], hk[0][1]); for (var i2 = 1; i2 < 4; i2++) px.lineTo(hk[i2][0], hk[i2][1]); px.closePath();
+        px.fillStyle = css(schaal(IJZER, 0.25 + 0.75 * (p[4] - mm[0]) / ((mm[1] - mm[0]) || 1))); px.fill();
+        px.strokeStyle = 'rgba(20,20,40,.55)'; px.lineWidth = 0.6; px.stroke();
+      });
+      var m = document.getElementById('zs-dak-m');
+      if (m) m.textContent = 'Jaarlijkse instraling op het dak (kWh per kWp per jaar), met schaduw van bomen en gebouwen. Beeld ' + (R.lagen.datum || '') + ', ' + R.lagen.pixel_m + ' m per pixel.';
+    }
+
+    // kalenderheatmap 24 × 365
+    var MND = ['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'], MND_D = [0,31,59,90,120,151,181,212,243,273,304,334];
+    function heatmap(canvas, waarden, kleur, eenheid){
+      var CW = 1, CH = 6, LX = 24, LY = 13, Wc = LX + 365 * CW, Hc = 24 * CH + LY;
+      canvas.width = Wc; canvas.height = Hc;
+      var x = canvas.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, Wc, Hc);
+      for (var u = 0; u < 24; u++) for (var d = 0; d < 365; d++){ x.fillStyle = kleur(waarden[u * 365 + d]); x.fillRect(LX + d * CW, u * CH, CW, CH); }
+      x.fillStyle = '#5b6b85'; x.font = '10px Arial';
+      [0, 6, 12, 18].forEach(function(u){ x.fillText(u + 'u', 1, u * CH + 9); });
+      MND.forEach(function(m, i){ x.fillText(m, LX + MND_D[i] * CW + 2, Hc - 3); });
+      canvas.onmousemove = function(e){
+        var r = canvas.getBoundingClientRect(), fx = (e.clientX - r.left) * canvas.width / r.width, fy = (e.clientY - r.top) * canvas.height / r.height;
+        var dd = Math.floor((fx - LX) / CW), uu = Math.floor(fy / CH), tip = document.getElementById('zs-tip');
+        if (dd < 0 || dd > 364 || uu < 0 || uu > 23){ tip.style.display = 'none'; return; }
+        var dt = new Date(Date.UTC(2025, 0, 1 + dd)), lbl = dt.getUTCDate() + ' ' + MND[dt.getUTCMonth()] + ' ' + uu + '–' + (uu + 1) + 'u';
+        tip.textContent = lbl + ': ' + eenheid(waarden[uu * 365 + dd]); tip.style.display = 'block'; tip.style.left = (e.clientX + 12) + 'px'; tip.style.top = (e.clientY + 12) + 'px';
+      };
+      canvas.onmouseleave = function(){ document.getElementById('zs-tip').style.display = 'none'; };
+    }
+    function tekenProductie(){
+      var c = document.getElementById('zs-c-prod'); if (!c || !R.waarde) return;
+      var k = keuzeCijfers(), P = R.waarde.heatmaps.productie_kwh, v = P.map(function(x){ return x * k.mwh; });
+      var mx = 0; v.forEach(function(a){ if (a > mx) mx = a; });
+      heatmap(c, v, function(a){ return css(schaal(ZON, Math.sqrt(a / (mx || 1)))); }, function(a){ return nf(a, 1) + ' kWh'; });
+      var el = document.getElementById('zs-prod-max'); if (el) el.textContent = nf(mx, 0) + ' kWh/u';
+    }
+    function tekenWaarde(){
+      var c = document.getElementById('zs-c-waarde'); if (!c || !R.waarde) return;
+      Array.prototype.forEach.call(document.querySelectorAll('.zs-tabs button'), function(b){ b.classList.toggle('act', b.getAttribute('data-m') === HM_MODUS); });
+      var k = keuzeCijfers(), H = R.waarde.heatmaps, Z = H.zonder_eur, S = H.sturing_eur;
+      var v = Z.map(function(z, i){ var s = S[i]; return (HM_MODUS === 'zonder' ? z : HM_MODUS === 'sturing' ? s : s - z) * k.mwh; });
+      var mn = 0, mx = 0; v.forEach(function(a){ if (a < mn) mn = a; if (a > mx) mx = a; });
+      var lim = Math.max(Math.abs(mn), mx) || 1;
+      heatmap(c, v, function(a){ return a < 0 ? css(schaal(DIV_NEG, Math.sqrt(-a / lim))) : css(schaal(DIV_POS, Math.sqrt(a / lim))); }, function(a){ return '€ ' + nf(a, 2); });
+      document.getElementById('zs-w-min').textContent = eur(Math.round(mn * 100) / 100);
+      document.getElementById('zs-w-max').textContent = '€ ' + nf(mx, 2);
+      document.getElementById('zs-w-bar').style.background = 'linear-gradient(90deg,' + css(DIV_NEG[1][1]) + ' 0%,#f5f7fa ' + Math.round(-mn / ((mx - mn) || 1) * 100) + '%,' + css(DIV_POS[2][1]) + ' 100%)';
+      var tot = v.reduce(function(a, b){ return a + b; }, 0);
+      document.getElementById('zs-w-m').innerHTML = (HM_MODUS === 'zonder' ? 'Alles injecteren aan de spotprijs − afslag: rood = uren met negatieve injectieprijs (u betaalt om te injecteren).'
+        : HM_MODUS === 'sturing' ? 'Met sturing: afschakelen bij een negatieve injectieprijs en bijsturen op de onbalans (passieve respons).'
+        : 'Wat sturing per uur extra oplevert: vooral de middaguren in lente en zomer.') + ' Totaal: <b>' + eur(tot) + '/jaar</b>.';
+    }
+
+    // ------------------------------------------------------------ start
+    guard().then(function(ok){
+      if (!ok) return;
+      var la = +qs.get('lat'), lo = +qs.get('lng');
+      if (qs.get('lat') && isFinite(la) && isFinite(lo)){ map.setView([la, lo], 19); zetPin(la, lo); studie(la, lo, qs.get('bron') || 'gemeentekaart'); }
+    });
+  })();
+  </script>
+</body>
+</html>
