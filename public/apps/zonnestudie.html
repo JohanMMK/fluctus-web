@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESTUDIE  v1.0.2  (29-11-2026, Johan)
+     ENERGIE-COMPAS — ZONNESTUDIE  v1.1.0  (29-11-2026, Johan)
+     v1.1.0: quotum per adviseur — teller «vandaag x van 5 · deze maand y van 50»; aan de daglimiet «➕ 5 extra vandaag»;
+       aan 50 per maand «✉️ Meer aanvragen» (mail naar de beheerder). Manager: ?quotum=<user_id>&wie=… → extra toekennen.
      v1.0.2: waarde-heatmap geschaald op het 98e percentiel (enkele onbalanspieken maakten alles bleek).
      v1.0.1: panelen juist gedraaid (Google-conventie: x-as = noord) en op het dakbeeld getekend (GeoTIFF-resolutie y > 0 bij Google).
      Adviseur kiest een plek (📍 Hier ben ik, adres, klik op kaart of luchtfoto) → inschatting PV op het dichtste dak:
@@ -67,6 +69,8 @@
     .zs-tabs button.act{background:var(--navy);color:#fff;border-color:var(--navy);}
     .zs-m{font-size:11.5px;color:var(--grijs);line-height:1.45;margin-top:6px;}
     .zs-w{font-size:12px;color:#9E480E;margin-top:6px;}
+    .zs-limiet{margin-top:10px;padding:11px 12px;border:1px solid #F3D19C;background:#FFF8EC;border-radius:10px;font-size:13px;line-height:1.45;}
+    .zs-limiet textarea{width:100%;box-sizing:border-box;margin:8px 0 6px;font:inherit;font-size:12.5px;border:1px solid #C9D6EC;border-radius:7px;padding:6px 8px;}
     .zs-tip{position:fixed;z-index:3000;pointer-events:none;background:var(--navy);color:#fff;font-size:12px;padding:5px 8px;border-radius:6px;display:none;white-space:nowrap;}
     #zs-status{position:absolute;z-index:1000;left:50%;top:70px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:9px 14px;border-radius:9px;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.25);display:none;max-width:90%;}
     #zs-gate{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;z-index:99999;}
@@ -101,6 +105,8 @@
         <div id="zs-adres-lijst" class="adr-lijst"></div>
       </div>
       <div class="zs-hint">Of klik op een dak op de luchtfoto. We nemen het dichtste gebouw en schatten wat zonnepanelen er opbrengen bij <b>100 % injectie</b>, zonder en met sturing op spot en onbalans.</div>
+      <div class="zs-m zs-noprint" id="zs-teller"></div>
+      <div id="zs-quotum"></div>
       <div id="zs-res"></div>
     </div>
     <div id="zs-map"></div>
@@ -229,7 +235,42 @@
 
     // ------------------------------------------------------------ studie
     var R = null, KEUZE = 0, VIS = { flux:null, rgb:null, mask:null }, HM_MODUS = 'sturing';
+    // ------------------------------------------------------------ teller + quotum (v1.1.0)
+    var LAATST = null;
+    function toonTeller(t){
+      var el = document.getElementById('zs-teller'); if (!el || !t) return;
+      if (t.manager){ el.textContent = 'Manager: geen limiet.'; return; }
+      el.innerHTML = 'Nieuwe zonnestudies: vandaag <b>' + t.dag + '</b> van ' + t.dag_max + ' · deze maand <b>' + t.maand + '</b> van ' + t.maand_max + ' (dakbeelden ' + t.dakbeelden + ' van ' + t.dakbeelden_max + '). Een plek die u al opvroeg telt niet opnieuw.';
+    }
+    function api(pad, body){
+      return verseToken().then(function(t){ return fetch(PROXY + pad, body ? { method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + t }, body: JSON.stringify(body) } : { headers:{ 'Authorization':'Bearer ' + t } }); })
+        .then(function(r){ return r.json().catch(function(){ return { ok:false, melding:'HTTP ' + r.status }; }); });
+    }
+    function limietHtml(j){
+      if (j.error === 'daglimiet') return '<div class="zs-limiet">' + esc(j.melding) + '<div style="margin-top:8px"><button class="zs-b p" id="zs-extra">➕ ' + 5 + ' extra studies vandaag</button></div></div>';
+      if (j.error === 'maandlimiet_adviseur') return '<div class="zs-limiet">' + esc(j.melding) + '<textarea id="zs-reden" rows="2" placeholder="Waarvoor hebt u er meer nodig? (optioneel)"></textarea><button class="zs-b n" id="zs-meer">✉️ Meer aanvragen</button></div>';
+      return null;
+    }
+    function limietKnoppen(){
+      var bx = document.getElementById('zs-extra'), bm = document.getElementById('zs-meer');
+      if (bx) bx.onclick = function(){ bx.disabled = true; api('/api/solar/extra', {}).then(function(j){ if (j.teller) toonTeller(j.teller); if (j.ok && LAATST) studie(LAATST[0], LAATST[1], LAATST[2]); else { bx.disabled = false; status(j.melding || 'Niet gelukt', 4000); } }); };
+      if (bm) bm.onclick = function(){ bm.disabled = true; var rd = document.getElementById('zs-reden'); api('/api/solar/meer', { reden: rd ? rd.value.trim() : '' }).then(function(j){ var box = bm.parentNode; box.innerHTML = '✓ ' + esc(j.melding || 'Aangevraagd.'); }); };
+    }
+    function quotumBox(){
+      var uid = qs.get('quotum'); if (!uid) return;
+      var wie = qs.get('wie') || uid, el = document.getElementById('zs-quotum');
+      el.innerHTML = '<div class="zs-limiet"><b>Extra zonnestudies toekennen</b> (enkel managers) voor <b>' + esc(wie) + '</b>, voor deze maand:<div style="display:flex;gap:6px;margin-top:8px"><input type="number" id="zs-q-n" value="50" min="1" max="1000" style="width:90px;padding:7px;border:1px solid #C9D6EC;border-radius:7px"><button class="zs-b p" id="zs-q-go">Toekennen</button></div></div>';
+      document.getElementById('zs-q-go').onclick = function(){
+        var n = +document.getElementById('zs-q-n').value || 0;
+        api('/api/solar/quotum', { user_id: uid, extra: n, wie: wie }).then(function(j){
+          el.innerHTML = j.ok ? '<div class="zs-limiet">✓ ' + esc(wie) + ' krijgt ' + j.extra + ' extra studies en dakbeelden in ' + esc(j.maand) + ' (totaal extra deze maand: ' + j.totaal_extra_deze_maand + ').</div>'
+                              : '<div class="zs-w">✗ ' + esc(j.error || j.melding || 'Niet gelukt') + '</div>';
+        });
+      };
+    }
+
     function studie(lat, lng, bron){
+      LAATST = [lat, lng, bron];
       var res = document.getElementById('zs-res');
       res.innerHTML = '<div class="zs-hint">⏳ Dak zoeken en zonnestudie berekenen… (± 5–10 s)</div>';
       paneelLaag.clearLayers(); if (dakKader){ map.removeLayer(dakKader); dakKader = null; }
@@ -239,7 +280,8 @@
           body: JSON.stringify({ lat: lat, lng: lng, bron: bron, naam: CTX.naam || null, gemeente: CTX.gemeente || null, slug: CTX.slug || null, site_id: CTX.site_id || null }) });
       }).then(function(r){ return r.json().catch(function(){ return { ok:false, melding:'HTTP ' + r.status }; }); })
         .then(function(j){
-          if (!j.ok){ res.innerHTML = '<div class="zs-w">✗ ' + esc(j.melding || j.error || 'Niet gelukt') + '</div>'; return; }
+          if (j.teller) toonTeller(j.teller);
+          if (!j.ok){ var lh = limietHtml(j); res.innerHTML = lh || '<div class="zs-w">✗ ' + esc(j.melding || j.error || 'Niet gelukt') + '</div>'; if (lh) limietKnoppen(); return; }
           if (!j.gevonden){ res.innerHTML = '<div class="zs-w">' + esc(j.melding || 'Geen dak gevonden.') + '</div>'; return; }
           R = j; KEUZE = j.configs.length ? j.configs.length - 1 : -1;
           if (j.gebouw.kader){ dakKader = L.rectangle(j.gebouw.kader, { color:'#FFD400', weight:2, fill:false, dashArray:'5 5' }).addTo(map); map.fitBounds(j.gebouw.kader, { maxZoom:20, padding:[30,30] }); }
@@ -417,6 +459,8 @@
     // ------------------------------------------------------------ start
     guard().then(function(ok){
       if (!ok) return;
+      api('/api/solar/teller').then(function(j){ if (j && j.teller) toonTeller(j.teller); });
+      quotumBox();
       var la = +qs.get('lat'), lo = +qs.get('lng');
       if (qs.get('lat') && isFinite(la) && isFinite(lo)){ map.setView([la, lo], 19); zetPin(la, lo); studie(la, lo, qs.get('bron') || 'gemeentekaart'); }
     });
