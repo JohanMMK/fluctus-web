@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESTUDIE  v1.1.0  (29-11-2026, Johan)
+     ENERGIE-COMPAS — ZONNESTUDIE  v1.2.0  (29-11-2026, Johan)
+     v1.2.0: TARIEF + BETAALKAART — gratis tegoed (25 welkom + 5 per maand) in de teller; daarna enkel cijfers tenzij een
+       betaalkaart geregistreerd is (Mollie, € 1 excl. btw per studie, maandelijks afgerekend). «💳 Betaalkaart»: facturatie-
+       gegevens + akkoord → Mollie-pagina (€ 0,01 verificatie) → terug met ?betaal=terug; kaart vervangen of verwijderen.
      v1.1.0: quotum per adviseur — teller «vandaag x van 5 · deze maand y van 50»; aan de daglimiet «➕ 5 extra vandaag»;
        aan 50 per maand «✉️ Meer aanvragen» (mail naar de beheerder). Manager: ?quotum=<user_id>&wie=… → extra toekennen.
      v1.0.2: waarde-heatmap geschaald op het 98e percentiel (enkele onbalanspieken maakten alles bleek).
@@ -107,6 +110,7 @@
       <div class="zs-hint">Of klik op een dak op de luchtfoto. We nemen het dichtste gebouw en schatten wat zonnepanelen er opbrengen bij <b>100 % injectie</b>, zonder en met sturing op spot en onbalans.</div>
       <div class="zs-m zs-noprint" id="zs-teller"></div>
       <div id="zs-quotum"></div>
+      <div id="zs-betaal" class="zs-noprint"></div>
       <div id="zs-res"></div>
     </div>
     <div id="zs-map"></div>
@@ -240,7 +244,10 @@
     function toonTeller(t){
       var el = document.getElementById('zs-teller'); if (!el || !t) return;
       if (t.manager){ el.textContent = 'Manager: geen limiet.'; return; }
-      el.innerHTML = 'Nieuwe zonnestudies: vandaag <b>' + t.dag + '</b> van ' + t.dag_max + ' · deze maand <b>' + t.maand + '</b> van ' + t.maand_max + ' (dakbeelden ' + t.dakbeelden + ' van ' + t.dakbeelden_max + '). Een plek die u al opvroeg telt niet opnieuw.';
+      el.innerHTML = 'Nieuwe zonnestudies: vandaag <b>' + t.dag + '</b> van ' + t.dag_max + ' · deze maand <b>' + t.maand + '</b> van ' + t.maand_max + ' (dakbeelden ' + t.dakbeelden + ' van ' + t.dakbeelden_max + '). Een plek die u al opvroeg telt niet opnieuw.' +
+        (t.tarief_aan ? '<br>Gratis tegoed: welkom nog <b>' + t.welkom_rest + '</b> van ' + t.welkom_max + ' · deze maand nog <b>' + t.gratis_rest + '</b> van ' + t.gratis_maand +
+          (t.betalend_maand ? ' · betalend deze maand: <b>' + t.betalend_maand + '</b>' : '') + ' · <a href="#" id="zs-betaal-link">💳 Betaalkaart</a>' : '');
+      var bl = document.getElementById('zs-betaal-link'); if (bl) bl.onclick = function(e){ e.preventDefault(); betaalPaneel(true); };
     }
     function api(pad, body){
       return verseToken().then(function(t){ return fetch(PROXY + pad, body ? { method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + t }, body: JSON.stringify(body) } : { headers:{ 'Authorization':'Bearer ' + t } }); })
@@ -269,6 +276,56 @@
       };
     }
 
+    // ------------------------------------------------------------ betaalkaart (v1.2.0, Mollie)
+    var BST = null;
+    function betaalPaneel(open, melding){
+      var el = document.getElementById('zs-betaal'); if (!el) return;
+      api('/api/betaal/status').then(function(b){
+        BST = b; if (!b || !b.ok){ el.innerHTML = ''; return; }
+        var pr = '€ ' + Number(b.prijs || 1).toFixed(2).replace('.', ',');
+        var kop = melding ? '<div style="margin-bottom:8px">' + esc(melding) + '</div>' : '';
+        if (!b.mollie){ el.innerHTML = open ? '<div class="zs-limiet">' + kop + '💳 Betalen met kaart is binnenkort beschikbaar.</div>' : ''; return; }
+        if (b.kaart && b.kaart.actief){
+          el.innerHTML = open ? '<div class="zs-limiet">' + kop + '💳 <b>' + esc(b.kaart.label) + '</b> is actief' + (b.test ? ' (TESTMODUS)' : '') + '. Studies boven het gratis tegoed: ' + pr + ' excl. btw per studie, maandelijks afgerekend.' +
+            (b.laatste_betaling ? '<div class="zs-m">Laatste afrekening: ' + esc(b.laatste_betaling.maand || '') + ' · € ' + esc(String(b.laatste_betaling.bedrag || '').replace('.', ',')) + ' · ' + esc(b.laatste_betaling.status) + '</div>' : '') +
+            '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button class="zs-b" id="zs-k-nieuw">Kaart vervangen</button><button class="zs-b" id="zs-k-weg">Kaart verwijderen</button></div></div>' : '';
+          var kn = document.getElementById('zs-k-nieuw'), kw = document.getElementById('zs-k-weg');
+          if (kn) kn.onclick = function(){ BST.kaart = { actief:false }; formulier(el, kop, pr, b); };
+          if (kw) kw.onclick = function(){ if (!confirm('Betaalkaart verwijderen? Daarna ziet u na het gratis tegoed enkel nog de cijfers.')) return; api('/api/betaal/verwijder', {}).then(function(j){ el.innerHTML = '<div class="zs-limiet">' + esc(j.melding || 'Verwijderd.') + '</div>'; }); };
+          return;
+        }
+        if (open) formulier(el, kop, pr, b);
+      });
+    }
+    function formulier(el, kop, pr, b){
+      var f = b.facturatie || {};
+      var inp = function(id, ph, v){ return '<input type="text" id="' + id + '" placeholder="' + ph + '" value="' + esc(v || '') + '" style="width:100%;box-sizing:border-box;margin-top:6px;padding:8px;border:1px solid #C9D6EC;border-radius:7px;font-size:13px">'; };
+      el.innerHTML = '<div class="zs-limiet">' + kop + '<b>💳 Betaalkaart registreren</b>' + (b.test ? ' <span class="zs-m">(TESTMODUS)</span>' : '') +
+        '<div class="zs-m">Wij zien nooit uw kaartgegevens: u vult ze in op de beveiligde pagina van Mollie (kaart of Bancontact).</div>' +
+        inp('zs-f-bedrijf', 'Bedrijfsnaam (op de afrekening)', f.bedrijf) + inp('zs-f-btw', 'Btw-nummer (bv. BE0123456789)', f.btw) + inp('zs-f-adres', 'Facturatieadres', f.adres) + inp('zs-f-mail', 'E-mail voor de afrekening', f.email) +
+        '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-size:12.5px"><input type="checkbox" id="zs-f-ok" style="margin-top:3px"><span>Ik ga akkoord dat Energie-Compas (Fluctus.net CVSO) mijn verbruik maandelijks afrekent via deze betaalkaart: ' + pr +
+        ' excl. btw per zonnestudie boven het gratis tegoed (25 welkom + 5 per maand). Bij de registratie wordt € 0,01 aangerekend om de kaart te verifiëren. Ik kan de kaart altijd verwijderen.</span></label>' +
+        '<div style="margin-top:8px"><button class="zs-b p" id="zs-f-go">Doorgaan naar Mollie</button></div><div class="zs-w" id="zs-f-fout"></div></div>';
+      document.getElementById('zs-f-go').onclick = function(){
+        var bt = this; bt.disabled = true;
+        api('/api/betaal/registreer', { bedrijf: val('zs-f-bedrijf'), btw: val('zs-f-btw'), adres: val('zs-f-adres'), email: val('zs-f-mail'), akkoord: document.getElementById('zs-f-ok').checked })
+          .then(function(j){ if (j.ok && j.checkout) location.href = j.checkout; else { bt.disabled = false; document.getElementById('zs-f-fout').textContent = j.melding || j.error || 'Niet gelukt'; } });
+      };
+    }
+    function val(id){ var e = document.getElementById(id); return e ? e.value.trim() : ''; }
+    function betaalTerug(){
+      if (qs.get('betaal') !== 'terug') return;
+      var el = document.getElementById('zs-betaal'), n = 0;
+      el.innerHTML = '<div class="zs-limiet">⏳ Uw betaalkaart wordt gecontroleerd…</div>';
+      (function poll(){
+        api('/api/betaal/status').then(function(b){
+          if (b && b.kaart && b.kaart.actief){ el.innerHTML = '<div class="zs-limiet">✓ <b>' + esc(b.kaart.label) + '</b> is geregistreerd. U kunt verder met zonnestudies met dakbeeld.</div>'; api('/api/solar/teller').then(function(j){ if (j && j.teller) toonTeller(j.teller); }); return; }
+          if (++n < 12) return setTimeout(poll, 2500);
+          el.innerHTML = '<div class="zs-limiet">De registratie is (nog) niet bevestigd door Mollie. Probeer het opnieuw of herlaad de pagina binnen een minuut.</div>';
+        });
+      })();
+    }
+
     function studie(lat, lng, bron){
       LAATST = [lat, lng, bron];
       var res = document.getElementById('zs-res');
@@ -284,6 +341,7 @@
           if (!j.ok){ var lh = limietHtml(j); res.innerHTML = lh || '<div class="zs-w">✗ ' + esc(j.melding || j.error || 'Niet gelukt') + '</div>'; if (lh) limietKnoppen(); return; }
           if (!j.gevonden){ res.innerHTML = '<div class="zs-w">' + esc(j.melding || 'Geen dak gevonden.') + '</div>'; return; }
           R = j; KEUZE = j.configs.length ? j.configs.length - 1 : -1;
+          if (j.kaart_nodig) betaalPaneel(true, j.lagen_melding);
           if (j.gebouw.kader){ dakKader = L.rectangle(j.gebouw.kader, { color:'#FFD400', weight:2, fill:false, dashArray:'5 5' }).addTo(map); map.fitBounds(j.gebouw.kader, { maxZoom:20, padding:[30,30] }); }
           toon();
           if (j.lagen && j.lagen.flux){
@@ -460,7 +518,7 @@
     guard().then(function(ok){
       if (!ok) return;
       api('/api/solar/teller').then(function(j){ if (j && j.teller) toonTeller(j.teller); });
-      quotumBox();
+      quotumBox(); betaalTerug();
       var la = +qs.get('lat'), lo = +qs.get('lng');
       if (qs.get('lat') && isFinite(la) && isFinite(lo)){ map.setView([la, lo], 19); zetPin(la, lo); studie(la, lo, qs.get('bron') || 'gemeentekaart'); }
     });
