@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v2.9.1  (30-11-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v2.10.0  (30-11-2026, Johan)
+     v2.10.0: (1) €/100 km NEGATIEF tonen (best case: alle besparing op de km → gratis rijden + rest voor het gebouw), ook in «Meer».
+       (2) Volgende stap na Laden: «🔌 Betere Lader» (laadproject met de wagens Y1–Y4 + zon; de klant laadt er zijn afrekening op →
+       laadpalen op de echte aansluiting; server ≥ 15.505.0, solar-studie ≥ 1.13.0) of «📄 Energie-Compas».
      v2.9.1: Conclusie zonder de tegel «€/jaar» (4 KPI's); de − % op de stroomkost staat nu bij de €/MWh-tegel.
      v2.9.0: CONCLUSIE = 5 KPI's om te tonen (geen tekst): ⚡ €/MWh met zon + slim sturen (nu …), 💶 besparing €/jaar (− %),
        🚗 €/100 km (CREG …), 📈 rendement/jaar, ⏱️ terugverdientijd — uit dezelfde indicatieve EC-analyse als «Meer» (server ≥ 15.504.0:
@@ -993,12 +996,12 @@
       h += '<div class="g">Met zon + batterij<b>' + eurN(K.eur_mwh_later) + '</b>per MWh' + (K.besparing_pct > 0 ? '<i>− ' + nf(K.besparing_pct) + ' %</i>' : '') + '</div>';
       var neg = false;
       if (K.eur_100km_nu != null){
-        neg = K.eur_100km_later != null && K.eur_100km_later <= 0;
+        neg = K.eur_100km_later != null && K.eur_100km_later < 0;
         h += '<div>Laden nu<b>' + eurN(K.eur_100km_nu, 2) + '</b>per 100 km</div>';
-        h += '<div class="g">Laden met zon + batterij<b>' + (neg ? '€ 0' : eurN(K.eur_100km_later, 2)) + '</b>per 100 km</div>';
+        h += '<div class="g">Laden met zon + batterij<b>' + (neg ? '− ' + eurN(-K.eur_100km_later, 2) : eurN(K.eur_100km_later, 2)) + '</b>per 100 km</div>';
       }
       h += '</div>';
-      if (neg) h += '<div class="ectekst">De besparing op de stroomfactuur is groter dan wat het laden kost: het laden is volledig terugverdiend.</div>';
+      if (neg) h += '<div class="ectekst">De besparing op de stroomfactuur is groter dan wat het laden kost: u rijdt gratis en houdt nog besparing over voor het gebouw.</div>';
       if (K.eur_100km_nu == null) h += '<div class="ectekst">Vul het wagenpark in (tab Laden) om ook de laadkost per 100 km te zien.</div>';
       h += '<div class="ectekst">Indicatief, voor een gemiddeld bedrijfsgebouw op deze plek met zonnepanelen op dit dak, een batterij en slimme sturing op de stroommarkt. Energie-Compas rekent het exact door op uw eigen factuur en verbruik.</div>';
       h += '<button class="knop p groot" type="button" id="et-go" style="margin-top:10px">➜ Laat het exact doorrekenen</button>';
@@ -1071,7 +1074,19 @@
 
     // ------------------------------------------------------------ 4 · CONCLUSIE
     // v2.9.0: CONCLUSIE = 5 KPI's (om op het scherm te tonen), uit de indicatieve EC-analyse
-    var KP_INFO = false;
+    var KP_INFO = false, BL_M = '';
+    // v2.10.0: volgende stap na Laden → Betere Lader (laadproject met de wagens Y1–Y4 + zon; de klant laadt er zijn afrekening op)
+    function naarBeterLader(){
+      var b = $('kp-bl'); if (!LOC || !(somVloot() > 0)) return;
+      var w = ecVenster(); if (b) b.disabled = true;
+      BL_M = '⏳ Laadproject klaarzetten…'; var m = $('kp-m'); if (m) m.textContent = BL_M;
+      var body = ecBody(); body.doel = 'beterladen';
+      api('/api/solar/naar-compas', body).then(function(j){
+        if (!j.ok || !j.bl_link){ if (w) w.close(); BL_M = '<span class="w">✗ ' + esc(j.melding || j.error || 'Niet gelukt') + '</span>'; }
+        else { BL_M = '✓ Laadproject <b>' + esc(j.project_id || '') + '</b> staat klaar in Betere Lader' + (j.factuur ? '' : ' — laad daar de afrekening op (jaarverbruik + toegangsvermogen)') + '. <a href="' + esc(j.bl_link) + '" target="_blank" rel="noopener">Openen</a>'; ecOpen(w, j.bl_link); }
+        var b2 = $('kp-bl'); if (b2) b2.disabled = false; var m2 = $('kp-m'); if (m2) m2.innerHTML = BL_M;
+      }).catch(function(e){ if (w) w.close(); BL_M = '<span class="w">✗ ' + esc(e.message) + '</span>'; var b3 = $('kp-bl'); if (b3) b3.disabled = false; var m3 = $('kp-m'); if (m3) m3.innerHTML = BL_M; });
+    }
     function renderConclusie(){
       var el = $('concl'); if (!el) return;
       if (!R){ el.innerHTML = '<div class="nav" style="padding:0"><button class="knop p groot" type="button" data-naar="b-pv">☀️ Eerst de zonnescan</button></div>'; return; }
@@ -1083,18 +1098,20 @@
         var w = ET.fout ? '✗' : '⏳';
         h += tegel('⚡', w, '€/MWh', 'stroom met zon + slim sturen') + tegel('🚗', w, '€/100 km', 'laden met zon + slim sturen') + tegel('📈', w, '%', 'rendement per jaar') + tegel('⏱️', w, 'jaar', 'terugverdientijd');
       } else {
-        var km0 = K.eur_100km_nu, km1 = K.eur_100km_later, kmNeg = km1 != null && km1 <= 0;
+        var km0 = K.eur_100km_nu, km1 = K.eur_100km_later, kmNeg = km1 != null && km1 < 0, kmTxt = km1 == null ? '–' : (kmNeg ? '− € ' + n2(-km1) : '€ ' + n2(km1));
         h += tegel('⚡', '€ ' + nf(K.eur_mwh_later), '/MWh', 'nu € ' + nf(K.eur_mwh_nu) + ' / MWh' + (K.besparing_pct > 0 ? ' · <i>− ' + nf(K.besparing_pct) + ' %</i>' : ''), true);
-        h += (vl && km0 != null) ? tegel('🚗', kmNeg ? '€ 0' : '€ ' + n2(km1), '/100 km', 'CREG € ' + n2(km0) + (K.km_besparing_pct != null ? ' · <i>− ' + nf(Math.min(100, K.km_besparing_pct)) + ' %</i>' : ''), true)
+        h += (vl && km0 != null) ? tegel('🚗', kmTxt, '/100 km', 'CREG € ' + n2(km0) + (!kmNeg && K.km_besparing_pct != null ? ' · <i>− ' + nf(K.km_besparing_pct) + ' %</i>' : ''), true)
           : '<a href="#" data-naar="b-laden" style="text-decoration:none">' + tegel('🚗', '+', '', 'wagenpark invullen') + '</a>';
         h += tegel('📈', K.rendement_pct != null ? nf(K.rendement_pct, 1) : '–', '%', 'rendement per jaar', true);
         h += tegel('⏱️', K.tvt_jaar != null ? nf(K.tvt_jaar, 1) : '> 15', 'jaar', 'terugverdientijd', true);
       }
       h += '</div>';
       if (ET.fout && !ET.bezig) h += '<button class="knop groot" type="button" id="kp-opnieuw" style="margin-top:10px;width:100%">↻ Opnieuw</button>';
-      h += '<div class="nav" style="padding:12px 0 0"><button class="knop p groot" type="button" data-naar="b-ec">📄 Factuur → exacte berekening in Energie-Compas</button></div>';
+      if (vl) h += '<div class="nav" style="padding:12px 0 0;flex-direction:column"><button class="knop p groot" type="button" id="kp-bl">🔌 Betere Lader: laadpalen op uw factuur</button><button class="knop groot" type="button" data-naar="b-ec">📄 Energie-Compas: exacte berekening</button></div><div class="sub" id="kp-m" style="margin-top:6px">' + (BL_M || '') + '</div>';   // v2.10.0
+      else h += '<div class="nav" style="padding:12px 0 0"><button class="knop p groot" type="button" data-naar="b-ec">📄 Factuur → exacte berekening in Energie-Compas</button></div>';
       if (K) h += '<div class="kpinfo"><a href="#" id="kp-i" style="color:inherit">ⓘ</a>' + (KP_INFO ? ' Indicatief: gebouw met 150 kVA toegang (industrie met zomersluiting, ± ' + nf(K.afname_mwh || 0) + ' MWh), ' + nf(K.pv_kwp || 0) + ' kWp zon op dit dak, 1 C&I-batterij ' + nf(K.batt_kw || 0) + ' kW / ' + nf(K.batt_kwh || 0) + ' kWh, slimme sturing op de stroommarkt' + (vl ? ', wagenpark jaar 1' : '') + '. Investering zon + batterij ± € ' + nf(K.investering || 0) + '. Zonder investeringsaftrek.' : '') + '</div>';
       el.innerHTML = h;
+      var bl = $('kp-bl'); if (bl) bl.onclick = naarBeterLader;
       var o = $('kp-opnieuw'); if (o) o.onclick = function(){ ET.fout = null; ET.sig = null; renderConclusie(); };
       var i = $('kp-i'); if (i) i.onclick = function(e){ e.preventDefault(); KP_INFO = !KP_INFO; renderConclusie(); };
     }
