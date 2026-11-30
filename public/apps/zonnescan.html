@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v2.11.0  (30-11-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v2.12.0  (30-11-2026, Johan)
+     v2.12.0: DAKZONE ZONDER VOORSTEL MANUEEL TOEVOEGEN — tik op het label «＋ zone · ± m²» → de app maakt er een eigen plat dakvlak van:
+       panelen-raster op het dakmasker (enkel waar ≥ 75 % van de instraling van die zone, dus geen obstakels/schaduw), opbrengst = instraling
+       × kWp × ijkfactor van de Google-panelen op deze site; daarna het gewone oost-west-legplan (1 m van de dakrand). De zone wordt een
+       gebouw in de lijst «Gebouwen» (✋ Zone …): tik om weg te laten of terug te zetten, of tik op een paneel → «Heel gebouw weglaten».
      v2.11.0b: SMALL PRINT ACHTER ⓘ — op elk scherm (Dak, Waarde, Waarde per kwartier, Instraling, Laden, Conclusie, Meer) staat de
        uitleg achter «ⓘ Uitleg» met per parameter hoe hij berekend is (o.a. minimale aansluiting en laadvermogen palen met de cijfers).
        De bronvermelding van Google blijft zichtbaar.
@@ -600,7 +604,7 @@
       var h =
         '<div class="kaartje"><h2>Dak</h2>' +
           '<div class="sub"><b id="adresregel">' + esc(ADRES || 'Gekozen dak') + '</b><br>Source: Includes solar data from Google · beeld ' + esc(g.beeld || '–') + (siteM2() ? ' · dak ± ' + nf(siteM2()) + ' m²' + (gebAan().length > 1 ? ' (' + gebAan().length + ' gebouwen)' : '') : '') + '</div>' +
-          (LEEG.length ? '<div class="sub" style="margin-top:6px">⚠️ <b>' + LEEG.length + ' dakzone' + (LEEG.length > 1 ? 's' : '') + ' in beeld (± ' + nf(leegM2(), 0) + ' m²) zonder voorstel van Google</b> (grijs label op de kaart). Op het luchtbeeld van ' + esc(g.beeld || '') + ' liggen daar meestal al zonnepanelen, of het dak werd niet herkend.</div>' : '') +
+          (LEEG.length ? '<div class="sub" style="margin-top:6px">⚠️ <b>' + LEEG.length + ' dakzone' + (LEEG.length > 1 ? 's' : '') + ' in beeld (± ' + nf(leegM2(), 0) + ' m²) zonder voorstel van Google</b> (grijs label op de kaart). Op het luchtbeeld van ' + esc(g.beeld || '') + ' liggen daar meestal al zonnepanelen, of het dak werd niet herkend. Is het dak vrij? <b>Tik op het label</b> om er zelf panelen te leggen.</div>' : '') +
           '<div class="aanv" id="aanv"' + (AANV ? '' : ' style="display:none"') + '>⏳ <b id="aanv-t">' + esc(AANV || '') + '</b><small>Voorlopig: enkel het eerste dak. Daken ernaast en het uitgelijnde legplan volgen zo meteen.</small></div>' +
           (j.configs.length > 1 ? '<div class="sl"><span>Panelen</span><input type="range" id="n" min="0" max="' + (j.configs.length - 1) + '" value="' + KEUZE + '"><b id="nv">' + nf(k.n) + ' · ' + nf(k.kwp, 0) + ' kWp</b></div>' : '') +
           '<div class="kpi"><div>Vermogen<b id="k-kwp">' + nf(k.kwp, 1) + ' kWp</b></div><div>Productie<b id="k-mwh">' + nf(k.mwh, 1) + ' MWh</b></div><div>Specifiek<b id="k-spec">' + nf(k.kwhkwp) + '</b>kWh/kWp</div></div>' +
@@ -1270,12 +1274,44 @@
           for (var q = 0; q < qe; q++){ var ii = Q[q], ddx = ii % W - cx, ddy = ((ii / W) | 0) - cy, dd = ddx * ddx + ddy * ddy; if (dd < bd){ bd = dd; best = ii; } }
           var pt = naarLL(best % W + 0.5, ((best / W) | 0) + 0.5);
           if (Z && !(pt[0] >= Z.s && pt[0] <= Z.n && pt[1] >= Z.w && pt[1] <= Z.e)) continue;
-          LEEG.push({ m2: m2, p: pt });
+          LEEG.push({ m2: m2, p: pt, pix: Q.slice(0, qe), naarLL: naarLL });   // v2.12.0: pixels voor manueel toevoegen
         }
         LEEG.sort(function(u, v){ return v.m2 - u.m2; });
       } catch (e) { console.warn('leeg', e); LEEG = []; }
     }
     function leegM2(){ return LEEG.reduce(function(t, x){ return t + x.m2; }, 0); }
+    // v2.12.0: ZONE MANUEEL TOEVOEGEN — eigen plat dakvlak uit het dakmasker + instraling, als extra «gebouw» (legplan zoals de rest)
+    var ZONE_N = 0;
+    function leegToevoegen(li){
+      var x = LEEG[li], M = VIS.mask, F = VIS.flux; if (!x || !M || !F || !R) return;
+      try {
+        var W = M.w, H = M.h, fx = F.ras[0], kW = R.gebouw.paneel_w / 1000, in_ = new Uint8Array(W * H);
+        for (var k = 0; k < x.pix.length; k++) in_[x.pix[k]] = 1;
+        var fluxLL = function(la, lo){ var q = F.px(la, lo), xf = Math.floor(q[0]), yf = Math.floor(q[1]); return (xf < 0 || yf < 0 || xf >= F.w || yf >= F.h) ? 0 : +fx[yf * F.w + xf] || 0; };
+        // ijkfactor: opbrengst Google-paneel ↔ instraling × kWp op deze site (platte vlakken)
+        var ijk = []; GEB.forEach(function(g){ g.gp.forEach(function(p){ var sg = R.segmenten[p[3]]; if (!sg || sg.helling > 10) return; var f = fluxLL(p[0], p[1]); if (f > 100) ijk.push(p[4] / (f * kW)); }); });
+        ijk.sort(function(a, b){ return a - b; }); var cal = ijk.length ? ijk[Math.floor(ijk.length / 2)] : 0.9;
+        var fl = []; for (var k2 = 0; k2 < x.pix.length; k2 += 3){ var i2 = x.pix[k2], ll2 = x.naarLL(i2 % W + 0.5, ((i2 / W) | 0) + 0.5), f2 = fluxLL(ll2[0], ll2[1]); if (f2 > 0) fl.push(f2); }
+        fl.sort(function(a, b){ return a - b; }); var fMed = fl.length ? fl[Math.floor(fl.length / 2)] : 0; if (!(fMed > 0)){ status('Geen instraling gekend voor deze zone', 3000); return; }
+        var st = Math.max(1, Math.round(1.0 / Math.abs(M.rx))), seg = R.segmenten.length, gp = [], s0 = Infinity, w0 = Infinity, n0 = -Infinity, e0 = -Infinity, som = 0;
+        for (var k3 = 0; k3 < x.pix.length; k3++){ var i3 = x.pix[k3], xx = i3 % W, yy = (i3 / W) | 0; if (xx % st || yy % st) continue;
+          if (!(xx >= st && yy >= st && xx < W - st && yy < H - st && in_[i3 - st] && in_[i3 + st] && in_[i3 - st * W] && in_[i3 + st * W])) continue;   // binnenin de zone
+          var ll = x.naarLL(xx + 0.5, yy + 0.5), f = fluxLL(ll[0], ll[1]); if (f < 0.75 * fMed) continue;   // obstakel of schaduw
+          var kwh = Math.round(f * kW * cal * 10) / 10; som += kwh;
+          gp.push([Math.round(ll[0] * 1e7) / 1e7, Math.round(ll[1] * 1e7) / 1e7, 0, seg, kwh]);
+          s0 = Math.min(s0, ll[0]); n0 = Math.max(n0, ll[0]); w0 = Math.min(w0, ll[1]); e0 = Math.max(e0, ll[1]); }
+        if (gp.length < 6){ status('Te weinig bruikbaar dak in deze zone', 3000); return; }
+        R.segmenten.push({ azimut: 180, helling: 0, manueel: true });
+        gp.sort(function(a, b){ return b[4] - a[4]; });
+        var cf = [], acc = 0, stp = Math.max(1, Math.round(gp.length / 60)); gp.forEach(function(p, i){ acc += p[4]; if ((i + 1) % stp === 0 || i === gp.length - 1) cf.push([i + 1, Math.round(acc)]); });
+        ZONE_N++;
+        GEB.push({ naam: 'zone-' + ZONE_N + '-' + Math.round(x.p[0] * 1e5) + '-' + Math.round(x.p[1] * 1e5), zone: ZONE_N, hoofd: false, aan: true, manueel: true, kader: [[s0, w0], [n0, e0]], centrum: x.p, dak_m2: Math.round(x.m2),
+          gp: gp, configs: cf, max: { panelen: gp.length, kwp: Math.round(gp.length * R.gebouw.paneel_w / 100) / 10, mwh_jaar: Math.round(som * (R.ac_factor || 0.85) / 100) / 10 }, leg: null });
+        legAlles(); leegZoeken(); tekenGebouwen();
+        var y = window.scrollY; toon(); window.scrollTo(0, y); try { if (INS.prep){ INS.panPx = null; tekenInstraling(); } } catch (eI) {}
+        var g2 = GEB[GEB.length - 1]; status('Zone toegevoegd: ' + nf(g2.kwp || 0, 0) + ' kWp — ' + nf(R.max.kwp, 0) + ' kWp in totaal', 3000);
+      } catch (e) { console.warn('zone', e); status('Zone toevoegen lukte niet', 3000); }
+    }
     function gebZonderGegevens(){
       return BUREN_ZONDER.filter(function(x){ return !GEB.some(function(g){ var k = g.kader, m = 6 / 111320, mo = m / Math.cos(x.p[0] * D2R); return k && x.p[0] >= k[0][0] - m && x.p[0] <= k[1][0] + m && x.p[1] >= k[0][1] - mo && x.p[1] <= k[1][1] + mo; }); });
     }
@@ -1487,7 +1523,7 @@
         if (LIJST_OPEN === 'vlak') inh = vlakkenHtml(); }
       return kn.length ? '<div class="lijsten">' + kn.join('') + '</div>' + inh : '';
     }
-    function gebNaam(gi){ return gi === 0 ? 'Gekozen gebouw' : 'Gebouw ' + (gi + 1); }
+    function gebNaam(gi){ var g = GEB[gi]; return gi === 0 ? 'Gekozen gebouw' : (g && g.manueel ? '✋ Zone ' + g.zone : 'Gebouw ' + (gi + 1)); }
     function gebouwenHtml(){
       if (GEB.length < 2) return '';
       return '<div class="sub" style="margin-top:10px">Gebouwen op deze plek — tik om erbij te nemen of weg te laten (of tik het gebouw op de kaart). Woningen en kleine bijgebouwen staan standaard uit. Ook het gebouw onder het vizier mag uit.</div>' +
@@ -1503,7 +1539,9 @@
         var r = L.rectangle(g.kader, g.aan ? { color:'#FFD400', weight:2, fill:false, dashArray:'5 5', interactive:false } : { color:'#FFFFFF', weight:2, fill:true, fillColor:'#000', fillOpacity:0.15, dashArray:'3 5', interactive:false }).addTo(gebLaag);
         if (!g.aan) L.marker([(g.kader[0][0] + g.kader[1][0]) / 2, (g.kader[0][1] + g.kader[1][1]) / 2], { interactive:false, icon: L.divIcon({ className:'', html:'<div style="background:#fff;color:#1F3864;border-radius:999px;padding:2px 7px;font:bold 12px system-ui;white-space:nowrap;transform:translate(-50%,-50%)">＋ ' + nf(g.kwp != null ? g.kwp : 0, 0) + ' kWp</div>' }) }).addTo(gebLaag);
       });
-      LEEG.forEach(function(x){ L.marker(x.p, { interactive:false, icon: L.divIcon({ className:'', html:'<div style="background:rgba(60,60,60,.85);color:#fff;border-radius:999px;padding:2px 7px;font:bold 11px system-ui;white-space:nowrap;transform:translate(-50%,-50%)">geen voorstel · ± ' + nf(x.m2, 0) + ' m²</div>' }) }).addTo(gebLaag); });
+      LEEG.forEach(function(x, li){ var mk = L.marker(x.p, { interactive:true, icon: L.divIcon({ className:'', html:'<div style="background:rgba(60,60,60,.88);color:#fff;border-radius:999px;padding:3px 9px;font:bold 12px system-ui;white-space:nowrap;transform:translate(-50%,-50%);border:1.5px solid #FFD400">＋ zone · ± ' + nf(x.m2, 0) + ' m²</div>' }) }).addTo(gebLaag);
+        mk.on('click', function(){ var div = L.DomUtil.create('div'); div.innerHTML = '<div style="font-size:13px;margin-bottom:6px">Dakzone ± ' + nf(x.m2, 0) + ' m² zonder voorstel van Google.</div><button type="button" class="knop n" style="padding:8px;width:100%">＋ Zelf panelen leggen</button>';
+          var pop = L.popup({ closeButton:true }).setLatLng(x.p).setContent(div).openOn(map); div.querySelector('button').onclick = function(){ map.closePopup(pop); leegToevoegen(li); }; }); });
     }
 
     // ------------------------------------------------------------ dakvlakken weglaten (v1.1.0)
