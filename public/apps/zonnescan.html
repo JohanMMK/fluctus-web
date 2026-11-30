@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v2.8.4  (30-11-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v2.9.0  (30-11-2026, Johan)
+     v2.9.0: CONCLUSIE = 5 KPI's om te tonen (geen tekst): ⚡ €/MWh met zon + slim sturen (nu …), 💶 besparing €/jaar (− %),
+       🚗 €/100 km (CREG …), 📈 rendement/jaar, ⏱️ terugverdientijd — uit dezelfde indicatieve EC-analyse als «Meer» (server ≥ 15.504.0:
+       150 kVA, industrie met zomersluiting, 1 C&I-batterij, PV = min(150 kWp; max op dak)). Aannames achter ⓘ. CTA: factuur → Energie-Compas.
      v2.8.4: LADEN-ROOSTER: een veld tikken maakt het leeg (oude waarde blijft grijs als hint) → typen vervangt i.p.v. aan te vullen
        (6 → 2 wordt geen 62). Niets getypt → oude waarde terug. Volgende jaren nemen nog altijd het aantal over.
      v2.8.3: (1) DAK ZONDER VOORSTEL: na het zoeken van de buren telt de app de samenhangende dakzones (≥ 300 m², in beeld) waar Google
@@ -125,6 +128,17 @@
     .kaartje h2{font-size:15px;margin:0 0 8px;display:flex;align-items:center;gap:8px;}
     .kaartje h2 .n{display:inline-flex;width:22px;height:22px;border-radius:50%;background:var(--navy);color:#fff;font-size:12px;align-items:center;justify-content:center;flex:0 0 22px;}
     .sub{font-size:12px;color:var(--grijs);line-height:1.45;}
+    .kp5{display:flex;flex-direction:column;gap:10px;}
+    .kp5 .t{display:flex;align-items:center;gap:14px;background:#fff;border:1px solid var(--lijn);border-radius:16px;padding:12px 14px;}
+    .kp5 .ic{flex:0 0 52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:26px;background:#EAF0F8;}
+    .kp5 .g .ic{background:#E5F4EA;}
+    .kp5 .w{flex:1;min-width:0;}
+    .kp5 .w b{display:block;font-size:30px;line-height:1.05;color:var(--navy);white-space:nowrap;}
+    .kp5 .w b small{font-size:15px;font-weight:600;color:var(--grijs);margin-left:4px;}
+    .kp5 .w span{display:block;font-size:14px;color:var(--grijs);margin-top:3px;}
+    .kp5 .w span i{font-style:normal;font-weight:700;color:#2E8B57;}
+    .kp5 .ld b{color:#B8C3D6;}
+    .kpinfo{font-size:13px;color:var(--grijs);line-height:1.4;margin-top:8px;}
     .kpi2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px;}
     .kpi2 div{background:#EAF0F8;border-radius:12px;padding:10px;font-size:14px;color:var(--grijs);line-height:1.25;}
     .kpi2 div.g{background:#E5F4EA;}
@@ -949,21 +963,28 @@
     function VLOOT_J1(){ return TYPES.reduce(function(s, t){ return s + (+VLOOT.n[t[0]][0] || 0); }, 0); }
 
     // v2.3.0: wat levert een volledige Energie-Compas-analyse op? (kengetallen van de server; aannames blijven daar)
-    var ET = { sig: null, kpi: null, bezig: false };
+    var ET = { sig: null, kpi: null, bezig: false, fout: null };
     function eurN(x, d){ return '€ ' + nf(x, d); }
+    function teaserHaal(klaar){   // v2.9.0: gedeeld door Conclusie en Meer
+      if (!R || ET.fout) return;   // na een fout enkel opnieuw via «↻ Opnieuw» (geen lus)
+      var t = { adres: ADRES || $('ec-adres').value || '', kwp_max: R.max.kwp, vloot: VLOOT.n, venster: VLOOT.v }, sig = JSON.stringify(t);
+      if (sig === ET.sig && (ET.kpi || ET.bezig)){ if (ET.kpi && klaar) klaar(); return; }
+      ET.sig = sig; ET.kpi = null; ET.fout = null; ET.bezig = true;
+      api('/api/solar/ec-teaser', t).then(function(j){
+        if (sig !== ET.sig) return; ET.bezig = false;
+        if (!j.ok || !j.kpi){ ET.fout = j.melding || j.error || 'Niet gelukt'; ET.sig = null; }
+        else ET.kpi = j.kpi;
+        teaserNa();
+      }).catch(function(e){ if (sig !== ET.sig) return; ET.bezig = false; ET.sig = null; ET.fout = e.message; teaserNa(); });
+    }
+    function teaserNa(){ if (TAB === 'b-ec') teaser(); if (TAB === 'b-concl') renderConclusie(); }
     function teaser(){
       var el = $('et-inh'); if (!el) return;
       if (!R){ el.innerHTML = '<div class="ectekst">Doe eerst de zonnescan: dan ziet u hier wat zon, een batterij en slimme sturing opleveren op uw stroomkost en op uw laadkost per 100 km.</div><button class="knop p groot" type="button" data-naar="b-pv" style="margin-top:10px">☀️ Naar de zonnescan</button>'; return; }
-      var t = { adres: ADRES || $('ec-adres').value || '', kwp_max: R.max.kwp, vloot: VLOOT.n, venster: VLOOT.v }, sig = JSON.stringify(t);
-      if (sig === ET.sig && ET.kpi){ teaserToon(); return; }
-      if (ET.bezig && sig === ET.sig) return;
-      ET.sig = sig; ET.kpi = null; ET.bezig = true;
+      if (ET.fout && !ET.bezig){ var f = ET.fout; ET.fout = null; el.innerHTML = '<div class="ectekst"><span class="w">✗ ' + esc(f) + '</span></div><button class="knop groot" type="button" id="et-opnieuw" style="margin-top:8px">↻ Opnieuw</button>'; $('et-opnieuw').onclick = function(){ teaser(); }; return; }
+      if (ET.kpi && ET.sig === JSON.stringify({ adres: ADRES || $('ec-adres').value || '', kwp_max: R.max.kwp, vloot: VLOOT.n, venster: VLOOT.v })){ teaserToon(); return; }
       el.innerHTML = '<div class="ectekst">⏳ We rekenen het voor u door (± 20 seconden)…</div>';
-      api('/api/solar/ec-teaser', t).then(function(j){
-        if (sig !== ET.sig) return; ET.bezig = false;
-        if (!j.ok || !j.kpi){ el.innerHTML = '<div class="ectekst"><span class="w">✗ ' + esc(j.melding || j.error || 'Niet gelukt') + '</span></div><button class="knop groot" type="button" id="et-opnieuw" style="margin-top:8px">↻ Opnieuw</button>'; $('et-opnieuw').onclick = function(){ ET.sig = null; teaser(); }; return; }
-        ET.kpi = j.kpi; teaserToon();
-      }).catch(function(e){ if (sig !== ET.sig) return; ET.bezig = false; ET.sig = null; el.innerHTML = '<div class="ectekst"><span class="w">✗ ' + esc(e.message) + '</span></div>'; });
+      teaserHaal(teaserToon);
     }
     function teaserToon(){
       var K = ET.kpi, el = $('et-inh'), h = '<div class="kpi2">';
@@ -1048,21 +1069,34 @@
     }
 
     // ------------------------------------------------------------ 4 · CONCLUSIE
+    // v2.9.0: CONCLUSIE = 5 KPI's (om op het scherm te tonen), uit de indicatieve EC-analyse
+    var KP_INFO = false;
     function renderConclusie(){
       var el = $('concl'); if (!el) return;
-      var li = [], k = R ? keuze() : null, J1 = LADEN ? (LADEN.jaren || []).filter(function(x){ return x.wagens > 0; }) : [];
-      var a = J1[0], z = J1[J1.length - 1];
-      if (k) li.push('<b>Dak:</b> ' + nf(k.kwp, 0) + ' kWp, ' + nf(k.mwh, 0) + ' MWh/jaar. Bij 100 % injectie ' + eur(k.zonder || 0) + '/jaar zonder sturing, ' + eur(k.sturing || 0) + '/jaar met sturing op spot en onbalans (+' + eur((k.sturing || 0) - (k.zonder || 0)) + ').');
-      else li.push('<b>Dak:</b> nog niet berekend. <a href="#" data-naar="b-pv">☀️ Kan het dak meer maken?</a>');
-      if (a){
-        var bes = a.zonder.eur_jaar - (a.pv ? a.pv.eur_jaar : a.sturing.eur_jaar);
-        li.push('<b>Laden:</b> ' + nf(a.wagens) + ' wagens in jaar 1' + (z && z.wagens !== a.wagens ? ', ' + nf(z.wagens) + ' in jaar ' + z.jaar : '') + ' (' + nf(a.mwh, 0) + ' MWh/jaar). Kost ' + eur(a.zonder.eur_jaar) + '/jaar zonder sturing, ' + eur(a.sturing.eur_jaar) + ' met sturing' +
-          (a.pv ? ' en ' + eur(a.pv.eur_jaar) + ' met sturing + eigen PV' : '') + ': <b>' + eur(bes) + '/jaar minder</b> (' + nf(a.zonder.eur_100km, 2) + ' → ' + nf((a.pv || a.sturing).eur_100km, 2) + ' €/100 km; diesel ' + eur(a.diesel_eur_jaar) + '/jaar).');
-        if (a.pv) li.push('<b>Zon in de wagen:</b> ' + nf(a.pv_km_pct) + ' % van de kilometers komt van het eigen dak; ' + nf(a.pv_net_pct) + ' % van de zonnestroom gaat nog naar het net' + (a.pv_net_pct > 40 ? ' — daar zit nog waarde (batterij, sturing, laden verschuiven): zie Energie-Compas.' : '.'));
-        li.push('<b>Aansluiting:</b> minimaal ' + nf(a.aansluiting_kva) + ' kVA' + (z && z.aansluiting_kva !== a.aansluiting_kva ? ' in jaar 1, ' + nf(z.aansluiting_kva) + ' kVA in jaar ' + z.jaar : '') + ' (loadfactor ' + Math.round(LADEN.loadfactor * 100) + ' %). Zonder sturing piekt het laden tot ' + nf(a.zonder.piek_kw) + ' kW.');
-      } else li.push('<b>Laden:</b> nog geen wagenpark. <a href="#" data-naar="b-laden">🔌 Kunnen we het laden?</a>');
-      el.innerHTML = '<ul style="padding-left:18px;margin:0">' + li.map(function(x){ return '<li>' + x + '</li>'; }).join('') + '</ul>' +
-        '<div class="nav" style="padding:12px 0 0"><button class="knop p groot" type="button" data-naar="b-ec">➜ Meer doen? Verder in Energie-Compas</button></div>';
+      if (!R){ el.innerHTML = '<div class="nav" style="padding:0"><button class="knop p groot" type="button" data-naar="b-pv">☀️ Eerst de zonnescan</button></div>'; return; }
+      if (TAB === 'b-concl') teaserHaal(null);
+      var K = ET.kpi, bez = !K, n2 = function(x){ return nf(x, 2); }, vl = somVloot() > 0;
+      var tegel = function(ic, groot, eenheid, sub, g){ return '<div class="t' + (g ? ' g' : '') + (bez ? ' ld' : '') + '"><div class="ic">' + ic + '</div><div class="w"><b>' + groot + (eenheid ? '<small>' + eenheid + '</small>' : '') + '</b><span>' + sub + '</span></div></div>'; };
+      var h = '<div class="kp5">';
+      if (bez){
+        var w = ET.fout ? '✗' : '⏳';
+        h += tegel('⚡', w, '€/MWh', 'stroom met zon + slim sturen') + tegel('💶', w, '/jaar', 'besparing') + tegel('🚗', w, '€/100 km', 'laden met zon + slim sturen') + tegel('📈', w, '%', 'rendement per jaar') + tegel('⏱️', w, 'jaar', 'terugverdientijd');
+      } else {
+        var km0 = K.eur_100km_nu, km1 = K.eur_100km_later, kmNeg = km1 != null && km1 <= 0;
+        h += tegel('⚡', '€ ' + nf(K.eur_mwh_later), '/MWh', 'nu € ' + nf(K.eur_mwh_nu) + ' / MWh', true);
+        h += tegel('💶', '€ ' + nf(K.besparing_eur_jaar), '/jaar', (K.besparing_pct > 0 ? '<i>− ' + nf(K.besparing_pct) + ' %</i> op de stroomkost' : 'besparing'), true);
+        h += (vl && km0 != null) ? tegel('🚗', kmNeg ? '€ 0' : '€ ' + n2(km1), '/100 km', 'CREG € ' + n2(km0) + (K.km_besparing_pct != null ? ' · <i>− ' + nf(Math.min(100, K.km_besparing_pct)) + ' %</i>' : ''), true)
+          : '<a href="#" data-naar="b-laden" style="text-decoration:none">' + tegel('🚗', '+', '', 'wagenpark invullen') + '</a>';
+        h += tegel('📈', K.rendement_pct != null ? nf(K.rendement_pct, 1) : '–', '%', 'rendement per jaar', true);
+        h += tegel('⏱️', K.tvt_jaar != null ? nf(K.tvt_jaar, 1) : '> 15', 'jaar', 'terugverdientijd', true);
+      }
+      h += '</div>';
+      if (ET.fout && !ET.bezig) h += '<button class="knop groot" type="button" id="kp-opnieuw" style="margin-top:10px;width:100%">↻ Opnieuw</button>';
+      h += '<div class="nav" style="padding:12px 0 0"><button class="knop p groot" type="button" data-naar="b-ec">📄 Factuur → exacte berekening in Energie-Compas</button></div>';
+      if (K) h += '<div class="kpinfo"><a href="#" id="kp-i" style="color:inherit">ⓘ</a>' + (KP_INFO ? ' Indicatief: gebouw met 150 kVA toegang (industrie met zomersluiting, ± ' + nf(K.afname_mwh || 0) + ' MWh), ' + nf(K.pv_kwp || 0) + ' kWp zon op dit dak, 1 C&I-batterij ' + nf(K.batt_kw || 0) + ' kW / ' + nf(K.batt_kwh || 0) + ' kWh, slimme sturing op de stroommarkt' + (vl ? ', wagenpark jaar 1' : '') + '. Investering zon + batterij ± € ' + nf(K.investering || 0) + '. Zonder investeringsaftrek.' : '') + '</div>';
+      el.innerHTML = h;
+      var o = $('kp-opnieuw'); if (o) o.onclick = function(){ ET.fout = null; ET.sig = null; renderConclusie(); };
+      var i = $('kp-i'); if (i) i.onclick = function(e){ e.preventDefault(); KP_INFO = !KP_INFO; renderConclusie(); };
     }
 
     // ------------------------------------------------------------ v2.4.0 SITE MET MEERDERE GEBOUWEN
