@@ -148,6 +148,53 @@ if (fs.existsSync(DIST)) {
       return next();
     }
   });
+  // 2026-11-30 (Johan): ZONNESCAN-APP MET EIGEN NAAM EN LOGO (PWA). /app/<code> = apps/zonnescan.html met de naam, het icoon en de
+  //   kleur van de gebruiker (fluctus-proxy GET /api/app/merk/:code) in <head> + een eigen manifest → «Zet op beginscherm» geeft zijn app.
+  //   /app/<code>/manifest.webmanifest · /app/<code>/icon-<n>.png (logo via de proxy) · /apps/zonnescan-sw.js (Service-Worker-Allowed: /app/).
+  const _merkCache = new Map();
+  async function appMerk(code) {
+    const h = _merkCache.get(code); if (h && Date.now() - h.t < 300000) return h.v;
+    let v = null; try { const { status, j } = await proxyJson('/api/app/merk/' + encodeURIComponent(code)); v = status === 200 && j && j.merk ? j.merk : null; } catch (e) { v = null; }
+    _merkCache.set(code, { t: Date.now(), v }); return v;
+  }
+  app.get('/apps/zonnescan-sw.js', (req, res, next) => {   // service worker mag de app-links (/app/…) bedienen
+    const f = path.join(DIST, 'apps', 'zonnescan-sw.js'); if (!fs.existsSync(f)) return next();
+    res.setHeader('Service-Worker-Allowed', '/app/'); res.setHeader('Content-Type', 'text/javascript; charset=utf-8'); res.setHeader('Cache-Control', 'no-cache'); res.sendFile(f);
+  });
+  app.get(/^\/app\/([a-z0-9]{5,12})\/manifest\.webmanifest$/, async (req, res) => {
+    const code = req.params[0], m = await appMerk(code);
+    if (!m) return res.status(404).json({ error: 'onbekend' });
+    res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8'); res.setHeader('Cache-Control', 'public, max-age=300');
+    res.send(JSON.stringify({ id: `/app/${code}`, name: m.naam, short_name: m.kort || m.naam, start_url: `/app/${code}`, scope: '/', display: 'standalone',
+      background_color: '#F4F7FB', theme_color: m.kleur || '#1F3864', lang: 'nl',
+      icons: [{ src: `/app/${code}/icon-192.png`, sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: `/app/${code}/icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any' },
+              { src: `/app/${code}/icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }));
+  });
+  app.get(/^\/app\/([a-z0-9]{5,12})\/icon-(\d{2,3})\.png$/, async (req, res) => {
+    try {
+      const code = req.params[0], ac = new AbortController(), t = setTimeout(() => ac.abort(), 6000);
+      const r = await fetch(`${PROXY_URL}/api/app/logo/${code}.png`, { signal: ac.signal }).finally(() => clearTimeout(t));
+      if (!r.ok) return res.redirect(302, '/apple-touch-icon-ec.png');
+      res.setHeader('Content-Type', 'image/png'); res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.send(Buffer.from(await r.arrayBuffer()));
+    } catch (e) { res.redirect(302, '/apple-touch-icon-ec.png'); }
+  });
+  app.get(/^\/app\/([a-z0-9]{5,12})\/?$/, async (req, res, next) => {
+    const code = req.params[0], f = path.join(DIST, 'apps', 'zonnescan.html');
+    if (!fs.existsSync(f)) return next();
+    const m = await appMerk(code);
+    if (!m) return res.redirect(302, '/apps/zonnescan.html');
+    const naam = escH(m.naam), kort = escH(m.kort || m.naam), kleur = /^#[0-9a-fA-F]{6}$/.test(m.kleur || '') ? m.kleur : '#1F3864';
+    const merk = JSON.stringify({ code, naam: m.naam, kort: m.kort, kleur, logo: !!m.logo, ts: m.ts }).replace(/</g, '\\u003c');
+    let h = fs.readFileSync(f, 'utf8');
+    h = h.replace('<title>Zonnescan</title>', `<title>${naam}</title><link rel="manifest" href="/app/${code}/manifest.webmanifest"><link rel="apple-touch-icon" href="/app/${code}/icon-180.png">`
+      + `<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="${kort}"><meta name="apple-mobile-web-app-status-bar-style" content="default">`
+      + `<script>window.__MERK=${merk};</script>`)
+      .replace('<meta name="theme-color" content="#1F3864">', `<meta name="theme-color" content="${kleur}">`)
+      .replace('<link rel="apple-touch-icon" href="/apple-touch-icon-ec.png">', '');
+    res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.send(h);
+  });
+
   // Host-routing voor de Energie-Compas-site: clean URLs op de root van energie-compas.eu.
   app.use((req, res, next) => {
     const host = String(req.hostname || '').toLowerCase();
