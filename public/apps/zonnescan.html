@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v1.0.0  (30-11-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v1.1.0  (30-11-2026, Johan)
+     v1.1.0: DAKVLAKKEN WEGLATEN (Johan) — tik op een paneel op de kaart of op een dakvlak-knop → dat hele dakvlak gaat eruit
+       (nogmaals tikken = terug). Dakvlak = Google-dakvlak (segment); oost-west-panelen erven het vlak van de dichtste
+       platte Google-paneel. Cijfers, heatmaps, instraling en de overdracht naar EC volgen. Bewaard per gebouw (deze browser).
      Smartphone-tool voor de adviseur, minder manipulatie dan de zonnestudie:
        1) «📍 Hier ben ik» of adres → luchtfoto (overheid) met vizier; schuiven tot het vizier op het juiste dak staat → «✓ Bereken dit dak».
        2) Maximum op het dak (plat dak = oost-west 10°, rechte rijen met volle paren; hellend = Google) + schuifbalk.
@@ -88,6 +91,9 @@
     #gate .box{background:#fff;border:1px solid var(--lijn);border-radius:14px;padding:26px;max-width:380px;text-align:center;}
     #gate a{display:inline-block;background:var(--groen);color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:10px;}
     .verborgen{display:none!important;}
+    .vlakken{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}
+    .vlak{font-size:13px;border-radius:999px;padding:7px 11px;border:1px solid #BFE8CF;background:#E5F6EC;color:var(--groen-d);}
+    .vlak.weg{background:#F1F3F7;border-color:#D5DCE6;color:#8A96A8;text-decoration:line-through;}
   </style>
 </head>
 <body>
@@ -280,6 +286,7 @@
         if (!j.ok){ if (!limiet(j)) res.innerHTML = '<div class="kaartje"><div class="w">✗ ' + esc(j.melding || j.error || 'Niet gelukt') + '</div></div>'; return; }
         if (!j.gevonden){ res.innerHTML = '<div class="kaartje"><div class="w">' + esc(j.melding || 'Geen dak gevonden op deze plek.') + ' Schuif het vizier op een gebouw.</div></div>'; return; }
         R = j; R.google = { panelen: j.panelen, configs: j.configs, max: j.max }; R.legplan = null; R.kwp_max = j.max.kwp; KEUZE = j.configs.length ? j.configs.length - 1 : -1;
+        wegLaden(); zetBasis(); pasToe();
         MODUS = 'resultaat'; $('vizier').classList.add('verborgen'); $('bereken').classList.add('verborgen'); $('ander').classList.remove('verborgen'); $('hint').classList.add('verborgen');
         $('kaart').classList.add('klein'); setTimeout(function(){ map.invalidateSize(); if (j.gebouw.kader){ map.fitBounds(j.gebouw.kader, { maxZoom:20, padding:[16,16] }); } }, 60);
         if (j.gebouw.kader) dakKader = L.rectangle(j.gebouw.kader, { color:'#FFD400', weight:2, fill:false, dashArray:'5 5', interactive:false }).addTo(map);
@@ -288,7 +295,7 @@
         laadWaarde();
         if (j.lagen && j.lagen.flux){
           Promise.all([haalTif(j.lagen.rgb), haalTif(j.lagen.mask), haalTif(j.lagen.flux)])
-            .then(function(a){ VIS.rgb = a[0]; VIS.mask = a[1]; VIS.flux = a[2]; berekenUitlijning(); if (!legplanOW()) R.legplan = null; dakOverlay(); var y = window.scrollY; toon(); window.scrollTo(0, y); startInstraling(); })
+            .then(function(a){ VIS.rgb = a[0]; VIS.mask = a[1]; VIS.flux = a[2]; berekenUitlijning(); if (!legplanOW()) R.legplan = null; zetBasis(); pasToe(); dakOverlay(); var y = window.scrollY; toon(); window.scrollTo(0, y); startInstraling(); })
             .catch(function(e){ var el = $('dak-m'); if (el) el.innerHTML = '<span class="w">Dakbeeld niet geladen: ' + esc(e.message) + '</span>'; });
         } else { var el2 = $('dak-m'); if (el2) el2.innerHTML = '<span class="w">' + esc(j.lagen_melding || 'Geen dakbeeld voor dit dak.') + '</span>'; }
       }).catch(function(e){ $('bereken').disabled = false; res.innerHTML = '<div class="kaartje"><div class="w">✗ ' + esc(e.message) + '</div></div>'; });
@@ -320,7 +327,7 @@
           (j.configs.length > 1 ? '<div class="sl"><span>Panelen</span><input type="range" id="n" min="0" max="' + (j.configs.length - 1) + '" value="' + KEUZE + '"><b id="nv">' + nf(k.n) + ' · ' + nf(k.kwp, 0) + ' kWp</b></div>' : '') +
           '<div class="kpi"><div>Vermogen<b id="k-kwp">' + nf(k.kwp, 1) + ' kWp</b></div><div>Productie<b id="k-mwh">' + nf(k.mwh, 1) + ' MWh</b></div><div>Specifiek<b id="k-spec">' + nf(k.kwhkwp) + '</b>kWh/kWp</div></div>' +
           '<div class="sub" style="margin-top:8px">' + (j.legplan ? 'Plat dak: oost-west 10° in rechte rijen (volle paren), 1 m van de dakrand' + (R.legplan && R.legplan.tekst && /hellend/.test(R.legplan.tekst) ? ' · hellende vlakken zoals Google' : '') + '. Maximum ' + nf(j.max.panelen) + ' panelen (' + nf(j.max.kwp, 0) + ' kWp).'
-            : (j.lagen ? '⏳ Voorlopig de ligging van Google; het oost-west-legplan volgt zodra het dakbeeld geladen is.' : 'Ligging van Google (geen dakbeeld).')) + '</div></div>' +
+            : (j.lagen ? '⏳ Voorlopig de ligging van Google; het oost-west-legplan volgt zodra het dakbeeld geladen is.' : 'Ligging van Google (geen dakbeeld).')) + '</div>' + vlakkenHtml() + '</div>' +
         '<div class="kaartje"><h2><span class="n">2</span>Waarde bij 100 % injectie</h2>' +
           '<div class="sub">Marktdata van de voorbije 12 maanden' + (per ? ' (' + esc(datumNl(per.van)) + ' – ' + esc(datumNl(per.tot)) + ')' : '') + ', per kwartier.</div>' +
           (pm ? '<table class="w"><tr><th></th><th>€/MWh</th><th>€/jaar</th></tr>' +
@@ -357,6 +364,7 @@
       if (sl){ sl.oninput = function(){ KEUZE = +sl.value; var kk = keuze(); $('nv').textContent = nf(kk.n) + ' · ' + nf(kk.kwp, 0) + ' kWp'; $('k-kwp').textContent = nf(kk.kwp, 1) + ' kWp'; $('k-mwh').textContent = nf(kk.mwh, 1) + ' MWh'; $('k-spec').textContent = nf(kk.kwhkwp); tekenPanelen(); };
                sl.onchange = function(){ var y = window.scrollY; toon(); window.scrollTo(0, y); }; }
       $('ec').onclick = naarCompas;
+      Array.prototype.forEach.call(document.querySelectorAll('.vlak'), function(b){ b.onclick = function(){ wisselVlak(b.getAttribute('data-v')); }; });
       tekenPanelen(); tekenHeatmaps(); bindInstraling(); tekenInstraling();
     }
 
@@ -407,6 +415,7 @@
         var c = css(schaal(IJZER, 0.25 + 0.75 * (p[4] - mm[0]) / ((mm[1] - mm[0]) || 1)));
         L.polygon(paneelHoeken(p), { color: c, weight: 0.6, fillColor: c, fillOpacity: 0.85, interactive:false }).addTo(paneelLaag);
       });
+      if (R.basis) R.basis.panelen.forEach(function(p){ if (WEG[vlakVan(p)]) L.polygon(paneelHoeken(p), { color:'#ffffff', weight: 0.6, dashArray:'2 2', fillColor:'#000', fillOpacity: 0.25, interactive:false }).addTo(paneelLaag); });
       INS.panPx = null;
     }
     function dakOverlay(){
@@ -545,6 +554,57 @@
           window.open(j.ek_link, '_blank');
         }).catch(function(e){ b.disabled = false; if (w) w.close(); m.innerHTML = '<span class="w">✗ ' + esc(e.message) + '</span>'; });
     }
+
+    // ------------------------------------------------------------ dakvlakken weglaten (v1.1.0)
+    var WEG = {};
+    function vlakVan(p){ return String(p[3] === 'ow' ? (p[9] != null ? p[9] : 'ow') : p[3]); }
+    function wegSleutel(){ var c = R && R.gebouw && R.gebouw.kader; return c ? 'zscan_weg_' + [c[0][0], c[0][1], c[1][0], c[1][1]].map(function(x){ return (+x).toFixed(5); }).join('_') : null; }
+    function wegLaden(){ WEG = {}; var k = wegSleutel(); try { if (k) WEG = JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) { WEG = {}; } }
+    function wegBewaar(){ var k = wegSleutel(); try { if (k){ if (Object.keys(WEG).length) localStorage.setItem(k, JSON.stringify(WEG)); else localStorage.removeItem(k); } } catch (e) {} }
+    function zetBasis(){
+      // oost-west-panelen krijgen het dakvlak van de dichtste platte Google-paneel
+      var Gp = R.google.panelen.filter(function(p){ var sg = R.segmenten[p[3]]; return sg && sg.helling <= 10; });
+      R.panelen.forEach(function(p){
+        if (p[3] !== 'ow' || p[9] != null || !Gp.length) return;
+        var best = Infinity, seg = 'ow', kk = Math.cos(p[0] * D2R);
+        for (var i = 0; i < Gp.length; i++){ var dla = p[0] - Gp[i][0], dlo = (p[1] - Gp[i][1]) * kk, d = dla * dla + dlo * dlo; if (d < best){ best = d; seg = Gp[i][3]; } }
+        p[9] = seg;
+      });
+      R.basis = { panelen: R.panelen.slice(), configs: R.configs, max: R.max, legplan: R.legplan };
+    }
+    function pasToe(){
+      var B = R.basis; if (!B) return;
+      if (!Object.keys(WEG).some(function(k){ return WEG[k]; })){ R.panelen = B.panelen; R.configs = B.configs; R.max = B.max; R.legplan = B.legplan; KEUZE = R.configs.length ? R.configs.length - 1 : -1; return; }
+      var P = B.panelen.filter(function(p){ return !WEG[vlakVan(p)]; });
+      zetPanelen(P, B.legplan); R.legplan = B.legplan;
+      if (!P.length){ R.configs = []; R.max = { panelen: 0, kwp: 0, mwh_jaar: 0 }; KEUZE = -1; }
+    }
+    function vlakken(){
+      var B = R && R.basis; if (!B) return [];
+      var V = {}; B.panelen.forEach(function(p){ var v = vlakVan(p); (V[v] = V[v] || { v: v, n: 0, ow: p[3] === 'ow' }).n++; });
+      var L2 = Object.keys(V).map(function(k){ return V[k]; }).sort(function(a, b){ return b.n - a.n; });
+      var wind = ['N','NO','O','ZO','Z','ZW','W','NW'];
+      L2.forEach(function(x, i){ var sg = R.segmenten[+x.v];
+        x.naam = 'Dakvlak ' + String.fromCharCode(65 + i) + ' · ' + (x.ow || !sg || sg.helling <= 10 ? 'plat' : (sg.helling + '° ' + wind[Math.round(((sg.azimut % 360) + 360) % 360 / 45) % 8])); });
+      return L2;
+    }
+    function vlakkenHtml(){
+      var L2 = vlakken(); if (L2.length < 2 && !Object.keys(WEG).length) return '';
+      var w = L2.filter(function(x){ return WEG[x.v]; }).length;
+      return '<div class="sub" style="margin-top:10px">Dakvlakken — tik om weg te laten of terug te zetten (of tik op een paneel op de kaart)' + (w ? ': <b>' + w + ' weggelaten</b>' : '') + '.</div>' +
+        '<div class="vlakken">' + L2.map(function(x){ return '<button type="button" class="vlak' + (WEG[x.v] ? ' weg' : '') + '" data-v="' + esc(x.v) + '">' + (WEG[x.v] ? '✕ ' : '✓ ') + esc(x.naam) + ' · ' + nf(x.n) + '</button>'; }).join('') + '</div>';
+    }
+    function wisselVlak(v){
+      if (WEG[v]) delete WEG[v]; else WEG[v] = 1;
+      wegBewaar(); pasToe(); var y = window.scrollY; toon(); window.scrollTo(0, y);
+      var n = R.max ? R.max.panelen : 0; status((WEG[v] ? 'Dakvlak weggelaten' : 'Dakvlak terug') + ' — ' + nf(n) + ' panelen', 2500);
+    }
+    map.on('click', function(e){
+      if (MODUS !== 'resultaat' || !R || !R.basis) return;
+      var best = null, bd = Infinity, kk = Math.cos(e.latlng.lat * D2R);
+      R.basis.panelen.forEach(function(p){ var dla = (p[0] - e.latlng.lat) * 111320, dlo = (p[1] - e.latlng.lng) * 111320 * kk, d = dla * dla + dlo * dlo; if (d < bd){ bd = d; best = p; } });
+      if (best && bd < 2.5 * 2.5) wisselVlak(vlakVan(best));
+    });
 
     // ------------------------------------------------------------ legplan (zelfde als zonnestudie.html ≥ 1.5.1)
     var RICHTING = null, ZONES = [], UITL = null, UITLPOS = new Map(), VOLZET = {}, UITLIJNEN = false;
