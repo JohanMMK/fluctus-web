@@ -1059,8 +1059,8 @@
           for (var q = st; q < qe; q++){ var ii = Q[q], ddx = ii % W - cx, ddy = ((ii / W) | 0) - cy, dd = ddx * ddx + ddy * ddy; if (dd < bd){ bd = dd; best = ii; } }
           comps.push({ m2: n * px2, p: naarLL(best % W + 0.5, ((best / W) | 0) + 0.5) });
         }
-        var Z = LOC && LOC.zicht; if (Z) comps = comps.filter(function(x){ return x.p[0] >= Z.s && x.p[0] <= Z.n && x.p[1] >= Z.w && x.p[1] <= Z.e; });   // v2.7.0: enkel daken in beeld
-        comps.sort(function(u, v){ return v.m2 - u.m2; });
+        var Z = LOC && LOC.zicht, inZ = function(x){ return Z && x.p[0] >= Z.s && x.p[0] <= Z.n && x.p[1] >= Z.w && x.p[1] <= Z.e ? 1 : 0; };   // v2.7.0: daken in beeld eerst
+        comps.sort(function(u, v){ return (inZ(v) - inZ(u)) || (v.m2 - u.m2); });
         var punten = comps.slice(0, 12).map(function(x){ return [Math.round(x.p[0] * 1e6) / 1e6, Math.round(x.p[1] * 1e6) / 1e6]; });
         if (!punten.length) return Promise.resolve();
         status('Daken ernaast zoeken…');
@@ -1080,8 +1080,8 @@
       // v2.7.0: met een vastgelegd kaartbeeld telt elk gebouw waarvan het midden in beeld ligt mee (de adviseur kaderde de site)
       var Z = LOC && LOC.zicht;
       if (Z) GEB.forEach(function(g){ if (!g.hoofd && g.centrum && g.centrum[0] >= Z.s && g.centrum[0] <= Z.n && g.centrum[1] >= Z.w && g.centrum[1] <= Z.e) g.aan = true; });
-      // anders: alles wat aaneensluit (≤ 15 m van een gebouw dat al meetelt) hoort bij hetzelfde geheel
-      var veranderd = !Z;
+      // en: alles wat aaneensluit (≤ 15 m van een gebouw dat al meetelt) hoort bij hetzelfde geheel
+      var veranderd = true;
       while (veranderd){ veranderd = false;
         GEB.forEach(function(g){ if (g.aan || g.hoofd) return; if (GEB.some(function(x){ return x.aan && kaderGap(x.kader, g.kader) <= GEB_GAP; })){ g.aan = true; veranderd = true; } }); }
       GEB.forEach(function(g){ if (!g.hoofd && keus[g.naam] != null) g.aan = !!keus[g.naam]; });
@@ -1124,10 +1124,15 @@
         var in_ = function(u, v){ var ii = Math.floor((u - gu0) / R0), jj = Math.floor((v - gv0) / R0); return ii >= 0 && jj >= 0 && ii < GW && jj < GH && dek[jj * GW + ii] === 1; };
         var a = du / 2 * 0.92, b = dv / 2 * 0.92;
         var past = function(u, v){ return in_(u, v) && in_(u + a, v + b) && in_(u - a, v + b) && in_(u + a, v - b) && in_(u - a, v - b) && in_(u, v + b) && in_(u, v - b) && in_(u + a, v) && in_(u - a, v); };
-        var su = du + 0.02, sv = dv + 0.02, best = [];
-        for (var iu = 0; iu < 5; iu++) for (var iv = 0; iv < 5; iv++){
-          var L3 = []; for (var v = vmin - pad + iv * sv / 5; v < vmax + pad; v += sv) for (var u = umin - pad + iu * su / 5; u < umax + pad; u += su) if (past(u, v)) L3.push([u, v]);
-          if (L3.length > best.length) best = L3; }
+        var su = du + 0.02, sv = dv + 0.02, best = [], bestR = [];
+        for (var iv = 0; iv < 5; iv++){
+          var rijen = []; for (var v = vmin - pad + iv * sv / 5; v < vmax + pad; v += sv) rijen.push(v);
+          for (var iu = 0; iu < 5; iu++){   // één raster voor het hele vlak: rijen recht én kolommen onder elkaar
+            var L3 = []; rijen.forEach(function(v){ for (var u = umin - pad + iu * su / 5; u < umax + pad; u += su) if (past(u, v)) L3.push([u, v]); });
+            if (L3.length > best.length) best = L3; }
+          var L4 = []; rijen.forEach(function(v){ var br = []; for (var ju = 0; ju < 5; ju++){ var r = []; for (var u = umin - pad + ju * su / 5; u < umax + pad; u += su) if (past(u, v)) r.push([u, v]); if (r.length > br.length) br = r; } L4 = L4.concat(br); });   // per rij het beste begin
+          if (L4.length > bestR.length) bestR = L4; }
+        if (bestR.length > best.length * 1.04) best = bestR;   // kost het vaste raster meer dan 4 % panelen → rijen recht, elk met eigen begin
         if (best.length < Math.min(6, bron.length)){ uit = uit.concat(L2); return; }
         var cap = Math.ceil(bron.length * 1.05), nieuw = best.map(function(c){
           var bi = 0, bd = Infinity; for (var i = 0; i < C.length; i++){ var d1 = C[i][0] - c[0], d2 = C[i][1] - c[1], dd = d1 * d1 + d2 * d2; if (dd < bd){ bd = dd; bi = i; } }
