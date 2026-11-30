@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.0.0  (30-11-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.1.0  (30-11-2026, Johan)
+     v3.1.0: (1) een EC-project openen neemt zijn wagens over (server ≥ 15.509.0: ek_vloot, alle vier de jaren gelijk); (2) «＋ Nieuw
+       project» bovenaan Projecten en «Toch een nieuw project» bij het koppelen → altijd een nieuw projectnummer (nieuw:true).
      v3.0.0: ENERGIE-BEZOEK — (1) projectnummer zodra de locatie bevestigd is (POST /api/solar/bezoek; zelfde plek binnen 30 dagen =
        zelfde project), getoond in de kop links van het logo; de scan-staat (locatie, kaartbeeld, wagenpark, weggelaten dakvlakken,
        gebouwen) wordt bij het project bewaard; (2) tik op het logo → Projecten (zoeken op nr, naam, gemeente, adres) → tik = de scan
@@ -301,6 +303,7 @@
         </div>
         <div id="kaart-loc"><div id="kaart"><div class="vizier" id="vizier"><i></i></div><div class="kaartchip" id="hint">Breng de hele site in beeld en zet het vizier op het hoofdgebouw</div><button class="laagknop" id="laag" type="button">Luchtfoto: overheid</button></div></div>
         <div class="balk">
+          <div class="aanv verborgen" id="koppel" style="margin:0 0 8px"></div>
           <button class="knop p groot" id="bereken" type="button">✓ Bevestig deze locatie</button>
           <div class="nav verborgen" id="loc-nav" style="padding:0"><button class="knop p groot" type="button" data-naar="b-pv">☀️ Zon op het dak</button><button class="knop p groot" type="button" data-naar="b-laden">🔌 Laden</button></div>
           <button class="knop groot verborgen" id="ander" type="button" style="margin-top:8px">↺ Andere locatie</button>
@@ -539,7 +542,9 @@
       $('loc-st').textContent = ADRES || '…';
       var pa = ADRES ? Promise.resolve(ADRES) : adresVan(c.lat, c.lng);
       pa.then(function(a){ ADRES = a || ADRES; bezoekStart(); $('loc-st').textContent = ADRES || (nf(c.lat, 5) + ', ' + nf(c.lng, 5)); var f = $('ec-adres'); if (f && !f.value) f.value = ADRES; var el = $('adresregel'); if (el && ADRES) el.textContent = ADRES; if (LADEN_INV && somVloot() > 0) berekenLaden(); });
-      tabsAan(true); $('loc-nav').classList.remove('verborgen'); vlootLaden(); renderLaden(); renderConclusie(); knoppenStatus();
+      tabsAan(true); $('loc-nav').classList.remove('verborgen'); vlootLaden();
+      if (OPEN && OPEN._vloot){ VLOOT.n = OPEN._vloot.n; if (OPEN._vloot.v) VLOOT.v = OPEN._vloot.v; if (OPEN._vloot.lg != null) VLOOT.logistiek = OPEN._vloot.lg; OPEN._vloot = null; setTimeout(function(){ vlootBewaar(); renderLaden(); if (somVloot() > 0) planLaden(); }, 30); }   // v3.1.0
+      renderLaden(); renderConclusie(); knoppenStatus();
       $('kaart').classList.add('klein'); setTimeout(function(){ map.invalidateSize(); map.setView([c.lat, c.lng], Math.max(map.getZoom(), 19)); }, 60);
     }
     $('ander').onclick = function(){ var c = map.getCenter(); kiesModus(); ADRES = ''; window.scrollTo({ top: 0, behavior: 'smooth' }); map.setView(c, Math.max(19, map.getZoom())); };
@@ -547,12 +552,16 @@
     $('pv-go').onclick = function(){ if (LOC) studie(LOC.lat, LOC.lng); };
 
     // ------------------------------------------------------------ v3.0.0 ENERGIE-BEZOEK: projectnummer, staat, projecten
-    var BEZOEK = null, OPEN = null, STAAT_T = null;
+    var BEZOEK = null, OPEN = null, STAAT_T = null, NIEUW = false;
+    function koppelToon(){ var el = $('koppel'); if (!el) return; if (OPEN && OPEN.project_id && MODUS === 'kies'){ el.innerHTML = '🔗 Dit bezoek komt bij <b>' + esc(OPEN.project_id) + '</b>' + (OPEN.naam ? ' (' + esc(OPEN.naam) + ')' : '') + '. <a href="#" id="koppel-x">Toch een nieuw project</a>'; el.classList.remove('verborgen');
+        $('koppel-x').onclick = function(e){ e.preventDefault(); OPEN = null; NIEUW = true; koppelToon(); status('Bevestig de locatie: er komt een nieuw projectnummer.', 3500); }; }
+      else el.classList.add('verborgen'); }
     function toonPid(){ var el = $('proj-nr'); if (!el) return; if (BEZOEK && BEZOEK.pid){ el.textContent = BEZOEK.pid; el.classList.remove('verborgen'); } else { el.textContent = ''; el.classList.add('verborgen'); } }
     function bezoekStart(){
       if (!LOC) return;
       var b = { lat: LOC.lat, lng: LOC.lng, adres: ADRES || '', naam: ($('ec-naam') && $('ec-naam').value.trim()) || '', zicht: LOC.zicht };
-      if (OPEN && OPEN.project_id) b.project_id = OPEN.project_id;
+      if (OPEN && OPEN.project_id) b.project_id = OPEN.project_id; else if (NIEUW) b.nieuw = true;
+      NIEUW = false; koppelToon();
       api('/api/solar/bezoek', b).then(function(j){ if (!j || !j.ok || !j.project_id) return; BEZOEK = { pid: j.project_id, naam: j.naam || '' }; toonPid(); staatLater(); }).catch(function(){});
     }
     function staatNu(){
@@ -566,13 +575,16 @@
     var PRJ_T = null, PRJ_SEQ = 0;
     function prjOpen(){ $('prj').style.display = 'flex'; $('prj-q').value = ''; prjZoek(); setTimeout(function(){ try { $('prj-q').focus(); } catch (e) {} }, 50); }
     function prjSluit(){ $('prj').style.display = 'none'; }
+    function prjNieuw(){ prjSluit(); var c = map.getCenter(); kiesModus(); ADRES = ''; OPEN = null; NIEUW = true; koppelToon(); toonTab('b-loc'); map.setView(c, Math.max(17, map.getZoom())); status('Zoek de plek, zet het vizier en bevestig: er komt een nieuw projectnummer.', 4500); }
     function prjZoek(){
       var q = $('prj-q').value.trim(), seq = ++PRJ_SEQ; $('prj-l').innerHTML = '<div class="sub" style="padding:10px">⏳ Projecten laden…</div>';
       api('/api/solar/projecten?q=' + encodeURIComponent(q)).then(function(j){ if (seq !== PRJ_SEQ) return;
         if (!j || !j.ok){ $('prj-l').innerHTML = '<div class="w" style="padding:10px">✗ ' + esc((j && (j.melding || j.error)) || 'Niet gelukt') + '</div>'; return; }
-        var L = j.projecten || []; if (!L.length){ $('prj-l').innerHTML = '<div class="sub" style="padding:10px">Geen projecten gevonden.</div>'; return; }
-        $('prj-l').innerHTML = L.map(function(x){ return '<button type="button" class="pr" data-p="' + esc(x.project_id) + '"><span class="tg">' + (x.scan ? 'bezoek' : 'EC') + '</span><b>' + esc(x.project_id) + '</b> · ' + esc(x.naam || '') + '<small>' + esc(x.gemeente || x.adres || '') + '</small></button>'; }).join('');
+        var L = j.projecten || [], nieuw = '<button type="button" class="pr" id="prj-nieuw" style="background:var(--navy);color:#fff"><b>＋ Nieuw project</b><small style="color:#D6DEEA">Nieuwe locatie, nieuw projectnummer</small></button>';
+        if (!L.length){ $('prj-l').innerHTML = nieuw + '<div class="sub" style="padding:10px">Geen projecten gevonden.</div>'; $('prj-nieuw').onclick = prjNieuw; return; }
+        $('prj-l').innerHTML = nieuw + L.map(function(x){ return '<button type="button" class="pr" data-p="' + esc(x.project_id) + '"><span class="tg">' + (x.scan ? 'bezoek' : 'EC') + '</span><b>' + esc(x.project_id) + '</b> · ' + esc(x.naam || '') + '<small>' + esc(x.gemeente || x.adres || '') + '</small></button>'; }).join('');
         Array.prototype.forEach.call($('prj-l').querySelectorAll('[data-p]'), function(b){ b.onclick = function(){ prjSluit(); openProject(b.getAttribute('data-p')); }; });
+        $('prj-nieuw').onclick = prjNieuw;
       }).catch(function(e){ if (seq === PRJ_SEQ) $('prj-l').innerHTML = '<div class="w" style="padding:10px">✗ ' + esc(e.message) + '</div>'; });
     }
     $('merk-logo').onclick = prjOpen; $('proj-nr').onclick = prjOpen; $('prj-x').onclick = prjSluit;
@@ -586,6 +598,9 @@
         var st = j.staat || {}, loc = j.locatie || (st.lat ? { lat: st.lat, lng: st.lng } : null);
         if (st.vloot){ VLOOT.n = st.vloot; if (st.venster) VLOOT.v = st.venster; if (st.logistiek != null) VLOOT.logistiek = st.logistiek; }
         else if (j.zonnescan && j.zonnescan.vloot){ VLOOT.n = j.zonnescan.vloot; if (j.zonnescan.venster) VLOOT.v = j.zonnescan.venster; }
+        if (!st.vloot && !(j.zonnescan && j.zonnescan.vloot) && j.ek_vloot){ st.vloot = j.ek_vloot.vloot; st.venster = j.ek_vloot.venster; if (j.ek_vloot.overig) setTimeout(function(){ status(nf(j.ek_vloot.overig) + ' wagen(s) van een ander type in Energie-Compas niet overgenomen', 4000); }, 2500); }   // v3.1.0: wagens uit EC
+        if (st.vloot) OPEN._vloot = { n: st.vloot, v: st.venster || null, lg: st.logistiek };
+        koppelToon();
         if (loc){
           toonTab('b-loc'); map.invalidateSize();
           var z = 19; if (st.zicht){ try { z = map.getBoundsZoom(L.latLngBounds([st.zicht.s, st.zicht.w], [st.zicht.n, st.zicht.e])); } catch (e) {} } if (!(z >= 15)) z = 19;
