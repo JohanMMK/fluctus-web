@@ -1,5 +1,6 @@
 /* ============================================================================================================
-   legplan-zon.js v1.0.0 (30-11-2026, Johan) — gedeeld door zonnescan, Energie-Compas (tab Legplan) en het klantrapport.
+   legplan-zon.js v1.0.1 (30-11-2026, Johan) — v1.0.1: groene naald in de zon weg.
+   v1.0.0 (30-11-2026, Johan) — gedeeld door zonnescan, Energie-Compas (tab Legplan) en het klantrapport.
    - LZ.zon(lat, lon, m): zonnestand per kwartier (standaardtijd UTC+1) op de 15e van maand m: G (gewicht), sa (sin hoogte), az
    - LZ.tekenZon(cv, sa, az, opts): klein venster met hemel, horizon en een zon in Energie-Compas-stijl (kompaspunten als stralen)
      die 's morgens achter de horizon opkomt en 's avonds weer ondergaat
@@ -58,7 +59,6 @@
     for (var i = 0; i < 8; i++) { var lang = i % 2 === 0, a = i * Math.PI / 4, l = lang ? R0 * 2.05 : R0 * 1.55, bb = lang ? R0 * 0.34 : R0 * 0.2;
       x.save(); x.rotate(a); x.beginPath(); x.moveTo(0, -l); x.lineTo(bb, -R0 * 0.9); x.lineTo(-bb, -R0 * 0.9); x.closePath(); x.fillStyle = lang ? '#F59E0B' : '#FBBF24'; x.fill(); x.restore(); }
     x.beginPath(); x.arc(0, 0, R0, 0, 2 * Math.PI); x.fillStyle = '#FFD23F'; x.fill(); x.lineWidth = 1.4; x.strokeStyle = '#1F3864'; x.stroke();
-    x.beginPath(); x.moveTo(-R0 * 0.45, R0 * 0.45); x.lineTo(R0 * 0.55, -R0 * 0.55); x.lineWidth = 2; x.strokeStyle = '#05B050'; x.stroke();   // naald van het kompas
     x.restore();
     // horizon (heuvel) vóór de zon → opkomen en ondergaan
     x.beginPath(); x.moveTo(0, hor + 4); x.quadraticCurveTo(W * 0.3, hor - 6, W * 0.55, hor); x.quadraticCurveTo(W * 0.8, hor + 5, W, hor - 3); x.lineTo(W, H); x.lineTo(0, H); x.closePath();
@@ -127,5 +127,5 @@
     laadBeeld(data).then(function (img) { st.img = img; teken(); if (o.speel !== false) speel(); });
     return { stop: stop, teken: teken };
   }
-  window.LZ = { versie: '1.0.0', zon: zon, rb: rb, zomeruur: zomeruur, tekenZon: tekenZon, speler: speler, beeld: beeld, maxOver: maxOver, klok: klok, MND: MND, IJZER: IJZER, grad: grad };
+  window.LZ = { versie: '1.0.1', zon: zon, rb: rb, zomeruur: zomeruur, tekenZon: tekenZon, speler: speler, beeld: beeld, maxOver: maxOver, klok: klok, MND: MND, IJZER: IJZER, grad: grad };
 })();
