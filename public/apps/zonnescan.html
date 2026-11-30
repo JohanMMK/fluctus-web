@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v2.4.1  (30-11-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v2.5.0  (30-11-2026, Johan)
+     v2.5.0: HET LEGPLAN GAAT MEE NAAR ENERGIE-COMPAS als PV-resultaat van de analyse: gekozen kWp + MWh/jaar, de opbrengstcurve
+       (kWp → MWh, minder panelen = de beste plekken), per dakvlak oriëntatie/helling/panelen/kWp/kWh/kWp en de ligging van de
+       panelen. EC rekent nieuwe PV daarmee i.p.v. een vaste 900 kWh/kWp. Bronvermelding «Source: Includes solar data from Google».
      v2.4.1: FIX instraling bleef op «dakbeeld laden…» staan: werd een andere maand gekozen terwijl de vorige nog laadde, dan
        overschreef de trage maand de nieuwe (race). Nu per maand voorbereid (laatste 3 bewaard), enkel de gekozen maand telt, een
        ontbrekende maand wordt zelf (opnieuw) geladen en een fout wordt getoond i.p.v. eeuwig te laden. Hellende daken: oost-
@@ -507,7 +510,7 @@
       var rij = function(lbl, sub, pmw, tot, best){ return '<tr' + (best ? ' class="best"' : '') + '><td>' + lbl + '<small>' + sub + '</small></td><td>' + (pmw != null ? eur(pmw, 1) : '–') + '</td><td>' + (tot != null ? eur(tot) : '–') + '</td></tr>'; };
       var h =
         '<div class="kaartje"><h2>Dak</h2>' +
-          '<div class="sub"><b id="adresregel">' + esc(ADRES || 'Gekozen dak') + '</b><br>Google Solar · beeld ' + esc(g.beeld || '–') + (siteM2() ? ' · dak ± ' + nf(siteM2()) + ' m²' + (gebAan().length > 1 ? ' (' + gebAan().length + ' gebouwen)' : '') : '') + '</div>' +
+          '<div class="sub"><b id="adresregel">' + esc(ADRES || 'Gekozen dak') + '</b><br>Source: Includes solar data from Google · beeld ' + esc(g.beeld || '–') + (siteM2() ? ' · dak ± ' + nf(siteM2()) + ' m²' + (gebAan().length > 1 ? ' (' + gebAan().length + ' gebouwen)' : '') : '') + '</div>' +
           (j.configs.length > 1 ? '<div class="sl"><span>Panelen</span><input type="range" id="n" min="0" max="' + (j.configs.length - 1) + '" value="' + KEUZE + '"><b id="nv">' + nf(k.n) + ' · ' + nf(k.kwp, 0) + ' kWp</b></div>' : '') +
           '<div class="kpi"><div>Vermogen<b id="k-kwp">' + nf(k.kwp, 1) + ' kWp</b></div><div>Productie<b id="k-mwh">' + nf(k.mwh, 1) + ' MWh</b></div><div>Specifiek<b id="k-spec">' + nf(k.kwhkwp) + '</b>kWh/kWp</div></div>' +
           '<div class="sub" style="margin-top:8px">' + (j.legplan ? 'Plat dak: oost-west 10° in rechte rijen (volle paren), 1 m van de dakrand' + (R.legplan && R.legplan.tekst && /hellend/.test(R.legplan.tekst) ? ' · hellende vlakken zoals Google' : '') + '. Maximum ' + nf(j.max.panelen) + ' panelen (' + nf(j.max.kwp, 0) + ' kWp).'
@@ -759,8 +762,27 @@
       if (k) Object.assign(body, { panelen: k.n, kwp: Math.round(k.kwp * 10) / 10, kwp_max: R.max.kwp, mwh: Math.round(k.mwh * 10) / 10, legplan: R.legplan ? R.legplan.tekst : 'Google',
         eur: { zonder: Math.round(k.zonder || 0), spot: Math.round(k.spot || 0), sturing: Math.round(k.sturing || 0) },
         per_mwh: k.pm ? { zonder: k.pm.zonder, spot: k.pm.curtail, sturing: k.pm.sturing } : null });
+      if (k){ try { body.legplan = legplanData(k); } catch (e) { console.warn('legplan', e); } }
       if (somVloot() > 0){ body.vloot = VLOOT.n; body.venster = VLOOT.v; if (LADEN) body.laden = { logistiek: LADEN.logistiek, loadfactor: LADEN.loadfactor, jaren: LADEN.jaren, tarief: LADEN.tarief }; }
       return body;
+    }
+    // v2.5.0: het legplan als resultaat (wat naar EC gaat): gekozen panelen, curve, per dakvlak, geometrie
+    function legplanData(k){
+      var g = R.gebouw, pw = g.paneel_w / 1000, ac = R.ac_factor || 0.85, r1 = function(x){ return Math.round(x * 10) / 10; };
+      var P = panelenKeuze(), namen = {}; vlakken().forEach(function(x){ namen[x.v] = x.naam; });
+      var V = {};
+      P.forEach(function(p){ var v = vlakVan(p), o = V[v];
+        if (!o){ var sg = R.segmenten[p[3] === 'ow' ? +p[9] : +p[3]] || {};
+          o = V[v] = { naam: namen[v] || ('Dakvlak ' + v), type: p[3] === 'ow' ? 'ow' : 'hellend', gebouw: +p[11] || 0,
+            azimut: p[3] === 'ow' ? Math.round((((p[5] || 0) / D2R + 90) % 360 + 360) % 360) : Math.round(+sg.azimut || 0), helling: p[3] === 'ow' ? 10 : Math.round(+sg.helling || 0), panelen: 0, kwh: 0 }; }
+        o.panelen++; o.kwh += +p[4] || 0; });
+      var dv = Object.keys(V).map(function(x){ var o = V[x], kwp = o.panelen * pw; return { naam: o.naam, type: o.type, gebouw: o.gebouw, azimut: o.azimut, helling: o.helling, panelen: o.panelen, kwp: r1(kwp), mwh: r1(o.kwh * ac / 1000), kwh_kwp: kwp > 0 ? Math.round(o.kwh * ac / kwp) : 0 }; })
+        .sort(function(a, b){ return b.panelen - a.panelen; });
+      var curve = (R.configs || []).map(function(c){ return [r1(c[0] * pw), r1(c[1] * ac / 1000)]; });
+      var geo = P.map(function(p){ return [p[0], p[1], p[2] ? 1 : 0, p[3] === 'ow' ? 'ow' : String(p[3]), p[5] || 0, p[6] || 0, p[7] || 0, +p[4] || 0, p[10] || '']; });
+      return { kwp: r1(k.kwp), mwh: r1(k.mwh), panelen: k.n, kwh_kwp: k.kwp > 0 ? Math.round(k.mwh * 1000 / k.kwp) : 0, kwp_max: R.max.kwp, mwh_max: R.max.mwh_jaar,
+        gebouwen: gebAan().length || 1, beeld: g.beeld || null, tekst: R.legplan ? R.legplan.tekst : 'ligging Google',
+        paneel: { w: g.paneel_w, h_m: g.paneel_h_m, b_m: g.paneel_b_m }, curve: curve, dakvlakken: dv, geometrie: { panelen: geo } };
     }
     function jarenHtml(J){
       if (!J || J.length < 2) return '';
