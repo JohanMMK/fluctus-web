@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v2.7.0  (30-11-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v2.7.2  (30-11-2026, Johan)
+     v2.7.2: uitlijnen hellend dak: rasterstap zoals Google (gemeten) en verkort langs de helling (× cos) → Bree 1.077 i.p.v. 1.097 panelen.
+     v2.7.1: kaartbeeld + buurdaken tot 15 m samen; per rij uitlijnen als het vaste raster > 4 % kost.
        + HELLENDE DAKVLAKKEN UITGELIJND: per dakvlak een regelmatig raster langs de dakgoot (rechte rijen, kolommen netjes
        onder elkaar) binnen de zone waar Google panelen legde; opbrengst per paneel = die van het dichtste Google-paneel.
      v2.7.0: DE SITE = WAT U IN BEELD BRENGT. Bij «bevestigen» wordt het kaartbeeld mee vastgelegd: het dakbeeld van Google dekt dat
@@ -1114,17 +1116,20 @@
         var naarUV = function(la, lo){ var N = (la - la0) * 111320, E = (lo - lo0) * kk; return [-N * Math.sin(az) + E * Math.cos(az), N * Math.cos(az) + E * Math.sin(az)]; };
         var naarLL = function(u, v){ var N = -u * Math.sin(az) + v * Math.cos(az), E = u * Math.cos(az) + v * Math.sin(az); return [la0 + N / 111320, lo0 + E / kk]; };
         var staand = bron.filter(function(q){ return q[2]; }).length > bron.length / 2;
-        var du = staand ? g.paneel_b_m : g.paneel_h_m, dv = staand ? g.paneel_h_m : g.paneel_b_m;
+        var ct = Math.cos((+seg.helling || 0) * D2R), du = staand ? g.paneel_b_m : g.paneel_h_m, dv = (staand ? g.paneel_h_m : g.paneel_b_m) * ct;   // langs de helling: in grondplan verkort (× cos helling)
         // bruikbare zone = de Google-panelen van dit vlak (+ kleine marge om de tussenruimtes te sluiten)
         var C = bron.map(function(q){ return naarUV(q[0], q[1]); }), umin = Infinity, umax = -Infinity, vmin = Infinity, vmax = -Infinity;
         C.forEach(function(c){ umin = Math.min(umin, c[0]); umax = Math.max(umax, c[0]); vmin = Math.min(vmin, c[1]); vmax = Math.max(vmax, c[1]); });
         var R0 = 0.2, pad = 3, gu0 = umin - pad, gv0 = vmin - pad, GW = Math.ceil((umax - umin + 2 * pad) / R0), GH = Math.ceil((vmax - vmin + 2 * pad) / R0), dek = new Uint8Array(GW * GH);
-        bron.forEach(function(q, i){ var qs = !!q[2], hu = (qs ? g.paneel_b_m : g.paneel_h_m) / 2 + 0.12, hv = (qs ? g.paneel_h_m : g.paneel_b_m) / 2 + 0.12, c = C[i];
+        bron.forEach(function(q, i){ var qs = !!q[2], hu = (qs ? g.paneel_b_m : g.paneel_h_m) / 2 + 0.12, hv = (qs ? g.paneel_h_m : g.paneel_b_m) * ct / 2 + 0.12, c = C[i];
           for (var x = c[0] - hu; x <= c[0] + hu; x += R0) for (var y = c[1] - hv; y <= c[1] + hv; y += R0){ var ii = Math.floor((x - gu0) / R0), jj = Math.floor((y - gv0) / R0); if (ii >= 0 && jj >= 0 && ii < GW && jj < GH) dek[jj * GW + ii] = 1; } });
         var in_ = function(u, v){ var ii = Math.floor((u - gu0) / R0), jj = Math.floor((v - gv0) / R0); return ii >= 0 && jj >= 0 && ii < GW && jj < GH && dek[jj * GW + ii] === 1; };
         var a = du / 2 * 0.92, b = dv / 2 * 0.92;
         var past = function(u, v){ return in_(u, v) && in_(u + a, v + b) && in_(u - a, v + b) && in_(u + a, v - b) && in_(u - a, v - b) && in_(u, v + b) && in_(u, v - b) && in_(u + a, v) && in_(u - a, v); };
-        var su = du + 0.02, sv = dv + 0.02, best = [], bestR = [];
+        // rasterstap zoals Google ze legde (mediaan van de afstand tot de buur in dezelfde rij/kolom), anders paneel + 2 cm
+        var stapM = function(i, j, def){ var v = []; C.forEach(function(x){ var b2 = Infinity; C.forEach(function(y){ if (x === y || Math.abs(x[j] - y[j]) > 0.25) return; var dd = Math.abs(x[i] - y[i]); if (dd > 0.3 && dd < b2) b2 = dd; }); if (b2 < 3) v.push(b2); });
+          if (v.length < 4) return def; v.sort(function(p1, p2){ return p1 - p2; }); var m = v[Math.floor(v.length / 2)]; return (m > def * 0.85 && m < def * 1.25) ? m : def; };
+        var su = stapM(0, 1, du + 0.02), sv = stapM(1, 0, dv + 0.02), best = [], bestR = [];
         for (var iv = 0; iv < 5; iv++){
           var rijen = []; for (var v = vmin - pad + iv * sv / 5; v < vmax + pad; v += sv) rijen.push(v);
           for (var iu = 0; iu < 5; iu++){   // één raster voor het hele vlak: rijen recht én kolommen onder elkaar
