@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v2.8.1  (30-11-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v2.8.2  (30-11-2026, Johan)
+     v2.8.2: AANVULLEN METEEN ZICHTBAAR: zodra het eerste dak getoond wordt staat bovenaan een balk "⏳ Dakbeeld laden… / Daken ernaast
+       zoeken… / Panelen uitlijnen…" (en onderaan in beeld) tot alles klaar is — het eerste resultaat is voorlopig.
      v2.8.1: WONING ALS LOCATIE: is het gekozen gebouw zelf klein (< 300 m² dak, bv. een woning), dan neemt de app geen buren
        automatisch mee (ook niet de rijwoning ernaast), zoekt enkel grotere daken in beeld op als optie, en worden kleine blokken
        (rijen korter dan 6 panelen) niet ingekort.
@@ -158,6 +160,8 @@
     .lees b{display:block;font-size:17px;color:var(--navy);margin-top:2px;}
     .fld{display:block;width:100%;font-size:16px;padding:10px 11px;border:1px solid #C9D6EC;border-radius:10px;margin-top:8px;color:var(--navy);}
     .w{font-size:13px;color:#9E480E;margin-top:8px;line-height:1.45;}
+    .aanv{margin:8px 0 0;padding:8px 10px;border-radius:10px;background:#EAF2FF;border:1px solid #BCD3F5;font-size:13px;line-height:1.4;color:var(--navy);}
+    .aanv small{display:block;color:#5b6b85;}
     .limiet{margin:12px 10px 0;padding:12px;border:1px solid #F3D19C;background:#FFF8EC;border-radius:12px;font-size:14px;line-height:1.45;}
     #status{position:fixed;z-index:3000;left:50%;bottom:22px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 15px;border-radius:10px;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.25);display:none;max-width:92%;text-align:center;}
     #gate{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;z-index:99999;padding:20px;}
@@ -498,12 +502,14 @@
     }
 
     // ------------------------------------------------------------ studie
+    var AANV = null;   // v2.8.2: tekst zolang het resultaat nog aangevuld wordt
+    function aanv(t){ AANV = t || null; var el = $('aanv-t'); if (el) el.textContent = t || ''; var b = $('aanv'); if (b) b.style.display = t ? '' : 'none'; status(t ? '⏳ ' + t : ''); }
     var R = null, KEUZE = 0, VIS = { flux:null, rgb:null, mask:null, maand:null }, LAATST = null, WQ = null, dakLaag = null;
     function studie(lat, lng){
       LAATST = [lat, lng];
       var res = $('res');
       res.innerHTML = '<div class="kaartje"><div class="sub">⏳ Dak zoeken en berekenen… (± 5–10 s)</div></div>';
-      VIS = { flux:null, rgb:null, mask:null, maand:null }; SCH = {}; INS.prep = null; INS.mc = {}; INS.bezig = {}; INS.fout = {}; INS.off = null; INS.panPx = null; stopSpel();
+      VIS = { flux:null, rgb:null, mask:null, maand:null }; AANV = null; SCH = {}; INS.prep = null; INS.mc = {}; INS.bezig = {}; INS.fout = {}; INS.off = null; INS.panPx = null; stopSpel();
       $('pv-go').disabled = true;
       var pa = ADRES ? Promise.resolve(ADRES) : adresVan(lat, lng);
       api('/api/solar/studie', { lat: lat, lng: lng, bron: 'zonnescan', vol: true, buren: true, zicht: LOC && LOC.zicht ? LOC.zicht : undefined }).then(function(j){
@@ -512,18 +518,20 @@
         if (!j.ok){ if (!limiet(j)) res.innerHTML = '<div class="kaartje"><div class="w">✗ ' + esc(j.melding || j.error || 'Niet gelukt') + '</div></div>'; return; }
         if (!j.gevonden){ res.innerHTML = '<div class="kaartje"><div class="w">' + esc(j.melding || 'Geen dak gevonden op deze plek.') + ' Schuif het vizier op een gebouw.</div></div>'; return; }
         R = j; R.google = { panelen: j.panelen, configs: j.configs, max: j.max }; R.legplan = null; R.kwp_max = j.max.kwp; KEUZE = j.configs.length ? j.configs.length - 1 : -1; gebStart(j);
+        AANV = j.lagen && j.lagen.flux ? 'Dakbeeld laden…' : null;
         wegLaden(); zetBasis(); pasToe();
         $('pv-start').classList.add('verborgen'); $('pv-nav').classList.remove('verborgen');
         setTimeout(function(){ map.invalidateSize(); if (j.gebouw.kader){ map.fitBounds(j.gebouw.kader, { maxZoom:20, padding:[16,16] }); } }, 60);
         tekenGebouwen();
         pa.then(function(a){ ADRES = a || ADRES; var el = $('adresregel'); if (el && ADRES) el.textContent = ADRES; var f = $('ec-adres'); if (f && !f.value) f.value = ADRES; });
-        toon();
+        toon(); if (AANV) aanv(AANV);
         laadWaarde();
         if (j.lagen && j.lagen.flux){
           Promise.all([haalTif(j.lagen.rgb), haalTif(j.lagen.mask), haalTif(j.lagen.flux)])
             .then(function(a){ VIS.rgb = a[0]; VIS.mask = a[1]; VIS.flux = a[2]; dakOverlay(); return burenZoeken(); })
-            .then(function(){ legAlles(); tekenGebouwen(); var y = window.scrollY; toon(); window.scrollTo(0, y); startInstraling(); })
-            .catch(function(e){ var el = $('dak-m'); if (el) el.innerHTML = '<span class="w">Dakbeeld niet geladen: ' + esc(e.message) + '</span>'; });
+            .then(function(){ aanv('Panelen uitlijnen…'); return new Promise(function(ok){ setTimeout(ok, 30); }); })
+            .then(function(){ legAlles(); aanv(''); tekenGebouwen(); var y = window.scrollY; toon(); window.scrollTo(0, y); startInstraling(); })
+            .catch(function(e){ aanv(''); var el = $('dak-m'); if (el) el.innerHTML = '<span class="w">Dakbeeld niet geladen: ' + esc(e.message) + '</span>'; });
         } else { var el2 = $('dak-m'); if (el2) el2.innerHTML = '<span class="w">' + esc(j.lagen_melding || 'Geen dakbeeld voor dit dak.') + '</span>'; }
       }).catch(function(e){ $('pv-go').disabled = false; res.innerHTML = '<div class="kaartje"><div class="w">✗ ' + esc(e.message) + '</div></div>'; });
     }
@@ -551,6 +559,7 @@
       var h =
         '<div class="kaartje"><h2>Dak</h2>' +
           '<div class="sub"><b id="adresregel">' + esc(ADRES || 'Gekozen dak') + '</b><br>Source: Includes solar data from Google · beeld ' + esc(g.beeld || '–') + (siteM2() ? ' · dak ± ' + nf(siteM2()) + ' m²' + (gebAan().length > 1 ? ' (' + gebAan().length + ' gebouwen)' : '') : '') + '</div>' +
+          '<div class="aanv" id="aanv"' + (AANV ? '' : ' style="display:none"') + '>⏳ <b id="aanv-t">' + esc(AANV || '') + '</b><small>Voorlopig: enkel het eerste dak. Daken ernaast en het uitgelijnde legplan volgen zo meteen.</small></div>' +
           (j.configs.length > 1 ? '<div class="sl"><span>Panelen</span><input type="range" id="n" min="0" max="' + (j.configs.length - 1) + '" value="' + KEUZE + '"><b id="nv">' + nf(k.n) + ' · ' + nf(k.kwp, 0) + ' kWp</b></div>' : '') +
           '<div class="kpi"><div>Vermogen<b id="k-kwp">' + nf(k.kwp, 1) + ' kWp</b></div><div>Productie<b id="k-mwh">' + nf(k.mwh, 1) + ' MWh</b></div><div>Specifiek<b id="k-spec">' + nf(k.kwhkwp) + '</b>kWh/kWp</div></div>' +
           '<div class="sub" style="margin-top:8px">' + (j.legplan ? 'Plat dak: oost-west 10° in rechte rijen (volle paren), 1 m van de dakrand' + (R.legplan && R.legplan.tekst && /hellend/.test(R.legplan.tekst) ? ' · hellende vlakken zoals Google' : '') + '. Maximum ' + nf(j.max.panelen) + ' panelen (' + nf(j.max.kwp, 0) + ' kWp).'
@@ -1097,8 +1106,8 @@
         BUREN_ZONDER = comps.filter(function(x){ return x.m2 >= 300 && inZ(x); }).slice(0, 16);
         var punten = comps.slice(0, 16).map(function(x){ return [Math.round(x.p[0] * 1e6) / 1e6, Math.round(x.p[1] * 1e6) / 1e6]; });
         if (!punten.length) return Promise.resolve();
-        status('Daken ernaast zoeken…');
-        return api('/api/solar/gebouwen', { punten: punten, uitsluit: [R.gebouw.naam || ''] }).then(function(j){ status(''); if (j && j.ok) gebVoegToe(j.gebouwen || []); }).catch(function(){ status(''); });
+        aanv('Daken ernaast zoeken (' + punten.length + ')…');
+        return api('/api/solar/gebouwen', { punten: punten, uitsluit: [R.gebouw.naam || ''] }).then(function(j){ if (j && j.ok) gebVoegToe(j.gebouwen || []); }).catch(function(){});
       } catch (e) { console.warn('buren', e); return Promise.resolve(); }
     }
     var BUREN_ZONDER = [];
