@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v2.1.0  (30-11-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v2.2.0  (30-11-2026, Johan)
+     v2.2.0: INSTRALING ENKEL OP DE PANELEN, per paneel in zijn eigen vlak: zonnestand (hoogte + azimut) per kwartier ×
+       helling/richting van het paneel (oost-west 10°: oostkant = dakas + 90°, westkant = dakas + 270°; hellend = Google-vlak).
+       's Morgens kleurt de oostkant op, 's avonds de westkant. Aflezing: oostkant / westkant (kW per kWp) en wat het dak nu levert.
      v2.1.0: TABS i.p.v. uitklapblokken (Locatie · Zon · Laden · Conclusie · Meer, links → rechts); de kaart verhuist mee naar
        Locatie en Zon. Volgende stap = grote groene knop; een stap die al gedaan is, wordt een witte knop. Na de locatie meteen
        twee groene knoppen (Zon en Laden). Geen uitlegtekst meer onder de knoppen; geen nummers meer in de resultaatkaartjes.
@@ -90,8 +93,8 @@
     .maanden span.act{color:var(--navy);font-weight:bold;}
     .speel{display:flex;align-items:center;gap:10px;margin-top:10px;}
     .speel .knop{padding:9px 14px;font-size:16px;}
-    .lees{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:8px;}
-    .lees div{background:#FFF7DB;border-radius:10px;padding:7px 8px;font-size:11px;color:#7A5B00;}
+    .lees{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:5px;margin-top:8px;}
+    .lees div{background:#FFF7DB;border-radius:10px;padding:7px 6px;font-size:10.5px;color:#7A5B00;}
     .lees b{display:block;font-size:17px;color:var(--navy);margin-top:2px;}
     .fld{display:block;width:100%;font-size:16px;padding:10px 11px;border:1px solid #C9D6EC;border-radius:10px;margin-top:8px;color:var(--navy);}
     .w{font-size:13px;color:#9E480E;margin-top:8px;line-height:1.45;}
@@ -488,8 +491,8 @@
           '<div class="speel"><button class="knop" id="spel" type="button">⏸</button><input type="range" id="uur" min="16" max="88" step="1" value="48" style="flex:1;accent-color:#F2A900"><b id="uurlbl" style="min-width:48px;text-align:right">12:00</b></div>' +
           '<input type="range" id="maand" min="0" max="11" step="1" value="' + INS.m + '" style="width:100%;margin-top:10px;accent-color:#1F3864">' +
           '<div class="maanden" id="maanden">' + ['J','F','M','A','M','J','J','A','S','O','N','D'].map(function(m, i){ return '<span data-m="' + i + '">' + m + '</span>'; }).join('') + '</div>' +
-          '<div class="lees"><div>Tijdstip<b id="l-t">–</b></div><div>Zon op het dak<b id="l-e">–</b>kW per kWp</div><div>Dak levert nu<b id="l-kw">–</b>kW (± AC)</div></div>' +
-          '<div class="leg"><span>0</span><div class="bar" style="background:' + grad(IJZER) + '"></div><span>1 kW/kWp</span></div>' +
+          '<div class="lees"><div>Tijdstip<b id="l-t">–</b></div><div>Oostkant<b id="l-o">–</b>kW per kWp</div><div>Westkant<b id="l-w">–</b>kW per kWp</div><div>Dak levert nu<b id="l-kw">–</b>kW (± AC)</div></div>' +
+          '<div class="leg"><span>0</span><div class="bar" style="background:' + grad(IJZER) + '"></div><span id="ins-max">–</span></div>' +
           '<div class="sub" id="dak-m" style="margin-top:6px">' + (j.lagen ? '⏳ dakbeeld laden…' : 'Geen dakbeeld voor dit dak.') + '</div>' +
         '</div>' +
         '';
@@ -577,8 +580,11 @@
     function zonGewicht(m){   // 96 kwartieren standaardtijd (UTC+1), lengte ± 4,4°
       var lat = (R && R.gebouw.centrum ? R.gebouw.centrum[0] : 50.85) * D2R, lon = R && R.gebouw.centrum ? R.gebouw.centrum[1] : 4.4;
       var dag = [17,47,75,105,135,162,198,228,258,288,318,344][m], dec = 23.44 * D2R * Math.sin(2 * Math.PI * (284 + dag) / 365), G = new Float32Array(96);
+      var SA = new Float32Array(96), AZ = new Float32Array(96);   // v2.2.0: sin(zonnehoogte) en azimut (rad, vanaf noord, met de klok)
       for (var q = 0; q < 96; q++){ var t = (q + 0.5) / 4, zt = t - 1 + lon / 15, w = (zt - 12) * 15 * D2R;
-        var se = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(w); G[q] = se > 0 ? Math.pow(se, 1.25) : 0; }
+        var se = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(w); G[q] = se > 0 ? Math.pow(se, 1.25) : 0;
+        SA[q] = se; AZ[q] = Math.atan2(-Math.sin(w), Math.tan(dec) * Math.cos(lat) - Math.sin(lat) * Math.cos(w)); if (AZ[q] < 0) AZ[q] += 2 * Math.PI; }
+      G.sa = SA; G.az = AZ;
       return G;
     }
     function zomeruur(m){ return m >= 3 && m <= 9 ? 1 : 0; }   // april–oktober: klok = standaardtijd + 1 u
@@ -644,11 +650,7 @@
         INS.grijs = { k: gk, d: g }; }
       var img = new ImageData(new Uint8ClampedArray(INS.grijs.d), W, H), d = img.data;
       var qStd = INS.q - zomeruur(INS.m) * 4; if (qStd < 0) qStd += 96;
-      var Gq = P.G[qStd], h = qStd >> 2, somE = 0;
-      for (var n = 0; n < P.pix.length; n++){
-        var e = P.basis[n] * Gq * (0.25 + 0.75 * P.sf[n][h]); somE += e;
-        var c = schaal(IJZER, Math.min(1, e / 1.0)), o = P.pix[n] * 4; d[o] = c[0]; d[o+1] = c[1]; d[o+2] = c[2];
-      }
+      var Gq = P.G[qStd], h = qStd >> 2, sa = P.G.sa[qStd], az = P.G.az[qStd], ca = Math.sqrt(Math.max(0, 1 - sa * sa));
       var U = P.uit; if (!INS.off || INS.off.width !== W || INS.off.height !== H){ INS.off = document.createElement('canvas'); INS.off.width = W; INS.off.height = H; }
       INS.off.getContext('2d').putImageData(img, 0, 0);
       var sc = Math.max(1, Math.min(4, Math.round(700 / Math.max(U[2], U[3]))));   // scherp op een gsm
@@ -657,18 +659,38 @@
       x.setTransform(sc, 0, 0, sc, -U[0] * sc, -U[1] * sc);
       // panelen (omtrek) + vermogen van het dak nu
       var kw = 0, ac = R.ac_factor || 0.85, pw = R.gebouw.paneel_w / 1000;
-      if (!INS.panPx){ INS.panPx = panelenKeuze().map(function(p){ var hk = paneelHoeken(p).map(function(ll){ return B.px(ll[0], ll[1]); }), q = B.px(p[0], p[1]); return { hk: hk, k: Math.floor(q[1]) * W + Math.floor(q[0]), ow: p[3] === 'ow' }; });
+      if (!INS.panPx){ INS.panPx = panelenKeuze().map(function(p){ var hk = paneelHoeken(p).map(function(ll){ return B.px(ll[0], ll[1]); }), q = B.px(p[0], p[1]);
+          // vlak van het paneel: oost-west 10° (oost = dakas + 90°, west = + 270°) of het Google-dakvlak
+          var tilt = 0, gam = Math.PI, kant = null;
+          if (p[3] === 'ow'){ tilt = 10 * D2R; kant = p[10] || null; gam = (p[5] || 0) + (kant === 'W' ? 1.5 : 0.5) * Math.PI; if (!kant) tilt = 0; }
+          else { var sg = R.segmenten[p[3]] || {}; tilt = (+sg.helling || 0) * D2R; gam = (+sg.azimut || 180) * D2R; }
+          return { hk: hk, k: Math.floor(q[1]) * W + Math.floor(q[0]), ow: p[3] === 'ow', tilt: tilt, gam: gam, kant: kant }; });
         var pos = {}; P.pix.forEach(function(k, i){ pos[k] = i; }); INS.panPx.forEach(function(pp){ pp.i = pos[pp.k]; }); INS.panPx.m = P.m; }
-      if (INS.panPx.m !== P.m){ var pos2 = {}; P.pix.forEach(function(k, i){ pos2[k] = i; }); INS.panPx.forEach(function(pp){ pp.i = pos2[pp.k]; }); INS.panPx.m = P.m; }
-      x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = 0.5;
+      if (INS.panPx.m !== P.m){ INS.dagMax = null; var pos2 = {}; P.pix.forEach(function(k, i){ pos2[k] = i; }); INS.panPx.forEach(function(pp){ pp.i = pos2[pp.k]; }); INS.panPx.m = P.m; }
+      // basis op het dak (gemiddelde) voor panelen buiten het masker
+      var bGem = 0; for (var n0 = 0; n0 < P.basis.length; n0 += 7) bGem += P.basis[n0]; bGem = P.basis.length ? bGem / Math.ceil(P.basis.length / 7) : 0;
+      var so = { O: [0, 0], W: [0, 0], X: [0, 0] };
+      var ePan = function(pp, q){   // directe zon op het paneelvlak t.o.v. horizontaal (Rb); diffuus deel (25 %) blijft gelijk
+        var s1 = P.G.sa[q], c1 = Math.sqrt(Math.max(0, 1 - s1 * s1)), cosi = s1 * Math.cos(pp.tilt) + c1 * Math.sin(pp.tilt) * Math.cos(P.G.az[q] - pp.gam);
+        var rb = s1 > 0.02 ? Math.min(4, Math.max(0, cosi) / Math.max(s1, 0.087)) : 0;
+        var bas = pp.i != null ? P.basis[pp.i] : bGem, sfh = pp.i != null ? P.sf[pp.i][q >> 2] : 1;
+        return bas * P.G[q] * (0.25 + 0.75 * sfh * rb); };
+      // kleurschaal = het hoogste paneel over de hele dag van deze maand → 's morgens en 's avonds blijft het verschil oost/west zichtbaar
+      var dk = P.m + '|' + INS.panPx.length + '|' + KEUZE;
+      if (INS.dagMax == null || INS.dagMaxK !== dk){ var mx = 0; for (var q2 = 16; q2 < 92; q2 += 2) INS.panPx.forEach(function(pp){ var v2 = ePan(pp, q2); if (v2 > mx) mx = v2; }); INS.dagMax = mx || 1; INS.dagMaxK = dk; }
+      var lm = $('ins-max'); if (lm) lm.textContent = nf(INS.dagMax, 2) + ' kW/kWp';
+      x.lineWidth = 0.4; x.strokeStyle = 'rgba(255,255,255,.25)';
       INS.panPx.forEach(function(pp){
-        x.beginPath(); x.moveTo(pp.hk[0][0], pp.hk[0][1]); for (var i2 = 1; i2 < 4; i2++) x.lineTo(pp.hk[i2][0], pp.hk[i2][1]); x.closePath(); x.stroke();
-        if (pp.i != null){ var e2 = P.basis[pp.i] * Gq * (0.25 + 0.75 * P.sf[pp.i][h]); kw += pw * e2 * ac * (pp.ow ? 0.97 : 1); }
+        var e2 = ePan(pp, qStd);
+        kw += pw * e2 * ac;
+        var kk = pp.kant === 'O' ? 'O' : pp.kant === 'W' ? 'W' : 'X'; so[kk][0] += e2; so[kk][1]++;
+        x.beginPath(); x.moveTo(pp.hk[0][0], pp.hk[0][1]); for (var i2 = 1; i2 < 4; i2++) x.lineTo(pp.hk[i2][0], pp.hk[i2][1]); x.closePath();
+        x.fillStyle = css(schaal(IJZER, Math.min(1, e2 / INS.dagMax))); x.fill(); x.stroke();
       });
-      var gem = P.pix.length ? somE / P.pix.length : 0;
-      $('l-t').textContent = lbl; $('l-e').textContent = nf(gem, 2); $('l-kw').textContent = nf(kw, 0);
+      var gemv = function(a){ return a[1] ? a[0] / a[1] : null; };
+      $('l-t').textContent = lbl; $('l-o').textContent = so.O[1] ? nf(gemv(so.O), 2) : (so.X[1] ? nf(gemv(so.X), 2) : '–'); $('l-w').textContent = so.W[1] ? nf(gemv(so.W), 2) : '–'; $('l-kw').textContent = nf(kw, 0);
       var dm = $('dak-m');
-      if (dm) dm.innerHTML = 'Typische dag in <b>' + MND[INS.m] + '</b> (klokuur' + (zomeruur(INS.m) ? ', zomeruur' : '') + '). Instraling: Google Solar' + (P.maandlaag ? ' per maand' : ' per jaar × maandaandeel') + (P.schaduw ? ', met de schaduw van dat uur' : '') + ' · beeld ' + esc(R.lagen.datum || '') + '.';
+      if (dm) dm.innerHTML = 'Typische dag in <b>' + MND[INS.m] + '</b> (klokuur' + (zomeruur(INS.m) ? ', zomeruur' : '') + '). Zon op elk paneel in zijn eigen vlak (oost-west 10°: oost- en westkant apart). Instraling: Google Solar' + (P.maandlaag ? ' per maand' : ' per jaar × maandaandeel') + (P.schaduw ? ', met de schaduw van dat uur' : '') + ' · beeld ' + esc(R.lagen.datum || '') + '.';
     }
 
     // ------------------------------------------------------------ overdracht naar Energie-Compas
@@ -786,6 +808,12 @@
         for (var i = 0; i < Gp.length; i++){ var dla = p[0] - Gp[i][0], dlo = (p[1] - Gp[i][1]) * kk, d = dla * dla + dlo * dlo; if (d < best){ best = d; seg = Gp[i][3]; } }
         p[9] = seg;
       });
+      // v2.2.0: oost- of westkant van elk oost-west-paar (de kant met de grootste «v» in het gedraaide stelsel = oost)
+      var paren = {};
+      R.panelen.forEach(function(p){ if (p[3] === 'ow' && p[8] != null) (paren[p[8]] = paren[p[8]] || []).push(p); });
+      Object.keys(paren).forEach(function(k){ var L2 = paren[k];
+        L2.forEach(function(p){ var rho = p[5] || 0, N = p[0] * 111320, E = p[1] * 111320 * Math.cos(p[0] * D2R); p._v = E * Math.cos(rho) - N * Math.sin(rho); });
+        L2.sort(function(a, b){ return a._v - b._v; }); L2.forEach(function(p, i){ p[10] = (L2.length > 1 && i === L2.length - 1) ? 'O' : (L2.length > 1 ? 'W' : null); delete p._v; }); });
       R.basis = { panelen: R.panelen.slice(), configs: R.configs, max: R.max, legplan: R.legplan };
     }
     function pasToe(){
