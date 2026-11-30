@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v2.4.0  (30-11-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v2.4.1  (30-11-2026, Johan)
+     v2.4.1: FIX instraling bleef op «dakbeeld laden…» staan: werd een andere maand gekozen terwijl de vorige nog laadde, dan
+       overschreef de trage maand de nieuwe (race). Nu per maand voorbereid (laatste 3 bewaard), enkel de gekozen maand telt, een
+       ontbrekende maand wordt zelf (opnieuw) geladen en een fout wordt getoond i.p.v. eeuwig te laden. Hellende daken: oost-
+       en westkant volgens de richting van het dakvlak; zonder oost/west toont de aflezing «Panelen» (gemiddelde).
      v2.4.0: SITE MET MEERDERE GEBOUWEN (boerderij, loodsen naast elkaar): het dakbeeld wordt ruimer opgehaald; de daken naast
        het gevonden gebouw (uit het dakmasker) worden opgezocht bij Google en per gebouw krijgt elk dak een eigen legplan
        (eigen rijrichting). Gebouwen tot 15 m van elkaar tellen samen als één dak; de rest staat klaar om erbij te nemen.
@@ -456,7 +460,7 @@
       LAATST = [lat, lng];
       var res = $('res');
       res.innerHTML = '<div class="kaartje"><div class="sub">⏳ Dak zoeken en berekenen… (± 5–10 s)</div></div>';
-      VIS = { flux:null, rgb:null, mask:null, maand:null }; SCH = {}; INS.prep = null; stopSpel();
+      VIS = { flux:null, rgb:null, mask:null, maand:null }; SCH = {}; INS.prep = null; INS.mc = {}; INS.bezig = {}; INS.fout = {}; stopSpel();
       $('pv-go').disabled = true;
       var pa = ADRES ? Promise.resolve(ADRES) : adresVan(lat, lng);
       api('/api/solar/studie', { lat: lat, lng: lng, bron: 'zonnescan', vol: true, buren: true }).then(function(j){
@@ -528,7 +532,7 @@
           '<div class="speel"><button class="knop" id="spel" type="button">⏸</button><input type="range" id="uur" min="16" max="88" step="1" value="48" style="flex:1;accent-color:#F2A900"><b id="uurlbl" style="min-width:48px;text-align:right">12:00</b></div>' +
           '<input type="range" id="maand" min="0" max="11" step="1" value="' + INS.m + '" style="width:100%;margin-top:10px;accent-color:#1F3864">' +
           '<div class="maanden" id="maanden">' + ['J','F','M','A','M','J','J','A','S','O','N','D'].map(function(m, i){ return '<span data-m="' + i + '">' + m + '</span>'; }).join('') + '</div>' +
-          '<div class="lees"><div>Tijdstip<b id="l-t">–</b></div><div>Oostkant<b id="l-o">–</b>kW per kWp</div><div>Westkant<b id="l-w">–</b>kW per kWp</div><div>Dak levert nu<b id="l-kw">–</b>kW (± AC)</div></div>' +
+          '<div class="lees"><div>Tijdstip<b id="l-t">–</b></div><div><span id="l-ol">Oostkant</span><b id="l-o">–</b>kW per kWp</div><div>Westkant<b id="l-w">–</b>kW per kWp</div><div>Dak levert nu<b id="l-kw">–</b>kW (± AC)</div></div>' +
           '<div class="leg"><span>0</span><div class="bar" style="background:' + grad(IJZER) + '"></div><span id="ins-max">–</span></div>' +
           '<div class="sub" id="dak-m" style="margin-top:6px">' + (j.lagen ? '⏳ dakbeeld laden…' : 'Geen dakbeeld voor dit dak.') + '</div>' +
         '</div>' +
@@ -613,7 +617,7 @@
     // Google maandinstraling (kWh/kWp per maand, 0,5 m) × typische dagcurve (zonnestand, standaardtijd) × uurlijkse schaduw
     // (aandeel dagen van die maand dat de plek de zon ziet, 1 m). Per pixel genormaliseerd zodat de dag de maandsom/aantal dagen haalt.
     // Zonder maandlagen: jaarinstraling × maandaandeel (Ukkel), zonder uurlijkse schaduw.
-    var INS = { m: new Date().getMonth(), q: 48, spel: true, timer: null, prep: null, panPx: null };
+    var INS = { m: new Date().getMonth(), q: 48, spel: true, timer: null, prep: null, panPx: null, mc: {}, bezig: {}, fout: {}, mcLijst: [] };
     var SCH = {}, MDAG = [31,28,31,30,31,30,31,31,30,31,30,31], MAAND_AANDEEL = [.025,.045,.08,.115,.135,.135,.135,.12,.09,.06,.032,.023];
     function zonGewicht(m){   // 96 kwartieren standaardtijd (UTC+1), lengte ± 4,4°
       var lat = (R && R.gebouw.centrum ? R.gebouw.centrum[0] : 50.85) * D2R, lon = R && R.gebouw.centrum ? R.gebouw.centrum[1] : 4.4;
@@ -637,7 +641,19 @@
       var p = R.lagen && R.lagen.maand ? haalTif(R.lagen.maand).catch(function(){ return null; }) : Promise.resolve(null);
       p.then(function(Mf){ VIS.maand = Mf; return bereidMaand(INS.m); }).then(function(){ tekenInstraling(); speel(); });
     }
-    function bereidMaand(m){
+    function bereidMaand(m){   // v2.4.1: per maand één keer tegelijk; resultaat enkel actief als het nog de gekozen maand is
+      if (INS.mc[m]){ if (m === INS.m) INS.prep = INS.mc[m]; return Promise.resolve(); }
+      if (INS.bezig[m]) return INS.bezig[m];
+      delete INS.fout[m];
+      var pr = bereidMaandNu(m).then(function(prep){
+        delete INS.bezig[m]; if (!prep) return;
+        INS.mc[m] = prep; INS.mcLijst = INS.mcLijst.filter(function(x){ return x !== m; }).concat([m]);
+        while (INS.mcLijst.length > 3){ var wi = INS.mcLijst.findIndex(function(x){ return x !== INS.m; }); if (wi < 0) break; delete INS.mc[INS.mcLijst[wi]]; INS.mcLijst.splice(wi, 1); }
+        if (m === INS.m){ INS.prep = prep; INS.panPx = null; }
+      }).catch(function(e){ delete INS.bezig[m]; INS.fout[m] = (e && e.message) || 'fout'; console.warn('instraling', e); });
+      INS.bezig[m] = pr; return pr;
+    }
+    function bereidMaandNu(m){
       return haalSchaduw(m).then(function(S){
         var B = VIS.rgb, M = VIS.mask, F = VIS.flux, Mf = VIS.maand, W = B.w, H = B.h, mk = M.ras[0];
         var idx = function(L2, x, y){ var E = B.x0 + (x + 0.5) * B.rx, N = B.y0 + (y + 0.5) * B.ry, px = Math.floor((E - L2.x0) / L2.rx), py = Math.floor((N - L2.y0) / L2.ry); return (px < 0 || py < 0 || px >= L2.w || py >= L2.h) ? -1 : py * L2.w + px; };
@@ -658,15 +674,14 @@
         // uitsnede rond het dak (+ 5 m) — op een gsm zie je zo het dak, niet de hele buurt
         var x0 = W, y0 = H, x1 = 0, y1 = 0; pix.forEach(function(k){ var yy = Math.floor(k / W), xx = k - yy * W; if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (yy < y0) y0 = yy; if (yy > y1) y1 = yy; });
         var mg = Math.round(5 / Math.abs(B.rx)); x0 = Math.max(0, x0 - mg); y0 = Math.max(0, y0 - mg); x1 = Math.min(W - 1, x1 + mg); y1 = Math.min(H - 1, y1 + mg);
-        INS.prep = { m: m, G: G, pix: pix, basis: basis, sf: sf, schaduw: !!S, maandlaag: !!Mf, uit: pix.length ? [x0, y0, x1 - x0 + 1, y1 - y0 + 1] : [0, 0, W, H] };
-        INS.panPx = null;
+        return { m: m, G: G, pix: pix, basis: basis, sf: sf, schaduw: !!S, maandlaag: !!Mf, uit: pix.length ? [x0, y0, x1 - x0 + 1, y1 - y0 + 1] : [0, 0, W, H] };
       });
     }
     function bindInstraling(){
       var u = $('uur'), m = $('maand'), sp = $('spel'); if (!u) return;
       u.value = INS.q; m.value = INS.m; markeerMaand();
       u.oninput = function(){ INS.q = +u.value; stopSpel(); tekenInstraling(); };
-      m.oninput = function(){ INS.m = +m.value; markeerMaand(); if (!VIS.rgb) return; var dm = $('dak-m'); if (dm) dm.textContent = '⏳ ' + MND[INS.m] + ' laden…'; bereidMaand(INS.m).then(tekenInstraling); };
+      m.oninput = function(){ INS.m = +m.value; markeerMaand(); delete INS.fout[INS.m]; if (!VIS.rgb) return; var dm = $('dak-m'); if (dm) dm.textContent = '⏳ ' + MND[INS.m] + ' laden…'; bereidMaand(INS.m).then(tekenInstraling); };
       Array.prototype.forEach.call(document.querySelectorAll('#maanden span'), function(s){ s.onclick = function(){ m.value = s.getAttribute('data-m'); m.oninput(); }; });
       sp.onclick = function(){ if (INS.spel) stopSpel(); else speel(); };
       sp.textContent = INS.spel ? '⏸' : '▶';
@@ -679,7 +694,12 @@
       var cv = $('c-ins'); if (!cv) return;
       var klok = INS.q / 4, hh = Math.floor(klok), mm = Math.round((klok - hh) * 60);
       var lbl = hh + ':' + ('0' + mm).slice(-2); if ($('uurlbl')) $('uurlbl').textContent = lbl;
-      if (!VIS.rgb || !INS.prep || INS.prep.m !== INS.m){ cv.width = 400; cv.height = 140; var x0 = cv.getContext('2d'); x0.fillStyle = '#EEF2F7'; x0.fillRect(0, 0, 400, 140); x0.fillStyle = '#5b6b85'; x0.font = '14px Arial'; x0.fillText(R && R.lagen ? '⏳ dakbeeld laden…' : 'geen dakbeeld', 16, 74); return; }
+      if (VIS.rgb && (!INS.prep || INS.prep.m !== INS.m) && INS.mc[INS.m]){ INS.prep = INS.mc[INS.m]; INS.panPx = null; }
+      if (!VIS.rgb || !INS.prep || INS.prep.m !== INS.m){
+        var fout = INS.fout[INS.m], tekst = !(R && R.lagen) ? 'geen dakbeeld' : (fout ? '✗ ' + MND[INS.m] + ' niet geladen — tik op een maand' : '⏳ ' + (VIS.rgb ? MND[INS.m] + ' laden…' : 'dakbeeld laden…'));
+        cv.width = 400; cv.height = 140; var x0 = cv.getContext('2d'); x0.fillStyle = '#EEF2F7'; x0.fillRect(0, 0, 400, 140); x0.fillStyle = '#5b6b85'; x0.font = '14px Arial'; x0.fillText(tekst, 16, 74);
+        if (VIS.rgb && VIS.mask && !fout && !INS.bezig[INS.m]) bereidMaand(INS.m).then(function(){ if (!INS.spel) tekenInstraling(); });
+        return; }
       var B = VIS.rgb, W = B.w, H = B.h, P = INS.prep;
       if (!INS.grijs){ INS.grijs = {}; }
       var gk = W + 'x' + H + '|' + R.gebouw.naam;
@@ -701,7 +721,7 @@
           // vlak van het paneel: oost-west 10° (oost = dakas + 90°, west = + 270°) of het Google-dakvlak
           var tilt = 0, gam = Math.PI, kant = null;
           if (p[3] === 'ow'){ tilt = 10 * D2R; kant = p[10] || null; gam = (p[5] || 0) + (kant === 'W' ? 1.5 : 0.5) * Math.PI; if (!kant) tilt = 0; }
-          else { var sg = R.segmenten[p[3]] || {}; tilt = (+sg.helling || 0) * D2R; gam = (+sg.azimut || 180) * D2R; }
+          else { var sg = R.segmenten[p[3]] || {}, azg = (((+sg.azimut || 180) % 360) + 360) % 360; tilt = (+sg.helling || 0) * D2R; gam = azg * D2R; if (tilt > 5 * D2R) kant = (azg >= 45 && azg <= 135) ? 'O' : (azg >= 225 && azg <= 315) ? 'W' : null; }
           return { hk: hk, k: Math.floor(q[1]) * W + Math.floor(q[0]), ow: p[3] === 'ow', tilt: tilt, gam: gam, kant: kant }; });
         var pos = {}; P.pix.forEach(function(k, i){ pos[k] = i; }); INS.panPx.forEach(function(pp){ pp.i = pos[pp.k]; }); INS.panPx.m = P.m; }
       if (INS.panPx.m !== P.m){ INS.dagMax = null; var pos2 = {}; P.pix.forEach(function(k, i){ pos2[k] = i; }); INS.panPx.forEach(function(pp){ pp.i = pos2[pp.k]; }); INS.panPx.m = P.m; }
@@ -726,7 +746,7 @@
         x.fillStyle = css(schaal(IJZER, Math.min(1, e2 / INS.dagMax))); x.fill(); x.stroke();
       });
       var gemv = function(a){ return a[1] ? a[0] / a[1] : null; };
-      $('l-t').textContent = lbl; $('l-o').textContent = so.O[1] ? nf(gemv(so.O), 2) : (so.X[1] ? nf(gemv(so.X), 2) : '–'); $('l-w').textContent = so.W[1] ? nf(gemv(so.W), 2) : '–'; $('l-kw').textContent = nf(kw, 0);
+      $('l-t').textContent = lbl; var ow = so.O[1] || so.W[1]; if ($('l-ol')) $('l-ol').textContent = ow ? 'Oostkant' : 'Panelen'; $('l-o').textContent = so.O[1] ? nf(gemv(so.O), 2) : (!ow && so.X[1] ? nf(gemv(so.X), 2) : '–'); $('l-w').textContent = so.W[1] ? nf(gemv(so.W), 2) : '–'; $('l-kw').textContent = nf(kw, 0);
       var dm = $('dak-m');
       if (dm) dm.innerHTML = 'Typische dag in <b>' + MND[INS.m] + '</b> (klokuur' + (zomeruur(INS.m) ? ', zomeruur' : '') + '). Zon op elk paneel in zijn eigen vlak (oost-west 10°: oost- en westkant apart). Instraling: Google Solar' + (P.maandlaag ? ' per maand' : ' per jaar × maandaandeel') + (P.schaduw ? ', met de schaduw van dat uur' : '') + ' · beeld ' + esc(R.lagen.datum || '') + '.';
     }
@@ -1031,7 +1051,7 @@
     function wisselGebouw(gi){
       var g = GEB[gi]; if (!g || g.hoofd) return;
       g.aan = !g.aan; gebBewaar(); combineer(); tekenGebouwen();
-      var y = window.scrollY; toon(); window.scrollTo(0, y); try { startInstraling(); } catch (e) {}
+      var y = window.scrollY; toon(); window.scrollTo(0, y); try { if (INS.prep) tekenInstraling(); } catch (e) {}
       status((g.aan ? 'Gebouw erbij' : 'Gebouw weggelaten') + ' — ' + nf(R.max.kwp, 0) + ' kWp in totaal', 2500);
     }
     function gebNaam(gi){ return gi === 0 ? 'Gekozen gebouw' : 'Gebouw ' + (gi + 1); }
