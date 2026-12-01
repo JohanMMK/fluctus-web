@@ -179,6 +179,8 @@ if (fs.existsSync(DIST)) {
       res.send(Buffer.from(await r.arrayBuffer()));
     } catch (e) { res.redirect(302, '/apple-touch-icon-ec.png'); }
   });
+  // 01-12 (Johan): korte link naar het Energie-Bezoek (eindbeeld uitlegvideo, QR) → de app, query blijft behouden
+  app.get(/^\/bezoek\/?$/i, (req, res) => { const i = req.originalUrl.indexOf('?'); res.redirect(302, '/apps/zonnescan.html' + (i >= 0 ? req.originalUrl.slice(i) : '')); });
   app.get(/^\/app\/([a-z0-9]{5,12})\/?$/, async (req, res, next) => {
     const code = req.params[0], f = path.join(DIST, 'apps', 'zonnescan.html');
     if (!fs.existsSync(f)) return next();
