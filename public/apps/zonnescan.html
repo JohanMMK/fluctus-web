@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.2.0  (01-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.3.0  (01-12-2026, Johan)
+     v3.3.0: (1) de €/MWh in de conclusie volgt LS/MS (server ≥ 15.511.0): LS = 56 kVA, batterij 30/60, ≤ 45 kWp; MS = 150 kVA, 1 C&I;
+       met batterij rekent de server met het lagere toegangsvermogen dat de simulatie kiest (in ⓘ Uitleg); (2) LS/MS gaat mee naar het
+       EC-dossier als de adviseur het koos of een cabine aantikte (NET_KEUZE), de cabine (naam) ook.
      v3.2.0: BATTERIJ + MS-CABINES — (1) na het bevestigen van de locatie staan de MS-cabines in de buurt (≤ 400 m, restcapaciteit
        afname/injectie) op de luchtfoto; tik de cabine van de klant aan → middenspanning (MS), anders laagspanning (LS); keuze ook in
        Laden; (2) conclusie: tegel 🔋 «− X kVA piek · + Y km/jaar op eigen zon» voor een TYPISCH bedrijf (LS 56 kVA / 30 kW–60 kWh /
@@ -541,7 +544,7 @@
       if (MODUS === 'kies') return;
       MODUS = 'kies'; LOC = null; R = null; LADEN = null; BEZOEK = null; OPEN = null; toonPid(); $('vizier').classList.remove('verborgen'); $('kaart').classList.remove('klein');
       $('bereken').classList.remove('verborgen'); $('ander').classList.add('verborgen'); $('hint').classList.remove('verborgen');
-      paneelLaag.clearLayers(); gebLaag.clearLayers(); GEB = []; if (typeof cabLaag !== 'undefined' && cabLaag) cabLaag.clearLayers(); CABS = []; CAB = null; NET = 'LS'; if (typeof BT === 'object' && BT){ BT.sig = null; BT.v = null; BT.fout = null; }   // v3.2.0 if (dakKader){ map.removeLayer(dakKader); dakKader = null; } if (dakLaag){ map.removeLayer(dakLaag); dakLaag = null; } if (locPin){ map.removeLayer(locPin); locPin = null; }
+      paneelLaag.clearLayers(); gebLaag.clearLayers(); GEB = []; if (typeof cabLaag !== 'undefined' && cabLaag) cabLaag.clearLayers(); CABS = []; CAB = null; NET = 'LS'; NET_KEUZE = false; if (typeof BT === 'object' && BT){ BT.sig = null; BT.v = null; BT.fout = null; }   // v3.2.0 if (dakKader){ map.removeLayer(dakKader); dakKader = null; } if (dakLaag){ map.removeLayer(dakLaag); dakLaag = null; } if (locPin){ map.removeLayer(locPin); locPin = null; }
       stopSpel(); $('res').innerHTML = ''; $('pv-start').classList.remove('verborgen'); $('pv-nav').classList.add('verborgen'); $('pv-st').textContent = ''; $('laden-st').textContent = '';
       tabsAan(false); $('loc-nav').classList.add('verborgen'); $('loc-st').textContent = 'kies de plek'; toonTab('b-loc'); knoppenStatus();
       setTimeout(function(){ map.invalidateSize(); }, 50);
@@ -565,7 +568,7 @@
     $('pv-go').onclick = function(){ if (LOC) studie(LOC.lat, LOC.lng); };
 
     // ------------------------------------------------------------ v3.2.0 MS-CABINES + LS/MS (batterij in de conclusie)
-    var NET = 'LS', CAB = null, CABS = [], cabLaag = L.layerGroup().addTo(map);
+    var NET = 'LS', NET_KEUZE = false, CAB = null, CABS = [], cabLaag = L.layerGroup().addTo(map);
     function cabHaal(){
       if (!LOC) return; var l = LOC;
       api('/api/solar/cabines?lat=' + l.lat.toFixed(6) + '&lng=' + l.lng.toFixed(6)).then(function(j){ if (LOC !== l || !j || !j.ok) return; CABS = j.cabines || []; cabTeken();
@@ -584,11 +587,12 @@
         m.on('popupopen', function(){ var b = document.getElementById('cab-k'); if (b) b.onclick = function(){ cabKies(c); map.closePopup(); }; }); });
     }
     function cabKies(c){
+      NET_KEUZE = true;
       if (CAB && CAB.naam === c.naam){ CAB = null; NET = 'LS'; status('Geen eigen cabine: laagspanning (LS).', 3000); }
       else { CAB = { naam: c.naam, lat: c.lat, lng: c.lng, afstand_m: c.afstand_m, afname_kva: c.afname_kva, injectie_kva: c.injectie_kva }; NET = 'MS'; status('⚡ Cabine van de klant: middenspanning (MS).', 3000); }
       cabTeken(); staatLater(); renderLaden(); renderConclusie();
     }
-    function netKies(n){ if (n === NET) return; NET = n; if (n === 'LS' && CAB){ CAB = null; cabTeken(); } staatLater(); renderLaden(); renderConclusie(); }
+    function netKies(n){ NET_KEUZE = true; if (n === NET){ staatLater(); return; } NET = n; if (n === 'LS' && CAB){ CAB = null; cabTeken(); } staatLater(); renderLaden(); renderConclusie(); }
 
     // ------------------------------------------------------------ v3.0.0 ENERGIE-BEZOEK: projectnummer, staat, projecten
     var BEZOEK = null, OPEN = null, STAAT_T = null, NIEUW = false;
@@ -607,7 +611,7 @@
       if (!BEZOEK || !LOC) return null;
       var geb = {}; GEB.forEach(function(g){ if (!g.manueel) geb[g.naam] = g.aan ? 1 : 0; });
       return { lat: LOC.lat, lng: LOC.lng, zicht: LOC.zicht, adres: ADRES || '', vloot: VLOOT.n, venster: VLOOT.v, logistiek: VLOOT.logistiek, weg: WEG, geb: geb,
-        kwp: R ? Math.round(keuze().kwp * 10) / 10 : null, mwh: R ? Math.round(keuze().mwh * 10) / 10 : null, scan: !!R, net: NET, cab: CAB };   // v3.2.0: LS/MS + cabine
+        kwp: R ? Math.round(keuze().kwp * 10) / 10 : null, mwh: R ? Math.round(keuze().mwh * 10) / 10 : null, scan: !!R, net: NET, net_keuze: NET_KEUZE, cab: CAB };   // v3.2.0: LS/MS + cabine
     }
     function staatLater(){ clearTimeout(STAAT_T); STAAT_T = setTimeout(function(){ var st = staatNu(); if (st) api('/api/solar/bezoek/staat', { project_id: BEZOEK.pid, staat: st }).catch(function(){}); }, 1500); }
     // projecten (tik op het logo)
@@ -635,7 +639,7 @@
         status(''); kiesModus(); OPEN = j; BEZOEK = null; toonPid(); ADRES = j.adres || '';
         var f = $('ec-adres'); if (f) f.value = ADRES; var nm = $('ec-naam'); if (nm && j.naam) nm.value = j.naam;
         var st = j.staat || {}, loc = j.locatie || (st.lat ? { lat: st.lat, lng: st.lng } : null);
-        if (st.net === 'MS' || st.net === 'LS') NET = st.net; if (st.cab && st.cab.naam) CAB = st.cab;   // v3.2.0
+        if (st.net === 'MS' || st.net === 'LS') NET = st.net; if (st.cab && st.cab.naam) CAB = st.cab; NET_KEUZE = !!(st.net_keuze || st.cab);   // v3.2.0 · v3.3.0
         if (st.vloot){ VLOOT.n = st.vloot; if (st.venster) VLOOT.v = st.venster; if (st.logistiek != null) VLOOT.logistiek = st.logistiek; }
         else if (j.zonnescan && j.zonnescan.vloot){ VLOOT.n = j.zonnescan.vloot; if (j.zonnescan.venster) VLOOT.v = j.zonnescan.venster; }
         if (!st.vloot && !(j.zonnescan && j.zonnescan.vloot) && j.ek_vloot){ st.vloot = j.ek_vloot.vloot; st.venster = j.ek_vloot.venster; if (j.ek_vloot.overig) setTimeout(function(){ status(nf(j.ek_vloot.overig) + ' wagen(s) van een ander type in Energie-Compas niet overgenomen', 4000); }, 2500); }   // v3.1.0: wagens uit EC
@@ -1037,7 +1041,7 @@
     function ecBody(){
       var k = R ? keuze() : null;
       var body = { lat: R && R.gebouw.centrum ? R.gebouw.centrum[0] : LOC.lat, lng: R && R.gebouw.centrum ? R.gebouw.centrum[1] : LOC.lng,
-        naam: $('ec-naam').value.trim(), adres: $('ec-adres').value.trim() || ADRES, mail: $('ec-mail').value.trim(), beeld: R ? R.gebouw.beeld || null : null, net: NET, cabine: CAB ? CAB.naam : null };
+        naam: $('ec-naam').value.trim(), adres: $('ec-adres').value.trim() || ADRES, mail: $('ec-mail').value.trim(), beeld: R ? R.gebouw.beeld || null : null, net: NET_KEUZE ? NET : null, cabine: CAB ? CAB.naam : null };   // v3.3.0: LS/MS enkel als gekozen
       if (k) Object.assign(body, { panelen: k.n, kwp: Math.round(k.kwp * 10) / 10, kwp_max: R.max.kwp, mwh: Math.round(k.mwh * 10) / 10, legplan: R.legplan ? R.legplan.tekst : 'Google',
         eur: { zonder: Math.round(k.zonder || 0), spot: Math.round(k.spot || 0), sturing: Math.round(k.sturing || 0) },
         per_mwh: k.pm ? { zonder: k.pm.zonder, spot: k.pm.curtail, sturing: k.pm.sturing } : null });
@@ -1152,7 +1156,7 @@
     function eurN(x, d){ return '€ ' + nf(x, d); }
     function teaserHaal(klaar){   // v2.9.0: gedeeld door Conclusie en Meer
       if (!R || ET.fout) return;   // na een fout enkel opnieuw via «↻ Opnieuw» (geen lus)
-      var t = { adres: ADRES || $('ec-adres').value || '', kwp_max: R.max.kwp, vloot: VLOOT.n, venster: VLOOT.v }, sig = JSON.stringify(t);
+      var t = { net: NET, adres: ADRES || $('ec-adres').value || '', kwp_max: R.max.kwp, vloot: VLOOT.n, venster: VLOOT.v }, sig = JSON.stringify(t);
       if (sig === ET.sig && (ET.kpi || ET.bezig)){ if (ET.kpi && klaar) klaar(); return; }
       ET.sig = sig; ET.kpi = null; ET.fout = null; ET.bezig = true;
       api('/api/solar/ec-teaser', t).then(function(j){
@@ -1167,7 +1171,7 @@
       var el = $('et-inh'); if (!el) return;
       if (!R){ el.innerHTML = '<div class="ectekst">Doe eerst de zonnescan: dan ziet u hier wat zon, een batterij en slimme sturing opleveren op uw stroomkost en op uw laadkost per 100 km.</div><button class="knop p groot" type="button" data-naar="b-pv" style="margin-top:10px">☀️ Naar de zonnescan</button>'; return; }
       if (ET.fout && !ET.bezig){ var f = ET.fout; ET.fout = null; el.innerHTML = '<div class="ectekst"><span class="w">✗ ' + esc(f) + '</span></div><button class="knop groot" type="button" id="et-opnieuw" style="margin-top:8px">↻ Opnieuw</button>'; $('et-opnieuw').onclick = function(){ teaser(); }; return; }
-      if (ET.kpi && ET.sig === JSON.stringify({ adres: ADRES || $('ec-adres').value || '', kwp_max: R.max.kwp, vloot: VLOOT.n, venster: VLOOT.v })){ teaserToon(); return; }
+      if (ET.kpi && ET.sig === JSON.stringify({ net: NET, adres: ADRES || $('ec-adres').value || '', kwp_max: R.max.kwp, vloot: VLOOT.n, venster: VLOOT.v })){ teaserToon(); return; }
       el.innerHTML = '<div class="ectekst">⏳ We rekenen het voor u door (± 20 seconden)…</div>';
       teaserHaal(teaserToon);
     }
@@ -1185,7 +1189,7 @@
       if (neg) h += '<div class="ectekst">De besparing op de stroomfactuur is groter dan wat het laden kost: u rijdt gratis en houdt nog besparing over voor het gebouw.</div>';
       if (K.eur_100km_nu == null) h += '<div class="ectekst">Vul het wagenpark in (tab Laden) om ook de laadkost per 100 km te zien.</div>';
       h += info('meer', dl([
-        ['Wat', 'Indicatief, voor een standaard bedrijfsgebouw op deze plek (150 kVA, industrie met zomersluiting) met zonnepanelen op dit dak, een batterij en slimme sturing op de stroommarkt. Energie-Compas rekent het exact door op uw eigen factuur en verbruik.'],
+        ['Wat', 'Indicatief, voor een standaard bedrijfsgebouw op deze plek (' + (NET === 'LS' ? 'LS, 56 kVA' : 'MS, 150 kVA') + ', industrie met zomersluiting) met zonnepanelen op dit dak, een batterij en slimme sturing op de stroommarkt. Energie-Compas rekent het exact door op uw eigen factuur en verbruik.'],
         ['Stroomkost (€/MWh)', 'Jaarfactuur ÷ al het verbruik (gebouw + laden), excl. btw.'],
         ['Laden (€/100 km)', 'Nu = aan het CREG-tarief. Met zon + batterij = best case: alle besparing van de site op de km.'] ]));
       h += '<button class="knop p groot" type="button" id="et-go" style="margin-top:10px">➜ Laat het exact doorrekenen</button>';
@@ -1360,7 +1364,7 @@
       h += '<div class="aanv" style="margin-top:12px;font-size:14px"><b>Iedereen wordt afgerekend op de afrekening.</b> Daarom vertrekken we van de uwe: dan zijn de € per MWh, de kost per kilometer en de juiste batterij úw cijfers in plaats van een schatting.</div>';   // v3.2.0
       h += '<div class="nav" style="padding:12px 0 0;flex-direction:column"><button class="knop p groot" type="button" id="kp-af">📧 Afrekening opvragen bij de boekhouder</button><button class="knop groot" type="button" data-naar="b-ec">📄 Energie-Compas: dossier</button></div><div class="sub" id="kp-m" style="margin-top:6px">' + (BL_M || '') + '</div>';   // v2.13.0
       if (K) h += info('concl', dl([
-        ['Wat', 'Indicatief, voor een standaard bedrijfsgebouw op deze plek: 150 kVA toegang, profiel industrie met zomersluiting (± ' + nf(K.afname_mwh || 0) + ' MWh/jaar)' + (vl ? ' + het wagenpark van jaar 1' : '') + ', met ' + nf(K.pv_kwp || 0) + ' kWp zon op dit dak (max. 150 kWp), 1 C&I-batterij ' + nf(K.batt_kw || 0) + ' kW / ' + nf(K.batt_kwh || 0) + ' kWh en slimme sturing op de stroommarkt (spot). Uw eigen factuur maakt het exact.'],
+        ['Wat', 'Indicatief, voor een standaard bedrijfsgebouw op deze plek: ' + (K.net === 'LS' ? 'laagspanning, ' : 'middenspanning, ') + nf(K.toegang_kva || 150) + ' kVA toegang' + (K.toegang_met_kva && K.toegang_met_kva < (K.toegang_kva || 150) ? ' (met batterij ' + nf(K.toegang_met_kva) + ' kVA)' : '') + ', profiel industrie met zomersluiting pro rata op die piek (± ' + nf(K.afname_mwh || 0) + ' MWh/jaar)' + (vl ? ' + het wagenpark van jaar 1' : '') + ', met ' + nf(K.pv_kwp || 0) + ' kWp zon op dit dak (max. ' + (K.net === 'LS' ? '45' : '150') + ' kWp), ' + (K.net === 'LS' ? 'een batterij ' : '1 C&I-batterij ') + nf(K.batt_kw || 0) + ' kW / ' + nf(K.batt_kwh || 0) + ' kWh en slimme sturing op de stroommarkt (spot). LS of MS kiest u in Laden. Uw eigen factuur maakt het exact.'],
         ['⚡ €/MWh', 'Volledige jaarfactuur (energie, netkosten incl. capaciteitstarief, heffingen, min injectie; excl. btw) ÷ al het verbruik (gebouw + laden). «Nu» = zonder zon, batterij en sturing. De investering zit hier niet in.'],
         ['🚗 €/100 km', 'CREG = de laadenergie aan het CREG-tarief voor thuisladen van bedrijfswagens. Met zon + slim sturen = laadkost − de volledige besparing van de site, ÷ km. Negatief = u rijdt gratis en houdt nog besparing over voor het gebouw (best case: alle besparing op de km).'],
         ['📈 Rendement per jaar', 'Gemiddelde besparing per jaar over 15 jaar (energie +2 %/jaar, netkosten sneller en ×2 vanaf 2029, min sturingskost 4 €/kVA) ÷ investering zon + batterij (± € ' + nf(K.investering || 0) + ').'],
