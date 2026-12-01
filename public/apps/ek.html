@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
 <!-- ek.html v0.205.0 (2026-11-16): V&A-PDF — knop «📄 V&A-PDF» naast de doelgroep in de tab Adviseur: klantrapport ?mode=vena&dg=<doelgroep> als server-PDF (/api/ek/doc-pdf, server ≥ 15.427.0, klantrapport ≥ 0.112.0), bestandsnaam …_Vraag-en-antwoord.pdf. -->
+<!-- ek.html v0.246.0 (2026-12-01, Johan): DAKSCAN — knop «🔍 Scan het dak» naast «Max. zonnepanelen op het dak (kWp)»: Google Solar op de locatie van het dossier (bewaarde pin, anders het afname-adres) → max. kWp van het dak vult het veld in = bovengrens van het PV-rooster. Enkel cijfers, geen dakbeelden (solar ≥ 1.18.0). Ingelogde adviseur; link naar het Energie-Bezoek voor legplan of meer gebouwen. -->
 <!-- ek.html v0.245.0 (2026-12-01, Johan): CABINE GESCHAT BIJ MS — zodra er een factuur of meetprofiel is en de spanning MS is, maar «kVA bestaande cabine» leeg staat, vult EK de cabine in met de staffelstap net boven het toegangsvermogen (100 / 250 / 400 / 630 / 800 / 1000 kVA; daarboven = het toegangsvermogen). Het veld toont «geschat», wordt mee bewaard en de adviseur kan het overschrijven. LS/MS uit het Energie-Bezoek komt binnen via ek_bevestigd.spanning (server ≥ 15.511.0). -->
 <!-- ek.html v0.244.0 (2026-11-30, Johan): TAB «LEGPLAN» (dossier uit de zonnescan, server ≥ 15.503.0): het legplan op een middag in januari en in juli (zelfde schaal) + instraling op de panelen gedurende een dag (maand kiezen, dag laten lopen, zonnetje dat opkomt en ondergaat; /apps/legplan-zon.js). Beide middagbeelden gaan mee in het rapport (bijlage Legplan zonnepanelen). -->
 <!-- ek.html v0.243.0 (2026-11-30, Johan): LEGPLAN UIT DE ZONNESCAN (server ≥ 15.502.0, inbound-case.pv_legplan) → onder «Max. zonnepanelen op het dak» staat het legplan (kWp, MWh/jaar, kWh/kWp, dakvlakken) met de bronvermelding; de motor rekent nieuwe PV met de opbrengstcurve van dat legplan. -->
@@ -1317,7 +1318,7 @@ document.addEventListener('DOMContentLoaded', function(){ try{ if(window.EC_LANG
     </div>
     <div class="row2">   <!-- v0.238.0: dak-PV (v0.239.0: groei gebouw weg) -->
       <div><label class="fld">Max. zonnepanelen op het dak (kWp)</label><input type="number" id="i-pv-dak" step="1" min="0" inputmode="decimal" value="" placeholder="leeg = automatisch"><div class="sub" style="margin-top:2px">Het rooster loopt tot deze PV.</div></div>
-      <div></div>
+      <div><label class="fld">Dakscan (adviseur)</label><button type="button" class="btn ghost sm" id="i-pv-scan" data-i18n-skip="1">🔍 Scan het dak</button><div class="sub" id="i-pv-scan-st" data-i18n-skip="1" style="margin-top:4px">Wat kan er maximaal op het dak? Vult de max. PV in.</div></div>
     </div>
     <!-- v0.123.0 (Johan 28-10): CERTIFICATEN groene stroom + WKK per dossier (adviseur). Leeg = standaard per gewest. -->
     <div id="ek-cert-blok" class="hidden" data-i18n-skip="1" style="margin-top:8px">
@@ -2999,6 +3000,33 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
   function _eUnit(n, u){ n=Math.round(Math.abs(+n||0)); if(n<1000) return n+' '+u; var m=n/1000; return ((m>=10)?String(Math.round(m)):String(Math.round(m*10)/10).replace('.',','))+' M'+u.slice(1); }
   function _fmtEurK(v){ v=Math.round(v); var a=Math.abs(v); if(a<1000) return (v<0?'-€':'€')+a; return (v<0?'-€':'€')+_kNum(a); }
   function _ekPvDak(){ var e=$('i-pv-dak'), v=e?parseFloat(String(e.value||'').replace(',','.')):0; return (isFinite(v)&&v>0)?Math.round(v):0; }   // v0.238.0: max. PV op het dak (kWp)
+  // v0.246.0 (Johan 01-12): DAKSCAN — knop naast «Max. zonnepanelen op het dak»: Google Solar (buildingInsights, enkel cijfers) op de
+  // locatie van het dossier → max. kWp van het dak = bovengrens (masker) van het PV-rooster. Ingelogde adviseur nodig (POST /api/solar/studie, solar ≥ 1.18.0).
+  async function _ekDakScan(){
+    var st=$('i-pv-scan-st'), kn=$('i-pv-scan'), zeg=function(t,kl){ if(st){ st.innerHTML=t; st.style.color=kl==='ok'?'#1E7A42':(kl==='err'?'#8a1f1f':''); } };
+    if(kn && kn.disabled) return; if(kn) kn.disabled=true;
+    try{
+      var hdr; try{ hdr=await _ekAuthHeaders(); }catch(eA){ zeg('Meld u aan als adviseur om het dak te scannen.','err'); return; }
+      var p=null; try{ p=window._ekLocPunt?window._ekLocPunt():null; }catch(eP){}
+      if(!p){ var adr=String(STATE_ADRES||($('i-adres')&&$('i-adres').value)||'').trim();
+        if(!adr){ zeg('Geen adres of locatie op het dossier: vul het afname-adres in.','err'); return; }
+        zeg('⏳ Adres zoeken…'); try{ var g=window._ekGeocode?await window._ekGeocode(adr):null; if(g&&isFinite(+g.lat)) p={lat:+g.lat,lng:+g.lng}; }catch(eG){}
+        if(!p){ zeg('Adres niet gevonden: zet de locatie onder het adres juist en probeer opnieuw.','err'); return; } }
+      zeg('⏳ Dak scannen…');
+      var klant=String(($('i-klant')&&$('i-klant').value)||'').trim();
+      var r=await fetch(API+'/api/solar/studie',{ method:'POST', headers:hdr, body:JSON.stringify({ lat:p.lat, lng:p.lng, cijfers:true, bron:'ek', naam:(klant||STATE_CODE||undefined) }) });
+      var j=await r.json().catch(function(){ return {}; });
+      if(!r.ok||!j.ok){ zeg('✗ '+esc0((j&&(j.melding||j.error))||('HTTP '+r.status)),'err'); return; }
+      if(!j.gevonden||!j.max||!(+j.max.kwp>0)){ zeg(esc0(j.melding||'Google heeft voor deze plek geen dakgegevens.')+' Verschuif de locatie naar het dak en probeer opnieuw.','err'); return; }
+      var kwp=Math.round(+j.max.kwp), pd=$('i-pv-dak');
+      if(pd){ pd.value=String(kwp); try{ pd.dispatchEvent(new Event('input',{bubbles:true})); pd.dispatchEvent(new Event('change',{bubbles:true})); }catch(eE){} }
+      var nf=function(x,d){ return (+x||0).toLocaleString('nl-BE',{minimumFractionDigits:d||0,maximumFractionDigits:d||0}); };
+      var bz=STATE_CODE?' <a href="/apps/zonnescan.html?p='+encodeURIComponent(STATE_CODE)+'" target="_blank" rel="noopener">Legplan of meer gebouwen: open het Energie-Bezoek</a>':'';
+      zeg('☀️ Dakscan: max. <b>'+nf(kwp)+' kWp</b> · '+nf(j.max.mwh_jaar,1)+' MWh/jaar ('+nf(j.max.panelen)+' panelen, hoofdgebouw). Het rooster loopt nu tot deze PV.'+bz+'<br><span style="opacity:.75">Source: Includes solar data from Google</span>','ok');
+    }catch(e){ zeg('✗ '+esc0(e.message||String(e)),'err'); }
+    finally{ if(kn) kn.disabled=false; }
+  }
+  try{ var _psk=$('i-pv-scan'); if(_psk) _psk.addEventListener('click',function(){ _ekDakScan(); }); }catch(eSk){}
   var HM_METRICS = {
     // combi-AFHANKELIJK (variëren per PV/batterij-cel)
     // v0.63.0 (Johan): met een laadplein volgen TVT / rendement / besparing het plan MÉT laadpalen + laadsessies (= KPI's + eerste plan rapport).
@@ -8395,6 +8423,8 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
     });
   }
   // v0.81.0: wat het klantrapport (hoofdstuk 1) toont — de pin zoals ze nu staat.
+  window._ekLocPunt=function(){ var p=S.saved||S.cur||S.geo; return (p&&isFinite(+p.lat)&&isFinite(+p.lng))?{lat:+p.lat,lng:+p.lng}:null; };   // v0.246.0: voor de dakscan
+  window._ekGeocode=function(q){ return geocode(q); };
   window._ekLocHerteken=function(){ try{ render(); }catch(e){} };   // v0.101.4: bij wissel klant-/adviseursweergave (Lead Generator enkel adviseur)
   window._ekLocRapport=function(){
     try{
