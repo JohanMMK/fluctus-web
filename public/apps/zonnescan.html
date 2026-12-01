@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.4.0  (01-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.5.0  (01-12-2026, Johan)
+     v3.5.0: EC-MODUS (?p=<dossier>&ec=1) — Energie-Compas (ek ≥ 0.247.0) opent de zonnescan in een venster op het dossier: enkel
+       Locatie + Zon; na het bevestigen van de locatie meteen de dakberekening; «✓ Neem dit legplan over in Energie-Compas» koppelt het
+       legplan aan het dossier (POST /api/solar/naar-compas zonder wagens) en meldt het aan EK (postMessage zs-legplan, zelfde origin).
      v3.4.0: START-TAB vóór Locatie (vervangt de projecten-popup): uw projecten met zoeken op projectnr, naam, gemeente; schakelaar
        Bezoek / Compas (bezoek = met Energie-Bezoek, compas = met een Energie-Compas-dossier; server ≥ 15.512.0 geeft ec + ek_link);
        «＋ Nieuw project» → Locatie met een nieuw projectnummer; tik een project → herstart (openProject); «Compas ↗» opent het
@@ -143,6 +146,9 @@
     .pnr{flex:0 0 auto;font:700 12px system-ui;color:#fff;background:var(--navy);border-radius:999px;padding:4px 9px;white-space:nowrap;cursor:pointer;}
     #merk-naam{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
     #b-start .binh{padding:12px 12px 0;}
+    #ecm-nav{display:none;} body.ecm #ecm-nav{display:block;position:sticky;bottom:0;z-index:1500;background:var(--bg);padding:10px 12px 12px;box-shadow:0 -6px 14px rgba(20,40,80,.08);}
+    body.ecm .tabs button[data-tab="b-start"], body.ecm .tabs button[data-tab="b-laden"], body.ecm .tabs button[data-tab="b-concl"], body.ecm .tabs button[data-tab="b-ec"],
+    body.ecm #pv-nav, body.ecm #installeer, body.ecm #instel, body.ecm #koppel, body.ecm #loc-nav{display:none!important;}
     .stz{display:flex;gap:8px;margin-top:12px;} .stz input{flex:1;min-width:0;font-size:16px;padding:10px 12px;border:1px solid var(--lijn);border-radius:10px;background:#fff;}
     .stf{display:flex;gap:8px;margin-top:10px;align-items:center;} .stf .sub{margin-left:auto;}
     .stf button{font:inherit;font-size:13px;font-weight:bold;border-radius:999px;padding:7px 14px;border:1px solid #C9D6EC;background:#fff;color:#8A97AB;cursor:pointer;}
@@ -351,6 +357,7 @@
         <div id="kaart-zon"></div>
         <div class="pad" id="pv-start"><button class="knop p groot" id="pv-go" type="button">☀️ Bereken het dak</button></div>
         <div id="res"></div>
+        <div class="pad" id="ecm-nav"><button class="knop p groot" id="ecm-ok" type="button">✓ Neem dit legplan over in Energie-Compas</button><div class="sub" id="ecm-m" style="margin-top:8px">Het rooster in Energie-Compas loopt dan tot dit legplan en rekent met zijn opbrengst. De wagens in het dossier blijven ongewijzigd.</div></div>
         <div class="nav verborgen" id="pv-nav"><button class="knop p groot" type="button" data-naar="b-laden">🔌 Kunnen we het zelf laden?</button><button class="knop p groot" type="button" data-naar="b-concl">✅ Conclusie</button></div>
       </div>
     </section>
@@ -414,6 +421,8 @@
     var PROXY = 'https://lucid-amazement-production.up.railway.app';
     var APP_ID = 'gemeenteplan';
     var qs = new URLSearchParams(location.search);
+    var ECM = qs.get('ec') === '1';   // v3.5.0: EC-modus (venster in Energie-Compas)
+    if (ECM) document.body.classList.add('ecm');
     var sb = window.supabase.createClient(SUPA_URL, SUPA_ANON);
     var TOKEN = null;
     function $(id){ return document.getElementById(id); }
@@ -577,7 +586,8 @@
       $('loc-st').textContent = ADRES || '…';
       var pa = ADRES ? Promise.resolve(ADRES) : adresVan(c.lat, c.lng);
       pa.then(function(a){ ADRES = a || ADRES; bezoekStart(); $('loc-st').textContent = ADRES || (nf(c.lat, 5) + ', ' + nf(c.lng, 5)); var f = $('ec-adres'); if (f && !f.value) f.value = ADRES; var el = $('adresregel'); if (el && ADRES) el.textContent = ADRES; if (LADEN_INV && somVloot() > 0) berekenLaden(); });
-      tabsAan(true); $('loc-nav').classList.remove('verborgen'); vlootLaden(); cabHaal();   // v3.2.0: MS-cabines in de buurt
+      tabsAan(true); $('loc-nav').classList.remove('verborgen'); vlootLaden(); if (!ECM) cabHaal();   // v3.2.0: MS-cabines in de buurt (niet in de EC-modus)
+      if (ECM) setTimeout(function(){ if (TAB !== 'b-pv') toonTab('b-pv'); if (!R && LOC && !$('pv-go').disabled) studie(LOC.lat, LOC.lng); }, 500);   // v3.5.0
       if (OPEN && OPEN._vloot){ VLOOT.n = OPEN._vloot.n; if (OPEN._vloot.v) VLOOT.v = OPEN._vloot.v; if (OPEN._vloot.lg != null) VLOOT.logistiek = OPEN._vloot.lg; OPEN._vloot = null; setTimeout(function(){ vlootBewaar(); renderLaden(); if (somVloot() > 0) planLaden(); }, 30); }   // v3.1.0
       renderLaden(); renderConclusie(); knoppenStatus();
       $('kaart').classList.add('klein'); setTimeout(function(){ map.invalidateSize(); map.setView([c.lat, c.lng], Math.max(map.getZoom(), 19)); }, 60);
@@ -656,7 +666,7 @@
       }).catch(function(e){ if (seq === PRJ_SEQ) $('st-l').innerHTML = '<div class="w" style="padding:12px 2px">✗ ' + esc(e.message) + '</div>'; });
     }
     function stNieuw(){ var c = map.getCenter(); kiesModus(); ADRES = ''; OPEN = null; NIEUW = true; koppelToon(); toonTab('b-loc'); setTimeout(function(){ map.setView(c, Math.max(17, map.getZoom())); }, 80); status('Zoek de plek, zet het vizier en bevestig: er komt een nieuw projectnummer.', 4500); }
-    function naarStart(){ toonTab('b-start'); }
+    function naarStart(){ if (ECM) return; toonTab('b-start'); }
     Array.prototype.forEach.call(document.querySelectorAll('.stf [data-f]'), function(b){ b.onclick = function(){ var f = b.getAttribute('data-f'), o = f === 'ec' ? 'bezoek' : 'ec';
       ST_F[f] = !ST_F[f]; if (!ST_F[f] && !ST_F[o]) ST_F[o] = true;   // minstens één aan
       try { localStorage.setItem('zscan_start_f', JSON.stringify(ST_F)); } catch (e) {}
@@ -1122,6 +1132,21 @@
         }).catch(function(e){ b.disabled = false; if (w) w.close(); m.innerHTML = '<span class="w">✗ ' + esc(e.message) + '</span>'; });
     }
     $('ec').onclick = naarCompas;
+    // v3.5.0: EC-modus — het legplan overnemen in het dossier dat Energie-Compas opende (enkel zon, geen wagens)
+    $('ecm-ok').onclick = function(){
+      var m = $('ecm-m'), b = $('ecm-ok'), pid = (OPEN && OPEN.project_id) || (BEZOEK && BEZOEK.pid) || String(qs.get('p') || '').toUpperCase();
+      if (!R || !LOC){ m.innerHTML = '<span class="w">Bevestig de locatie en bereken eerst het dak.</span>'; return; }
+      if (!pid){ m.innerHTML = '<span class="w">Geen dossier gevonden.</span>'; return; }
+      var body = ecBody(); delete body.vloot; delete body.venster; delete body.laden; body.project_id = pid; if (!body.naam) body.naam = (OPEN && OPEN.naam) || '';
+      b.disabled = true; m.textContent = '⏳ Overnemen…';
+      api('/api/solar/naar-compas', body).then(function(j){
+        b.disabled = false;
+        if (!j || !j.ok){ m.innerHTML = '<span class="w">✗ ' + esc((j && (j.melding || j.error)) || 'Niet gelukt') + '</span>'; return; }
+        var k = keuze(), ingebed = window.parent && window.parent !== window;
+        if (ingebed){ try { window.parent.postMessage({ type: 'zs-legplan', pid: j.project_id || pid, kwp: Math.round(k.kwp * 10) / 10, kwp_max: R.max.kwp, mwh: Math.round(k.mwh * 10) / 10 }, location.origin); } catch (eP) {} }
+        m.innerHTML = '✓ Overgenomen in Energie-Compas: ' + nf(k.kwp, 0) + ' kWp, ' + nf(k.mwh, 1) + ' MWh per jaar.' + (!ingebed && j.ek_link ? ' <a href="' + esc(j.ek_link) + '">Openen</a>' : '');
+      }).catch(function(e){ b.disabled = false; m.innerHTML = '<span class="w">✗ ' + esc(e.message) + '</span>'; });
+    };
 
     // v2.3.0: bestaand dossier aanvullen — zoeken op naam → adres + projectnr → koppelen
     var EC = { modus: 'nieuw', lijst: [], naam: null, pid: null, t: null, seq: 0 };
