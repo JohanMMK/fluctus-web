@@ -1,4 +1,4 @@
-/* eb-en-seg.js v1.1.1 — Energie-Bezoek (zonnescan.html) EN: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
+/* eb-en-seg.js v1.1.2 — Energie-Bezoek (zonnescan.html) EN: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
    Gegenereerd uit /tmp/claude-0/ebi18n (tr1.py + tr2.py, bouw_seg.py). Zelfde formaat als en-ec-seg.js. */
 window.EC_EN_SEG = {
 "Start": "Start",
@@ -498,7 +498,12 @@ window.EC_EN_SEG = {
 "Indicatief, voor een standaard bedrijfsgebouw op deze plek: middenspanning, {#} kVA toegang, profiel industrie met zomersluiting pro rata op die piek (± {#} MWh/jaar) + het wagenpark van jaar {#}, met {#} kWp zon op dit dak, een batterij en slimme sturing op de stroommarkt (spot). De aansluiting kiest u in Flex. Uw eigen factuur maakt het exact.": "Indicative, for a standard business building at this location: medium voltage, {#} kVA access, industry profile with summer shutdown pro rata on that peak (± {#} MWh/year) + the fleet of year {#}, with {#} kWp of solar on this roof, a battery and smart control on the electricity market (spot). You choose the connection in Flex. Your own bill makes it exact.",
 "Indicatief, voor een standaard bedrijfsgebouw op deze plek: laagspanning, {#} kVA toegang, profiel industrie met zomersluiting pro rata op die piek (± {#} MWh/jaar) + het wagenpark van jaar {#}, met {#} kWp zon op dit dak, een batterij en slimme sturing op de stroommarkt (spot). De aansluiting kiest u in Flex. Uw eigen factuur maakt het exact.": "Indicative, for a standard business building at this location: low voltage, {#} kVA access, industry profile with summer shutdown pro rata on that peak (± {#} MWh/year) + the fleet of year {#}, with {#} kWp of solar on this roof, a battery and smart control on the electricity market (spot). You choose the connection in Flex. Your own bill makes it exact.",
 "Verdere optimalisatie is mogelijk met een beter beeld op uw echte verbruiksprofiel.": "Further optimisation is possible with a better view of your actual consumption profile.",
-"verder te optimaliseren met uw echte verbruiksprofiel": "can be optimised further with your actual consumption profile"
+"verder te optimaliseren met uw echte verbruiksprofiel": "can be optimised further with your actual consumption profile",
+"Uw toegangsvermogen": "Your access capacity",
+"Uw piekvermogen": "Your peak power",
+"Zonder batterij (gebouw + laden)": "Without battery (building + charging)",
+"Het laden komt bovenop het gebouw: zonder batterij gaat de piek boven uw toegangsvermogen van {#} kVA. De batterij houdt de piek eronder, zonder verzwaring.": "Charging comes on top of the building: without a battery the peak goes above your access capacity of {#} kVA. The battery keeps the peak below it, without a grid upgrade.",
+"Het laden komt bovenop het gebouw: zonder batterij gaat de piek boven uw piekvermogen van {#} kVA. De batterij houdt de piek eronder, zonder verzwaring.": "Charging comes on top of the building: without a battery the peak goes above your peak power of {#} kVA. The battery keeps the peak below it, without a grid upgrade."
 };
 window.EC_EN_FN = [
   [new RegExp("^staat klaar in Energie-Compas \\((.+)\\)\\.$"), function (m) { return "is ready in Energie-Compas (\\1).".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],

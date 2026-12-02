@@ -1,4 +1,4 @@
-/* eb-fr-seg.js v1.1.1 — Energie-Bezoek (zonnescan.html) FR: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
+/* eb-fr-seg.js v1.1.2 — Energie-Bezoek (zonnescan.html) FR: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
    Gegenereerd uit /tmp/claude-0/ebi18n (tr1.py + tr2.py, bouw_seg.py). Zelfde formaat als fr-ec-seg.js. */
 window.EC_FR_SEG = {
 "Start": "Accueil",
@@ -498,7 +498,12 @@ window.EC_FR_SEG = {
 "Indicatief, voor een standaard bedrijfsgebouw op deze plek: middenspanning, {#} kVA toegang, profiel industrie met zomersluiting pro rata op die piek (± {#} MWh/jaar) + het wagenpark van jaar {#}, met {#} kWp zon op dit dak, een batterij en slimme sturing op de stroommarkt (spot). De aansluiting kiest u in Flex. Uw eigen factuur maakt het exact.": "Indicatif, pour un bâtiment d’entreprise standard à cet endroit : moyenne tension, {#} kVA d’accès, profil industrie avec fermeture estivale au prorata de cette pointe (± {#} MWh/an) + le parc de véhicules de l’année {#}, avec {#} kWc de soleil sur ce toit, une batterie et un pilotage intelligent sur le marché de l’électricité (spot). Le raccordement se choisit dans Flex. Votre propre facture rend le calcul exact.",
 "Indicatief, voor een standaard bedrijfsgebouw op deze plek: laagspanning, {#} kVA toegang, profiel industrie met zomersluiting pro rata op die piek (± {#} MWh/jaar) + het wagenpark van jaar {#}, met {#} kWp zon op dit dak, een batterij en slimme sturing op de stroommarkt (spot). De aansluiting kiest u in Flex. Uw eigen factuur maakt het exact.": "Indicatif, pour un bâtiment d’entreprise standard à cet endroit : basse tension, {#} kVA d’accès, profil industrie avec fermeture estivale au prorata de cette pointe (± {#} MWh/an) + le parc de véhicules de l’année {#}, avec {#} kWc de soleil sur ce toit, une batterie et un pilotage intelligent sur le marché de l’électricité (spot). Le raccordement se choisit dans Flex. Votre propre facture rend le calcul exact.",
 "Verdere optimalisatie is mogelijk met een beter beeld op uw echte verbruiksprofiel.": "Une optimisation plus poussée est possible avec une meilleure vue sur votre profil de consommation réel.",
-"verder te optimaliseren met uw echte verbruiksprofiel": "à optimiser davantage avec votre profil de consommation réel"
+"verder te optimaliseren met uw echte verbruiksprofiel": "à optimiser davantage avec votre profil de consommation réel",
+"Uw toegangsvermogen": "Votre puissance d’accès",
+"Uw piekvermogen": "Votre puissance de pointe",
+"Zonder batterij (gebouw + laden)": "Sans batterie (bâtiment + recharge)",
+"Het laden komt bovenop het gebouw: zonder batterij gaat de piek boven uw toegangsvermogen van {#} kVA. De batterij houdt de piek eronder, zonder verzwaring.": "La recharge s’ajoute au bâtiment : sans batterie, la pointe dépasse votre puissance d’accès de {#} kVA. La batterie maintient la pointe en dessous, sans renforcement.",
+"Het laden komt bovenop het gebouw: zonder batterij gaat de piek boven uw piekvermogen van {#} kVA. De batterij houdt de piek eronder, zonder verzwaring.": "La recharge s’ajoute au bâtiment : sans batterie, la pointe dépasse votre puissance de pointe de {#} kVA. La batterie maintient la pointe en dessous, sans renforcement."
 };
 window.EC_FR_FN = [
   [new RegExp("^staat klaar in Energie-Compas \\((.+)\\)\\.$"), function (m) { return "est pr\u00eat dans Energie-Compas (\\1).".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
