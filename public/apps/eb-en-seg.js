@@ -1,4 +1,4 @@
-/* eb-en-seg.js v1.2.0 — Energie-Bezoek (zonnescan.html) EN: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
+/* eb-en-seg.js v1.2.2 — Energie-Bezoek (zonnescan.html) EN: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
    Gegenereerd uit /tmp/claude-0/ebi18n (tr1.py + tr2.py, bouw_seg.py). Zelfde formaat als en-ec-seg.js. */
 window.EC_EN_SEG = {
 "Start": "Start",
@@ -526,7 +526,23 @@ window.EC_EN_SEG = {
 "De vraag is verstuurd naar de klant (": "The request has been sent to the customer (",
 ").": ").",
 "Zijn antwoord met de factuur of het verbruiksprofiel komt vanzelf op het dossier.": "Their reply with the invoice or the consumption profile lands on the file automatically.",
-"De automatische mail is nog in testfase: hij ging ter controle naar Energie-Compas, niet naar de ontvanger. Verstuur hem nu zelf:": "The automatic e-mail is still in its test phase: it went to Energie-Compas for review, not to the recipient. Send it yourself now:"
+"De automatische mail is nog in testfase: hij ging ter controle naar Energie-Compas, niet naar de ontvanger. Verstuur hem nu zelf:": "The automatic e-mail is still in its test phase: it went to Energie-Compas for review, not to the recipient. Send it yourself now:",
+"📷 EAN inlezen met een foto": "📷 Read the EAN from a photo",
+"Nog {#} cijfers.": "{#} digits to go.",
+"✗ Te veel cijfers: een EAN telt er {#}.": "✗ Too many digits: an EAN has {#}.",
+"✗ Een Belgisch EAN begint met {#}.": "✗ A Belgian EAN starts with {#}.",
+"✓ Controlecijfer klopt.": "✓ Check digit is correct.",
+"✗ Het controlecijfer klopt niet: er zit een typ- of leesfout in. Kijk de cijfers na of lees het EAN in met een foto.": "✗ The check digit does not match: there is a typing or reading error. Check the digits or read the EAN from a photo.",
+"⏳ EAN lezen van de foto…": "⏳ Reading the EAN from the photo…",
+"Meerdere EAN's gevonden. Kies het EAN van de afname:": "Several EANs found. Choose the offtake EAN:",
+"{#} · afname": "{#} · offtake",
+"{#} · injectie": "{#} · injection",
+"✗ Gelezen: {#}, maar het controlecijfer klopt niet. Maak een scherpere foto of typ het EAN over.": "✗ Read: {#}, but the check digit does not match. Take a sharper photo or type the EAN.",
+"✗ Geen EAN gevonden op de foto. Maak een scherpere foto of typ het over.": "✗ No EAN found on the photo. Take a sharper photo or type it in.",
+"✗ Het controlecijfer van dit EAN klopt niet: er zit een typ- of leesfout in.": "✗ The check digit of this EAN does not match: there is a typing or reading error.",
+"Tip: neem de foto's eerst met de camera van uw gsm en kies ze daarna samen uit uw fotobibliotheek. Alle pagina's van de factuur mogen mee (max. {#}).": "Tip: first take the photos with your phone camera, then select them together from your photo library. All pages of the invoice may be included (max. {#}).",
+"＋ Nog een foto": "＋ Another photo",
+"✓ {#} opladen": "✓ Upload {#}"
 };
 window.EC_EN_FN = [
   [new RegExp("^staat klaar in Energie-Compas \\((.+)\\)\\.$"), function (m) { return "is ready in Energie-Compas (\\1).".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
