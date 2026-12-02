@@ -1,4 +1,4 @@
-/* eb-en-seg.js v1.1.2 — Energie-Bezoek (zonnescan.html) EN: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
+/* eb-en-seg.js v1.1.3 — Energie-Bezoek (zonnescan.html) EN: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
    Gegenereerd uit /tmp/claude-0/ebi18n (tr1.py + tr2.py, bouw_seg.py). Zelfde formaat als en-ec-seg.js. */
 window.EC_EN_SEG = {
 "Start": "Start",
@@ -503,7 +503,10 @@ window.EC_EN_SEG = {
 "Uw piekvermogen": "Your peak power",
 "Zonder batterij (gebouw + laden)": "Without battery (building + charging)",
 "Het laden komt bovenop het gebouw: zonder batterij gaat de piek boven uw toegangsvermogen van {#} kVA. De batterij houdt de piek eronder, zonder verzwaring.": "Charging comes on top of the building: without a battery the peak goes above your access capacity of {#} kVA. The battery keeps the peak below it, without a grid upgrade.",
-"Het laden komt bovenop het gebouw: zonder batterij gaat de piek boven uw piekvermogen van {#} kVA. De batterij houdt de piek eronder, zonder verzwaring.": "Charging comes on top of the building: without a battery the peak goes above your peak power of {#} kVA. The battery keeps the peak below it, without a grid upgrade."
+"Het laden komt bovenop het gebouw: zonder batterij gaat de piek boven uw piekvermogen van {#} kVA. De batterij houdt de piek eronder, zonder verzwaring.": "Charging comes on top of the building: without a battery the peak goes above your peak power of {#} kVA. The battery keeps the peak below it, without a grid upgrade.",
+"Wilt u meer? Dan gaan we langs de boekhouding.": "Want more? Then we go via the accountant.",
+"Met uw afrekening worden de € per MWh, de kost per kilometer en de juiste batterij úw cijfers in plaats van een schatting.": "With your settlement invoice, the € per MWh, the cost per kilometre and the right battery become your figures instead of an estimate.",
+"Met uw afrekening rekenen we met úw piek, úw verbruik en úw prijzen, en ziet u welke batterij precies past.": "With your settlement invoice we calculate with your peak, your consumption and your prices, and you see exactly which battery fits."
 };
 window.EC_EN_FN = [
   [new RegExp("^staat klaar in Energie-Compas \\((.+)\\)\\.$"), function (m) { return "is ready in Energie-Compas (\\1).".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],

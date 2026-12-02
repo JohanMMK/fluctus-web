@@ -1,4 +1,4 @@
-/* eb-fr-seg.js v1.1.2 — Energie-Bezoek (zonnescan.html) FR: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
+/* eb-fr-seg.js v1.1.3 — Energie-Bezoek (zonnescan.html) FR: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
    Gegenereerd uit /tmp/claude-0/ebi18n (tr1.py + tr2.py, bouw_seg.py). Zelfde formaat als fr-ec-seg.js. */
 window.EC_FR_SEG = {
 "Start": "Accueil",
@@ -503,7 +503,10 @@ window.EC_FR_SEG = {
 "Uw piekvermogen": "Votre puissance de pointe",
 "Zonder batterij (gebouw + laden)": "Sans batterie (bâtiment + recharge)",
 "Het laden komt bovenop het gebouw: zonder batterij gaat de piek boven uw toegangsvermogen van {#} kVA. De batterij houdt de piek eronder, zonder verzwaring.": "La recharge s’ajoute au bâtiment : sans batterie, la pointe dépasse votre puissance d’accès de {#} kVA. La batterie maintient la pointe en dessous, sans renforcement.",
-"Het laden komt bovenop het gebouw: zonder batterij gaat de piek boven uw piekvermogen van {#} kVA. De batterij houdt de piek eronder, zonder verzwaring.": "La recharge s’ajoute au bâtiment : sans batterie, la pointe dépasse votre puissance de pointe de {#} kVA. La batterie maintient la pointe en dessous, sans renforcement."
+"Het laden komt bovenop het gebouw: zonder batterij gaat de piek boven uw piekvermogen van {#} kVA. De batterij houdt de piek eronder, zonder verzwaring.": "La recharge s’ajoute au bâtiment : sans batterie, la pointe dépasse votre puissance de pointe de {#} kVA. La batterie maintient la pointe en dessous, sans renforcement.",
+"Wilt u meer? Dan gaan we langs de boekhouding.": "Vous voulez plus ? Alors nous passons par la comptabilité.",
+"Met uw afrekening worden de € per MWh, de kost per kilometer en de juiste batterij úw cijfers in plaats van een schatting.": "Avec votre facture de régularisation, les € par MWh, le coût par kilomètre et la bonne batterie deviennent vos chiffres au lieu d’une estimation.",
+"Met uw afrekening rekenen we met úw piek, úw verbruik en úw prijzen, en ziet u welke batterij precies past.": "Avec votre facture de régularisation, nous calculons avec votre pointe, votre consommation et vos prix, et vous voyez quelle batterie convient exactement."
 };
 window.EC_FR_FN = [
   [new RegExp("^staat klaar in Energie-Compas \\((.+)\\)\\.$"), function (m) { return "est pr\u00eat dans Energie-Compas (\\1).".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
