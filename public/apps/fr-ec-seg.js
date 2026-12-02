@@ -1655,3 +1655,7 @@ window.EC_FR_FN = [
     return H.prof(m[1]) + ' · ' + H.num(m[2]) + ' MWh/an · ' + H.num(m[3]) + " kW d'accès · " + (m[4] === 'LS' ? 'BT' : 'MT') + (m[5] ? ' · ' + m[5] + ' VE' : ''); }],
   [/^BTW (.+)$/, function (m) { return 'TVA ' + m[1]; }]
 ];
+
+// v1.4.24 (2026-12-02): e-mail boekhouder (ek 0.249.0)
+window.EC_FR_SEG["E-mail boekhouder"] = "E-mail du comptable";
+window.EC_FR_SEG["boekhouder@voorbeeld.be"] = "comptable@exemple.be";
