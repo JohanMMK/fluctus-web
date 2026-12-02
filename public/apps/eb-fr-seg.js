@@ -1,4 +1,4 @@
-/* eb-fr-seg.js v1.1.3 — Energie-Bezoek (zonnescan.html) FR: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
+/* eb-fr-seg.js v1.2.0 — Energie-Bezoek (zonnescan.html) FR: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
    Gegenereerd uit /tmp/claude-0/ebi18n (tr1.py + tr2.py, bouw_seg.py). Zelfde formaat als fr-ec-seg.js. */
 window.EC_FR_SEG = {
 "Start": "Accueil",
@@ -506,7 +506,27 @@ window.EC_FR_SEG = {
 "Het laden komt bovenop het gebouw: zonder batterij gaat de piek boven uw piekvermogen van {#} kVA. De batterij houdt de piek eronder, zonder verzwaring.": "La recharge s’ajoute au bâtiment : sans batterie, la pointe dépasse votre puissance de pointe de {#} kVA. La batterie maintient la pointe en dessous, sans renforcement.",
 "Wilt u meer? Dan gaan we langs de boekhouding.": "Vous voulez plus ? Alors nous passons par la comptabilité.",
 "Met uw afrekening worden de € per MWh, de kost per kilometer en de juiste batterij úw cijfers in plaats van een schatting.": "Avec votre facture de régularisation, les € par MWh, le coût par kilomètre et la bonne batterie deviennent vos chiffres au lieu d’une estimation.",
-"Met uw afrekening rekenen we met úw piek, úw verbruik en úw prijzen, en ziet u welke batterij precies past.": "Avec votre facture de régularisation, nous calculons avec votre pointe, votre consommation et vos prix, et vous voyez quelle batterie convient exactement."
+"Met uw afrekening rekenen we met úw piek, úw verbruik en úw prijzen, en ziet u welke batterij precies past.": "Avec votre facture de régularisation, nous calculons avec votre pointe, votre consommation et vos prix, et vous voyez quelle batterie convient exactement.",
+"De e-mailadressen komen op het dossier en gaan mee naar Energie-Compas.": "Les adresses e-mail sont enregistrées dans le dossier et transmises à Energie-Compas.",
+"Of meteen:": "Ou directement :",
+"📷 Foto's of PDF van de factuur": "📷 Photos ou PDF de la facture",
+"🔢 Enkel het EAN-nummer": "🔢 Uniquement le numéro EAN",
+"EAN afname ({#}…, {#} cijfers)": "EAN prélèvement ({#}…, {#} chiffres)",
+"✓ EAN op het dossier zetten": "✓ Enregistrer l’EAN dans le dossier",
+"Met het EAN vragen we het mandaat voor de kwartierdata aan. De titularis bevestigt dat via een mail van Fluvius.": "Avec l’EAN, nous demandons le mandat pour les données quart-horaires. Le titulaire le confirme via un e-mail de Fluvius.",
+"📨 Mail naar de klant: hij stuurt factuur of profiel": "📨 E-mail au client : il envoie la facture ou le profil",
+"De klant krijgt een mail van dossier@energie-compas.eu met het projectnummer in het onderwerp. Hij antwoordt met de factuur (PDF of foto) of het verbruiksprofiel in bijlage.": "Le client reçoit un e-mail de dossier@energie-compas.eu avec le numéro de projet dans l’objet. Il répond avec la facture (PDF ou photo) ou le profil de consommation en pièce jointe.",
+"⏳ Bestanden voorbereiden…": "⏳ Préparation des fichiers…",
+"⏳ {#} bestand(en) opladen…": "⏳ Envoi de {#} fichier(s)…",
+"✓ {#} bestand(en) staan op dossier": "✓ {#} fichier(s) sont dans le dossier",
+"We lezen de factuur in en vragen daarna het mandaat voor de kwartierdata aan. U krijgt een melding zodra de cijfers op het dossier staan.": "Nous lisons la facture puis demandons le mandat pour les données quart-horaires. Vous recevez une notification dès que les chiffres sont dans le dossier.",
+"✗ Vul het e-mailadres van de klant in.": "✗ Indiquez l’adresse e-mail du client.",
+"✗ Een EAN telt {#} cijfers en begint met {#}.": "✗ Un EAN compte {#} chiffres et commence par {#}.",
+"Het EAN staat op het dossier en in de wachtrij voor het mandaat. De titularis bevestigt via een mail van Fluvius; daarna komt de kwartierdata vanzelf op het dossier.": "L’EAN est dans le dossier et dans la file d’attente pour le mandat. Le titulaire confirme via un e-mail de Fluvius ; ensuite les données quart-horaires arrivent automatiquement dans le dossier.",
+"De vraag is verstuurd naar de klant (": "La demande a été envoyée au client (",
+").": ").",
+"Zijn antwoord met de factuur of het verbruiksprofiel komt vanzelf op het dossier.": "Sa réponse avec la facture ou le profil de consommation arrive automatiquement dans le dossier.",
+"De automatische mail is nog in testfase: hij ging ter controle naar Energie-Compas, niet naar de ontvanger. Verstuur hem nu zelf:": "L’e-mail automatique est encore en phase de test : il est parti pour contrôle chez Energie-Compas, pas chez le destinataire. Envoyez-le maintenant vous-même :"
 };
 window.EC_FR_FN = [
   [new RegExp("^staat klaar in Energie-Compas \\((.+)\\)\\.$"), function (m) { return "est pr\u00eat dans Energie-Compas (\\1).".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],

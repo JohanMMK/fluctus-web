@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.9.3  (02-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.10.0  (02-12-2026, Johan)
+     v3.10.0: AFREKENING OP VIER MANIEREN — via de boekhouder (zoals 3.8.0), foto's of PDF van de factuur meteen opladen (gsm-foto's verkleind
+       tot 2000 px), enkel het EAN-nummer (→ mandaat-wachtrij), of een mail naar de klant (van dossier@, projectnummer in het onderwerp) waarop
+       hij antwoordt met de factuur of het verbruiksprofiel. De backend verwerkt alles op het dossier (server ≥ 15.516.0, solar-studie ≥ 1.21.0).
+     v3.9.3 (02-12-2026, Johan)
      v3.9.3: Conclusie — batterijtegel zonder small print (enkel − kVA piek + km op eigen zon); focus «Wilt u meer? Dan gaan we langs de
        boekhouding.» boven de knop «Afrekening opvragen», ook in Flex. Server 15.515.5: batterijprijs pro rata van 1 C&I (voorspelbaar rendement).
      v3.9.2 (02-12-2026, Johan)
@@ -168,7 +172,7 @@
     (function(){ var q = ''; try { q = (new URLSearchParams(location.search).get('lang') || '').toLowerCase(); } catch (e) {}
       var l = q; if (!l) { try { l = (localStorage.getItem('EB_LANG') || '').toLowerCase(); } catch (e) {} }
       if (l !== 'fr' && l !== 'en') l = 'nl'; window.EB_LANG = window.EC_LANG = l;
-      if (l !== 'nl') document.write('<script src="/apps/eb-' + l + '-seg.js?v=1.1.3"><\/script><script src="/apps/i18n-ec.js?v=0.3.1"><\/script>'); })();
+      if (l !== 'nl') document.write('<script src="/apps/eb-' + l + '-seg.js?v=1.2.0"><\/script><script src="/apps/i18n-ec.js?v=0.3.1"><\/script>'); })();
   </script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <style>
@@ -1447,6 +1451,9 @@
     // v2.13.0: AFREKENING OPVRAGEN — dossier(s) in EC + mailconcept naar de boekhouder (cc dossier@), het antwoord komt op het dossier
     // v3.8.0 (Johan 02-12): AFREKENING — eerst e-mail klant + boekhouder (beide op het dossier, mee naar Energie-Compas); daarna verstuurt
     //   de server de vraag zelf aan de boekhouder (afzender dossier@, klant in cc). «Of zelf mailen» = mailconcept aan de boekhouder (oude weg).
+    // v3.10.0 (Johan 02-12): VIER WEGEN naar de factuur — (1) via de boekhouder, (2) foto's of PDF van de factuur meteen opladen,
+    //   (3) enkel het EAN-nummer (→ mandaat voor de kwartierdata), (4) mail naar de klant: hij antwoordt met de factuur of het verbruiksprofiel.
+    //   Alles komt op het dossier en wordt door de backend verwerkt (server ≥ 15.516.0).
     function afrMailOk(x){ return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x || ''); }
     function afrVul(){ var a = $('af-mail'), b = $('af-mail-bk'); if (a && !a.value) a.value = $('ec-mail').value.trim(); if (b && !b.value) b.value = $('ec-mail-bk').value.trim(); }
     var FX_M = '', AFR_DOEL = 'kp-m';   // v3.9.0: het formulier kan ook in Flex staan (fx-m); nooit twee formulieren tegelijk
@@ -1457,35 +1464,84 @@
       if (ander === 'kp-m' && /af-mail/.test(BL_M)) BL_M = ''; if (ander === 'fx-m' && /af-mail/.test(FX_M)) FX_M = '';
       if (a2 && a2.querySelector('#af-mail')) a2.innerHTML = '';
       AFR_DOEL = doel;
-      var F = '<div class="afr-f"><div class="sub" style="margin:0 0 6px">Naar wie gaat de vraag? Beide adressen komen op het dossier en gaan mee naar Energie-Compas.</div>' +
+      var F = '<div class="afr-f"><div class="sub" style="margin:0 0 6px">De e-mailadressen komen op het dossier en gaan mee naar Energie-Compas.</div>' +
         '<input class="fld" id="af-mail" type="email" inputmode="email" autocomplete="off" placeholder="E-mail klant">' +
         '<input class="fld" id="af-mail-bk" type="email" inputmode="email" autocomplete="off" placeholder="E-mail boekhouder">' +
         '<button class="knop p groot" type="button" id="af-stuur" style="margin-top:8px">✉️ Verstuur de vraag naar de boekhouder</button>' +
-        '<div class="sub" style="margin-top:6px"><span>De boekhouder krijgt de vraag van dossier@energie-compas.eu, met de klant in cc. Zijn antwoord met de facturen komt vanzelf op het dossier.</span> <a href="#" id="af-zelf">Of zelf mailen</a></div><div id="af-m" class="sub"></div></div>';
+        '<div class="sub" style="margin-top:6px"><span>De boekhouder krijgt de vraag van dossier@energie-compas.eu, met de klant in cc. Zijn antwoord met de facturen komt vanzelf op het dossier.</span></div>' +
+        '<div class="sub" style="margin:12px 0 4px;font-weight:bold;color:var(--navy)">Of meteen:</div>' +
+        '<button class="knop groot" type="button" id="af-foto">📷 Foto\'s of PDF van de factuur</button><input type="file" id="af-file" accept="image/*,application/pdf" multiple style="display:none">' +
+        '<button class="knop groot" type="button" id="af-ean-k" style="margin-top:8px">🔢 Enkel het EAN-nummer</button>' +
+        '<div id="af-ean-b" class="verborgen" style="margin-top:6px"><input class="fld" id="af-ean" type="text" inputmode="numeric" autocomplete="off" maxlength="22" placeholder="EAN afname (541…, 18 cijfers)"><button class="knop p groot" type="button" id="af-ean-ok" style="margin-top:6px">✓ EAN op het dossier zetten</button><div class="sub" style="margin-top:4px">Met het EAN vragen we het mandaat voor de kwartierdata aan. De titularis bevestigt dat via een mail van Fluvius.</div></div>' +
+        '<button class="knop groot" type="button" id="af-klant" style="margin-top:8px">📨 Mail naar de klant: hij stuurt factuur of profiel</button>' +
+        '<div class="sub" style="margin-top:4px"><span>De klant krijgt een mail van dossier@energie-compas.eu met het projectnummer in het onderwerp. Hij antwoordt met de factuur (PDF of foto) of het verbruiksprofiel in bijlage.</span> <a href="#" id="af-zelf">Of zelf mailen</a></div><div id="af-m" class="sub"></div></div>';
       if (doel === 'kp-m') BL_M = F; else FX_M = F;
       m.innerHTML = F; afrVul();
       try { var a0 = $('af-mail'); (a0.value ? $('af-mail-bk') : a0).focus(); } catch (e) {}
     }
     document.addEventListener('input', function(e){ var id = e.target && e.target.id; if (id === 'af-mail') $('ec-mail').value = e.target.value; else if (id === 'af-mail-bk') $('ec-mail-bk').value = e.target.value; });
-    document.addEventListener('click', function(e){ var id = e.target && e.target.id; if (id === 'af-stuur') afrStuur(true); else if (id === 'af-zelf'){ e.preventDefault(); afrStuur(false); } });
-    function afrStuur(verstuur){
-      var mk = (($('af-mail') || {}).value || '').trim(), mb = (($('af-mail-bk') || {}).value || '').trim(), fm = $('af-m');
+    document.addEventListener('click', function(e){ var id = e.target && e.target.id;
+      if (id === 'af-stuur') afrStuur(true, 'boekhouder');
+      else if (id === 'af-klant') afrStuur(true, 'klant');
+      else if (id === 'af-zelf'){ e.preventDefault(); afrStuur(false, 'boekhouder'); }
+      else if (id === 'af-foto'){ var f = $('af-file'); if (f){ f.value = ''; f.click(); } }
+      else if (id === 'af-ean-k'){ var eb = $('af-ean-b'); if (eb){ eb.classList.toggle('verborgen'); var ei = $('af-ean'); if (ei && !eb.classList.contains('verborgen')) ei.focus(); } }
+      else if (id === 'af-ean-ok') afrStuur(true, 'ean'); });
+    document.addEventListener('change', function(e){ if (e.target && e.target.id === 'af-file' && e.target.files && e.target.files.length) afrBestanden(e.target.files); });
+    // foto's verkleinen (max. 2000 px, JPEG) zodat ook een gsm-foto vlot doorkomt; PDF ongewijzigd (max. 10 MB)
+    function afrLees(f){ return new Promise(function(ok, nok){
+      var t = String(f.type || '').toLowerCase();
+      if (t === 'application/pdf'){ if (f.size > 10 * 1024 * 1024) return nok(new Error('PDF groter dan 10 MB')); var r = new FileReader(); r.onload = function(){ ok({ base64: String(r.result).split(',')[1] || '', mediaType: 'application/pdf', fileName: f.name || 'factuur.pdf' }); }; r.onerror = function(){ nok(new Error('Bestand niet leesbaar')); }; r.readAsDataURL(f); return; }
+      if (!/^image\//.test(t)) return nok(new Error('Enkel foto of PDF'));
+      var u = URL.createObjectURL(f), im = new Image();
+      im.onload = function(){ var w = im.naturalWidth, h = im.naturalHeight, k = Math.min(1, 2000 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+        ok({ base64: c.toDataURL('image/jpeg', 0.85).split(',')[1] || '', mediaType: 'image/jpeg', fileName: (f.name || 'factuur').replace(/\.[^.]+$/, '') + '.jpg' }); };
+      im.onerror = function(){ URL.revokeObjectURL(u); nok(new Error('Foto niet leesbaar (HEIC? kies «Meest compatibel» of maak een screenshot)')); };
+      im.src = u; }); }
+    function afrBestanden(lijst){
+      var fm = $('af-mail'), mk = ((fm || {}).value || '').trim(), mb = (($('af-mail-bk') || {}).value || '').trim(), m = $('af-m');
+      var fout = function(t){ if (m) m.innerHTML = '<span class="w">✗ ' + t + '</span>'; };
+      if ((mk && !afrMailOk(mk)) || (mb && !afrMailOk(mb))) return fout('Dit e-mailadres klopt niet.');
+      $('ec-mail').value = mk; $('ec-mail-bk').value = mb;
+      var L = Array.prototype.slice.call(lijst, 0, 6); if (m) m.textContent = '⏳ Bestanden voorbereiden…';
+      Promise.all(L.map(afrLees)).then(function(files){
+        var tot = files.reduce(function(s, x){ return s + x.base64.length; }, 0); if (tot > 18 * 1024 * 1024) throw new Error('Samen te groot: kies minder bestanden');
+        if (m) m.textContent = '⏳ Dossier klaarzetten…';
+        var body = ecBody(); body.doel = 'afrekening'; body.route = 'foto'; if (BEZOEK && BEZOEK.pid) body.project_id = BEZOEK.pid;
+        return api('/api/solar/naar-compas', body).then(function(j){
+          if (!j.ok || !j.project_id) throw new Error(j.melding || j.error || 'Niet gelukt');
+          if (m) m.textContent = '⏳ ' + files.length + ' bestand(en) opladen…';
+          return api('/api/solar/afrekening-bestanden', { project_id: j.project_id, files: files }).then(function(k){
+            if (!k.ok) throw new Error(k.melding || k.error || 'Opladen niet gelukt');
+            var res = '<span>✓ ' + k.n + ' bestand(en) staan op dossier <b>' + esc(j.project_id) + '</b>.</span> <span>We lezen de factuur in en vragen daarna het mandaat voor de kwartierdata aan. U krijgt een melding zodra de cijfers op het dossier staan.</span>';
+            if (AFR_DOEL === 'fx-m') FX_M = res; else BL_M = res; var m2 = $(AFR_DOEL); if (m2) m2.innerHTML = res; }); });
+      }).catch(function(e){ fout(esc(e.message || 'Niet gelukt')); });
+    }
+    function afrStuur(verstuur, route){
+      route = route || 'boekhouder';
+      var mk = (($('af-mail') || {}).value || '').trim(), mb = (($('af-mail-bk') || {}).value || '').trim(), fm = $('af-m'), ean = (($('af-ean') || {}).value || '').replace(/\D/g, '');
       var fout = function(t){ if (fm) fm.innerHTML = '<span class="w">✗ ' + t + '</span>'; };
-      if (verstuur && (!afrMailOk(mk) || !afrMailOk(mb))) return fout('Vul het e-mailadres van de klant en van de boekhouder in.');
+      if (route === 'boekhouder' && verstuur && (!afrMailOk(mk) || !afrMailOk(mb))) return fout('Vul het e-mailadres van de klant en van de boekhouder in.');
+      if (route === 'klant' && !afrMailOk(mk)) return fout('Vul het e-mailadres van de klant in.');
+      if (route === 'ean' && !/^54\d{16}$/.test(ean)) return fout('Een EAN telt 18 cijfers en begint met 54.');
       if ((mk && !afrMailOk(mk)) || (mb && !afrMailOk(mb))) return fout('Dit e-mailadres klopt niet.');
       $('ec-mail').value = mk; $('ec-mail-bk').value = mb;
       var b = $('af-stuur'); if (b) b.disabled = true; if (fm) fm.textContent = '⏳ Dossier klaarzetten…';
-      var body = ecBody(); body.doel = 'afrekening'; body.verstuur = !!verstuur; if (BEZOEK && BEZOEK.pid) body.project_id = BEZOEK.pid;
+      var body = ecBody(); body.doel = 'afrekening'; body.verstuur = !!verstuur; body.route = route; if (route === 'ean') body.ean = ean; if (BEZOEK && BEZOEK.pid) body.project_id = BEZOEK.pid;
       api('/api/solar/naar-compas', body).then(function(j){
         var b2 = $('af-stuur'); if (b2) b2.disabled = false; var fm2 = $('af-m');
         if (!j.ok || !j.mail){ if (fm2) fm2.innerHTML = '<span class="w">✗ ' + esc(j.melding || j.error || 'Niet gelukt') + '</span>'; return; }
-        var cc = [j.mail.klant, j.mail.cc].filter(Boolean).join(',');
+        var cc = route === 'klant' ? (j.mail.cc || '') : [j.mail.klant, j.mail.cc].filter(Boolean).join(',');
         var href = 'mailto:' + encodeURIComponent(j.mail.aan || '') + '?cc=' + encodeURIComponent(cc) + '&subject=' + encodeURIComponent(j.mail.subject) + '&body=' + encodeURIComponent(j.mail.body);
         var jr = (j.jaren || []).length ? (j.jaren || []).map(function(x){ return x.jaar; }).join(', ') : 'Y1';
         var knop = '<a class="knop groot" style="display:block;text-align:center;text-decoration:none;margin-top:8px" href="' + href + '">✉️ Mail openen</a>';
         var kop = '<span>✓ Dossier <b>' + esc(j.project_id || '') + '</b> staat klaar in Energie-Compas (' + esc(jr) + ').</span> ';
-        var res; if (j.verstuurd === 'ja') res = kop + '<span>De vraag is verstuurd naar <b>' + esc(j.mail.aan) + '</b>' + (j.mail.klant ? ', met de klant in cc.' : '.') + '</span> <span>Het antwoord met de facturen komt vanzelf op het dossier.</span>';
-        else if (j.verstuurd === 'review') res = kop + '<span>De automatische mail is nog in testfase: hij ging ter controle naar Energie-Compas, niet naar de boekhouder. Verstuur hem nu zelf:</span>' + knop;
+        var res;
+        if (route === 'ean') res = j.verstuurd === 'ean' ? kop + '<span>Het EAN staat op het dossier en in de wachtrij voor het mandaat. De titularis bevestigt via een mail van Fluvius; daarna komt de kwartierdata vanzelf op het dossier.</span>' : '<span class="w">✗ ' + esc(j.reden || 'Niet gelukt') + '</span>';
+        else if (j.verstuurd === 'ja' && route === 'klant') res = kop + '<span>De vraag is verstuurd naar de klant (<b>' + esc(j.mail.aan) + '</b>).</span> <span>Zijn antwoord met de factuur of het verbruiksprofiel komt vanzelf op het dossier.</span>';
+        else if (j.verstuurd === 'ja') res = kop + '<span>De vraag is verstuurd naar <b>' + esc(j.mail.aan) + '</b>' + (j.mail.klant ? ', met de klant in cc.' : '.') + '</span> <span>Het antwoord met de facturen komt vanzelf op het dossier.</span>';
+        else if (j.verstuurd === 'review') res = kop + '<span>De automatische mail is nog in testfase: hij ging ter controle naar Energie-Compas, niet naar de ontvanger. Verstuur hem nu zelf:</span>' + knop;
         else if (j.verstuurd === 'fout') res = kop + '<span class="w">De mail kon niet vertrekken.</span> <span>Verstuur hem zelf:</span>' + knop;
         else res = kop + '<span>Uw mailapp opent met de vraag aan de boekhouder: verstuur ze. Het antwoord met de facturen komt vanzelf op het dossier.</span>' + knop;
         if (AFR_DOEL === 'fx-m') FX_M = res; else BL_M = res;

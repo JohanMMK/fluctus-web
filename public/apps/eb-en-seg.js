@@ -1,4 +1,4 @@
-/* eb-en-seg.js v1.1.3 — Energie-Bezoek (zonnescan.html) EN: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
+/* eb-en-seg.js v1.2.0 — Energie-Bezoek (zonnescan.html) EN: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
    Gegenereerd uit /tmp/claude-0/ebi18n (tr1.py + tr2.py, bouw_seg.py). Zelfde formaat als en-ec-seg.js. */
 window.EC_EN_SEG = {
 "Start": "Start",
@@ -506,7 +506,27 @@ window.EC_EN_SEG = {
 "Het laden komt bovenop het gebouw: zonder batterij gaat de piek boven uw piekvermogen van {#} kVA. De batterij houdt de piek eronder, zonder verzwaring.": "Charging comes on top of the building: without a battery the peak goes above your peak power of {#} kVA. The battery keeps the peak below it, without a grid upgrade.",
 "Wilt u meer? Dan gaan we langs de boekhouding.": "Want more? Then we go via the accountant.",
 "Met uw afrekening worden de € per MWh, de kost per kilometer en de juiste batterij úw cijfers in plaats van een schatting.": "With your settlement invoice, the € per MWh, the cost per kilometre and the right battery become your figures instead of an estimate.",
-"Met uw afrekening rekenen we met úw piek, úw verbruik en úw prijzen, en ziet u welke batterij precies past.": "With your settlement invoice we calculate with your peak, your consumption and your prices, and you see exactly which battery fits."
+"Met uw afrekening rekenen we met úw piek, úw verbruik en úw prijzen, en ziet u welke batterij precies past.": "With your settlement invoice we calculate with your peak, your consumption and your prices, and you see exactly which battery fits.",
+"De e-mailadressen komen op het dossier en gaan mee naar Energie-Compas.": "The e-mail addresses are stored on the file and passed on to Energie-Compas.",
+"Of meteen:": "Or right away:",
+"📷 Foto's of PDF van de factuur": "📷 Photos or PDF of the invoice",
+"🔢 Enkel het EAN-nummer": "🔢 Only the EAN number",
+"EAN afname ({#}…, {#} cijfers)": "EAN offtake ({#}…, {#} digits)",
+"✓ EAN op het dossier zetten": "✓ Put the EAN on the file",
+"Met het EAN vragen we het mandaat voor de kwartierdata aan. De titularis bevestigt dat via een mail van Fluvius.": "With the EAN we request the mandate for the quarter-hour data. The holder confirms it via an e-mail from Fluvius.",
+"📨 Mail naar de klant: hij stuurt factuur of profiel": "📨 E-mail to the customer: they send the invoice or profile",
+"De klant krijgt een mail van dossier@energie-compas.eu met het projectnummer in het onderwerp. Hij antwoordt met de factuur (PDF of foto) of het verbruiksprofiel in bijlage.": "The customer gets an e-mail from dossier@energie-compas.eu with the project number in the subject. They reply with the invoice (PDF or photo) or the consumption profile attached.",
+"⏳ Bestanden voorbereiden…": "⏳ Preparing files…",
+"⏳ {#} bestand(en) opladen…": "⏳ Uploading {#} file(s)…",
+"✓ {#} bestand(en) staan op dossier": "✓ {#} file(s) are on file",
+"We lezen de factuur in en vragen daarna het mandaat voor de kwartierdata aan. U krijgt een melding zodra de cijfers op het dossier staan.": "We read the invoice and then request the mandate for the quarter-hour data. You get a notification as soon as the figures are on the file.",
+"✗ Vul het e-mailadres van de klant in.": "✗ Fill in the customer’s e-mail address.",
+"✗ Een EAN telt {#} cijfers en begint met {#}.": "✗ An EAN has {#} digits and starts with {#}.",
+"Het EAN staat op het dossier en in de wachtrij voor het mandaat. De titularis bevestigt via een mail van Fluvius; daarna komt de kwartierdata vanzelf op het dossier.": "The EAN is on the file and in the queue for the mandate. The holder confirms via an e-mail from Fluvius; then the quarter-hour data lands on the file automatically.",
+"De vraag is verstuurd naar de klant (": "The request has been sent to the customer (",
+").": ").",
+"Zijn antwoord met de factuur of het verbruiksprofiel komt vanzelf op het dossier.": "Their reply with the invoice or the consumption profile lands on the file automatically.",
+"De automatische mail is nog in testfase: hij ging ter controle naar Energie-Compas, niet naar de ontvanger. Verstuur hem nu zelf:": "The automatic e-mail is still in its test phase: it went to Energie-Compas for review, not to the recipient. Send it yourself now:"
 };
 window.EC_EN_FN = [
   [new RegExp("^staat klaar in Energie-Compas \\((.+)\\)\\.$"), function (m) { return "is ready in Energie-Compas (\\1).".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
