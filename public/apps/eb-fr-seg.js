@@ -1,4 +1,4 @@
-/* eb-fr-seg.js v1.0.0 — Energie-Bezoek (zonnescan.html) FR: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
+/* eb-fr-seg.js v1.1.0 — Energie-Bezoek (zonnescan.html) FR: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
    Gegenereerd uit /tmp/claude-0/ebi18n (tr1.py + tr2.py, bouw_seg.py). Zelfde formaat als fr-ec-seg.js. */
 window.EC_FR_SEG = {
 "Start": "Accueil",
@@ -469,7 +469,34 @@ window.EC_FR_SEG = {
 "De automatische mail is nog in testfase: hij ging ter controle naar Energie-Compas, niet naar de boekhouder. Verstuur hem nu zelf:": "L’e-mail automatique est encore en phase de test : il est parti pour contrôle chez Energie-Compas, pas chez le comptable. Envoyez-le maintenant vous-même :",
 "De mail kon niet vertrekken.": "L’e-mail n’a pas pu partir.",
 "Verstuur hem zelf:": "Envoyez-le vous-même :",
-"Uw mailapp opent met de vraag aan de boekhouder: verstuur ze. Het antwoord met de facturen komt vanzelf op het dossier.": "Votre app de messagerie s’ouvre avec la demande au comptable : envoyez-la. La réponse avec les factures arrive automatiquement dans le dossier."
+"Uw mailapp opent met de vraag aan de boekhouder: verstuur ze. Het antwoord met de facturen komt vanzelf op het dossier.": "Votre app de messagerie s’ouvre avec la demande au comptable : envoyez-la. La réponse avec les factures arrive automatiquement dans le dossier.",
+"Flex": "Flex",
+"🔋 Flex: wat doet een batterij?": "🔋 Flex : que fait une batterie ?",
+"🔋 Kunnen we het opslaan?": "🔋 Pouvons-nous la stocker ?",
+"De aansluiting is de kraan, de batterij is de emmer.": "Le raccordement est le robinet, la batterie est le seau.",
+"De kraan bepaalt hoeveel stroom er tegelijk binnen kan. De emmer vult zich met zonnestroom en goedkope kwartieren, en geeft die af als de kraan te klein is of de stroom duur. Zo zakt de piek, en gaat meer zon in de wagens.": "Le robinet détermine combien d’électricité peut entrer en même temps. Le seau se remplit d’électricité solaire et de quarts d’heure bon marché, et la restitue quand le robinet est trop petit ou que l’électricité est chère. Ainsi la pointe baisse et plus de soleil va dans les véhicules.",
+"Piekvermogen (kVA)": "Puissance de pointe (kVA)",
+"Toegangsvermogen (kVA)": "Puissance d’accès (kVA)",
+"Cabine (kVA)": "Cabine (kVA)",
+"Standaard {#} kVA, een typisch bedrijf op laagspanning. Weet u het, pas het dan aan.": "Par défaut {#} kVA, une entreprise type en basse tension. Si vous le savez, adaptez-le.",
+"Standaard {#} kVA toegang. De cabine staat standaard op de staffel net erboven ({#} · {#} · {#} · {#} · {#} · {#} kVA). Weet u het, pas het dan aan.": "Par défaut {#} kVA d’accès. La cabine est par défaut sur le palier juste au-dessus ({#} · {#} · {#} · {#} · {#} · {#} kVA). Si vous le savez, adaptez-le.",
+"de piek zakt van {#} naar {#} kVA": "la pointe passe de {#} à {#} kVA",
+"de piek zakt": "la pointe baisse",
+"km/jaar": "km/an",
+"extra op eigen zon, via de batterij": "en plus sur soleil propre, via la batterie",
+"rendement per jaar van de batterij": "rendement par an de la batterie",
+"terugverdientijd van de batterij": "temps de retour de la batterie",
+"Hoogste kwartier van het jaar": "Quart d’heure le plus élevé de l’année",
+"Zonder batterij": "Sans batterie",
+"Met batterij": "Avec batterie",
+"Welke batterij precies past, leest u op uw afrekening.": "La batterie exacte qui vous convient se lit sur votre facture.",
+"Daarom vragen we die nu op: dan rekenen we met úw piek, úw verbruik en úw prijzen.": "C’est pourquoi nous la demandons maintenant : nous calculons alors avec votre pointe, votre consommation et vos prix.",
+"batterij": "batterie",
+"batterij: {#} % rendement per jaar · {#} jaar terugverdientijd": "batterie : {#} % de rendement par an · {#} ans de temps de retour",
+"batterij: {#} % rendement per jaar · terugverdientijd > {#} jaar": "batterie : {#} % de rendement par an · temps de retour > {#} ans",
+"batterij: rendement – · terugverdientijd > {#} jaar": "batterie : rendement – · temps de retour > {#} ans",
+"Indicatief, voor een standaard bedrijfsgebouw op deze plek: middenspanning, {#} kVA toegang, profiel industrie met zomersluiting pro rata op die piek (± {#} MWh/jaar) + het wagenpark van jaar {#}, met {#} kWp zon op dit dak, een batterij en slimme sturing op de stroommarkt (spot). De aansluiting kiest u in Flex. Uw eigen factuur maakt het exact.": "Indicatif, pour un bâtiment d’entreprise standard à cet endroit : moyenne tension, {#} kVA d’accès, profil industrie avec fermeture estivale au prorata de cette pointe (± {#} MWh/an) + le parc de véhicules de l’année {#}, avec {#} kWc de soleil sur ce toit, une batterie et un pilotage intelligent sur le marché de l’électricité (spot). Le raccordement se choisit dans Flex. Votre propre facture rend le calcul exact.",
+"Indicatief, voor een standaard bedrijfsgebouw op deze plek: laagspanning, {#} kVA toegang, profiel industrie met zomersluiting pro rata op die piek (± {#} MWh/jaar) + het wagenpark van jaar {#}, met {#} kWp zon op dit dak, een batterij en slimme sturing op de stroommarkt (spot). De aansluiting kiest u in Flex. Uw eigen factuur maakt het exact.": "Indicatif, pour un bâtiment d’entreprise standard à cet endroit : basse tension, {#} kVA d’accès, profil industrie avec fermeture estivale au prorata de cette pointe (± {#} MWh/an) + le parc de véhicules de l’année {#}, avec {#} kWc de soleil sur ce toit, une batterie et un pilotage intelligent sur le marché de l’électricité (spot). Le raccordement se choisit dans Flex. Votre propre facture rend le calcul exact."
 };
 window.EC_FR_FN = [
   [new RegExp("^staat klaar in Energie-Compas \\((.+)\\)\\.$"), function (m) { return "est pr\u00eat dans Energie-Compas (\\1).".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
