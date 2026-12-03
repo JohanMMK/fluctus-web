@@ -1,4 +1,4 @@
-/* ec-contact.js v1.0.0 (Johan 03-12-2026) — contacten van en naar het toestel (smartphone of pc).
+/* ec-contact.js v1.1.0 (Johan 03-12-2026; v1.1.0: iPhone opent de kaart via de server als «Nieuw contact») — contacten van en naar het toestel (smartphone of pc).
    Gebruikt door het Energie-Bezoek, Energie-Compas en de Lead Generator.
    • kies():   contact ophalen. Android/Chrome: de contactenkiezer van het toestel (Contact Picker API).
                Elders (iPhone, pc): een vCard-bestand (.vcf) kiezen — bv. vanuit Contacten «Deel contact» → «Bewaar in Bestanden»,
@@ -84,8 +84,21 @@
   }
   function kies(){ return picker() ? viaPicker().catch(function(){ return viaBestand(); }) : viaBestand(); }
   function bestandsnaam(c){ return (([c.voornaam, c.naam].filter(Boolean).join(' ') || c.bedrijf || 'contact').replace(/[^\w\- .À-ÿ]/g, '').trim().replace(/\s+/g, '_') || 'contact') + '.vcf'; }
-  function bewaar(c){
-    var txt = maak(c), naam = bestandsnaam(c), mobiel = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+  function ios(){ return /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)); }
+  // v1.1.0: iPhone/iPad — iOS opent een vCard enkel als «Nieuw contact» via een echte URL (text/vcard). De app zet de kaart
+  //   kort op de server (opts.post = de eigen API-helper van de app: (pad, body) → Promise<json>) en opent die URL.
+  function bewaar(c, opts){
+    if (ios() && opts && typeof opts.post === 'function'){
+      var t0 = maak(c), n0 = bestandsnaam(c);
+      return Promise.resolve(opts.post('/api/vcard', { vcf: t0, naam: n0 })).then(function(j){
+        if (!j || !j.url) throw new Error('geen url');
+        window.location.href = j.url; return 'geopend';
+      }).catch(function(){ return bewaarLokaal(c); });
+    }
+    return bewaarLokaal(c);
+  }
+  function bewaarLokaal(c){
+    var txt = maak(c), naam = bestandsnaam(c), mobiel = ios();   // v1.1.0: Android → gewone download («Openen» → Contacten); het deelmenu toont daar niet altijd Contacten. Deelmenu enkel nog als iPhone-terugval.
     try {
       var f = new File([txt], naam, { type: 'text/vcard' });
       if (mobiel && navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: naam.replace(/\.vcf$/, '') }).then(function(){ return 'gedeeld'; }).catch(function(e){ if (e && e.name === 'AbortError') return 'geannuleerd'; return download(txt, naam); });
@@ -97,5 +110,5 @@
     a.href = u; a.download = naam; a.rel = 'noopener'; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(u); a.remove(); }, 4000);
     return 'gedownload';
   }
-  window.ECContact = { versie: '1.0.0', kies: kies, bewaar: bewaar, lees: lees, maak: maak, picker: picker };
+  window.ECContact = { versie: '1.1.0', kies: kies, bewaar: bewaar, lees: lees, maak: maak, picker: picker };
 })();
