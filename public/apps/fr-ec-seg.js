@@ -1280,6 +1280,7 @@ window.EC_FR_SEG = {
 "Klantnaam": "Nom du client",
 "BTW-nummer": "Numéro de TVA",
 "Afname-adres (optioneel)": "Adresse de prélèvement (facultatif)",
+"Installatie-adres (afname, optioneel)": "Adresse d’installation (prélèvement, facultatif)",
 "Onderscheidt meerdere aansluitingen van dezelfde klant — komt in de titel van invoer, resultaat en rapport.": "Distingue plusieurs raccordements d'un même client — figure dans le titre de la saisie, du résultat et du rapport.",
 "Jaarverbruik afname (MWh)": "Consommation annuelle prélevée (MWh)",
 "Piek / toegangsvermogen (kW)": "Pointe / puissance d'accès (kW)",

@@ -1,4 +1,4 @@
-/* eb-fr-seg.js v1.2.3 — Energie-Bezoek (zonnescan.html) FR: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
+/* eb-fr-seg.js v1.2.4 — Energie-Bezoek (zonnescan.html) FR: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
    Gegenereerd uit /tmp/claude-0/ebi18n (tr1.py + tr2.py, bouw_seg.py). Zelfde formaat als fr-ec-seg.js. */
 window.EC_FR_SEG = {
 "Start": "Accueil",
@@ -553,6 +553,10 @@ window.EC_FR_SEG = {
 "Bedrijfsnaam": "Nom de l’entreprise",
 "BTW-nummer (BE{#}…)": "Numéro de TVA (BE{#}…)",
 "Adres van het bedrijf": "Adresse de l’entreprise",
+"🏛 Officieel adres klant (rechtspersoon)": "🏛 Adresse officielle du client (personne morale)",
+"Maatschappelijke zetel (KBO)": "Siège social (BCE)",
+"📍 Installatie-adres": "📍 Adresse d’installation",
+"Straat nr, postcode gemeente van de site": "Rue n°, code postal commune du site",
 "Telefoon bedrijf": "Téléphone de l’entreprise",
 "Website": "Site web",
 "Voornaam": "Prénom",

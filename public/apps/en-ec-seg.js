@@ -1520,6 +1520,7 @@ window.EC_EN_SEG = {
 "Klantnaam": "Customer name",
 "BTW-nummer": "VAT number",
 "Afname-adres (optioneel)": "Offtake address (optional)",
+"Installatie-adres (afname, optioneel)": "Installation address (offtake, optional)",
 "Onderscheidt meerdere aansluitingen van dezelfde klant — komt in de titel van invoer, resultaat en rapport.": "Distinguishes multiple grid connections of the same customer — appears in the title of the input, result and report.",
 "Jaarverbruik afname (MWh)": "Annual consumption, offtake (MWh)",
 "Piek / toegangsvermogen (kW)": "Peak / access power (kW)",

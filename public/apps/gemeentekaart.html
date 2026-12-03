@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- ============================================================
      ENERGIE-COMPAS LEAD GENERATOR — KAART PER GEMEENTE  v1.14.0
+     v1.16.0 (03-12, Johan): TWEE ADRESSEN per lead — 📍 installatie-adres (site) en 🏛 officieel adres klant (rechtspersoon: naam, BTW,
+       maatschappelijke zetel; «Opzoeken in KBO» op BTW-nr of naam). Gaan mee naar het Energie-Bezoek (adres / adreso / btw).
      v1.15.0 (03-12, Johan): «🚶 Naar het Energie-Bezoek» in de fiche zodra de plek verrijkt is → opent het Bezoek op deze plek met bedrijf, adres,
        telefoon, website en contactpersoon voorgevuld (zonnescan ≥ 3.11.0); de adviseur bevestigt daar de locatie en krijgt een projectnummer.
      v1.14.0 (29-11, Johan): «☀️ Zonnestudie» in de fiche → /apps/zonnestudie.html voor deze plek (kWp, MWh/jaar, €/jaar bij
@@ -335,8 +337,10 @@
     // v1.15.0: verrijkte plek → Energie-Bezoek met de bedrijfsgegevens voorgevuld
     function ebLinkHtml(s){
       var l = VLG.bySite[s._id] || null, v = VR[s._id] || vlgAlsVr(l), r = v && v.r; if (!r && !l) return '';
-      var naam = (l && l.eigen_naam) || (r && r.naam) || '', cp = String((l && l.contactpersoon) || '').trim().split(/\s+/), q = [
-        'lat=' + s.lat, 'lng=' + s.lng, 'bedrijf=' + encodeURIComponent(naam), 'adres=' + encodeURIComponent((r && r.adres) || ''),
+      var o = (l && l.officieel) || {};   // v1.16.0: officiële naam/BTW/zetel + installatie-adres mee
+      var naam = o.naam || (l && l.eigen_naam) || (r && r.naam) || '', cp = String((l && l.contactpersoon) || '').trim().split(/\s+/), q = [
+        'lat=' + s.lat, 'lng=' + s.lng, 'bedrijf=' + encodeURIComponent(naam), 'adres=' + encodeURIComponent((l && l.adres_installatie) || (r && r.adres) || ''),
+        'adreso=' + encodeURIComponent(o.adres || ''), 'btw=' + encodeURIComponent(o.btw || ''),
         'tel=' + encodeURIComponent((l && l.tel_bevestigd) || (r && (r.telefoon || r.telefoon_int)) || ''), 'web=' + encodeURIComponent((r && r.website) || '')];
       if (cp[0]) { q.push('cvn=' + encodeURIComponent(cp[0])); if (cp.length > 1) q.push('cn=' + encodeURIComponent(cp.slice(1).join(' '))); }
       return '<a class="bt" data-act="eb" href="/apps/zonnescan.html?' + q.join('&') + '" target="_blank" rel="noopener" title="Open het Energie-Bezoek op deze plek met de bedrijfsgegevens voorgevuld">🚶 Naar het Energie-Bezoek</a>';
@@ -1374,6 +1378,39 @@
         }).join('') : '<div class="lr"><i>nog geen notities</i></div>');
       });
     }
+    // v1.16.0 (03-12, Johan): TWEE ADRESSEN — officieel adres van de klant (rechtspersoon, KBO-zetel) en het installatie-adres (de site)
+    function vlAdresHtml(l, g){
+      var o = l.officieel || {};
+      return '<div class="vl-adr"><b>📍 Installatie-adres</b> <span class="vl-m">(de site / parking)</span>' +
+          '<input data-lf="adres_installatie" value="' + esc(l.adres_installatie || '') + '" placeholder="' + esc(g.adres || 'straat nr, postcode gemeente') + '">' +
+          '<b style="display:block;margin-top:6px">🏛 Officieel adres klant</b> <span class="vl-m">(rechtspersoon · maatschappelijke zetel)</span>' +
+          '<label>Officiële naam<input data-lf="naam_officieel" value="' + esc(o.naam || '') + '" placeholder="bv. CLARYS NV"></label>' +
+          '<label>BTW / ondernemingsnr.<input data-lf="btw" value="' + esc(o.btw ? 'BE' + o.btw : '') + '" placeholder="BE0123456789"></label>' +
+          '<label>Officieel adres<input data-lf="adres_officieel" value="' + esc(o.adres || '') + '" placeholder="zetel volgens KBO"></label>' +
+          '<button class="vl-btn" data-lact="kbo" type="button" title="Met BTW-nr: gegevens ophalen · zonder: zoeken op bedrijfsnaam">🏛 Opzoeken in KBO</button>' +
+          '<div class="vl-kbo vl-m"></div></div>';
+    }
+    function vlKboVul(k, x){
+      var f = function(n, v){ var e = k.querySelector('[data-lf=' + n + ']'); if (e && v) e.value = v; };
+      f('naam_officieel', x.naam); f('btw', x.btw ? 'BE' + String(x.btw).replace(/\D/g, '') : ''); f('adres_officieel', x.adres);
+    }
+    function vlKbo(k, l, el){
+      var uit = k.querySelector('.vl-kbo'), bi = k.querySelector('[data-lf=btw]'), btw = String((bi && bi.value) || '').replace(/\D/g, '');
+      var g = l.google || {}, ni = k.querySelector('[data-lf=eigen_naam]'), naam = ((ni && ni.value) || g.naam || l.site || '').trim();
+      var ai = k.querySelector('[data-lf=adres_installatie]'), pc = (String((ai && ai.value) || g.adres || '').match(/\b(\d{4})\b/) || [])[1] || '';
+      if (uit) uit.textContent = '⏳ KBO…';
+      if (btw.length >= 9) return vlApi('/api/kbo?btw=' + btw).then(function(j){
+        if (j && j.gevonden && j.kbo){ vlKboVul(k, { naam: j.kbo.naam, btw: btw.length === 9 ? '0' + btw : btw, adres: j.kbo.adres }); if (uit) uit.textContent = '✅ KBO: ' + (j.kbo.naam || '') + ' — vergeet niet te bewaren'; }
+        else if (uit) uit.textContent = '⚠ niet gevonden in KBO';
+      });
+      if (!naam){ if (uit) uit.textContent = 'Geef een BTW-nr of bedrijfsnaam.'; return; }
+      vlApi('/api/kbo/zoek?naam=' + encodeURIComponent(naam) + (pc ? '&postcode=' + pc : '')).then(function(j){
+        var r = (j && j.resultaten) || []; if (!uit) return;
+        if (!r.length){ uit.textContent = '⚠ geen onderneming gevonden voor «' + naam + '»'; return; }
+        k._kbo = r;
+        uit.innerHTML = 'Kies de rechtspersoon:' + r.slice(0, 6).map(function(x, i){ return '<a href="#" data-lact="kbokies" data-i="' + i + '" style="display:block;margin-top:3px">' + (x.pc_match ? '📍 ' : '') + '<b>' + esc(x.naam) + '</b> · BE' + esc(x.btw) + '<br><span>' + esc(x.adres || '') + '</span></a>'; }).join('');
+      });
+    }
     function vlFormHtml(l, open){
       var g = l.google || {}, t = vlTel(l);
       var opts = Object.keys(VL_STATUS).map(function(k){ return '<option value="' + k + '"' + (k === l.belstatus ? ' selected' : '') + '>' + VL_STATUS[k][0] + '</option>'; }).join('');
@@ -1383,6 +1420,7 @@
           '<label>Telefoon (bevestigd)<input data-lf="tel_bevestigd" value="' + esc(l.tel_bevestigd || '') + '" placeholder="' + esc(t && !t.eigen ? t.nr : 'nummer') + '"></label>' +
           '<div class="vl-m" style="margin-top:4px">«✅ Bevestigd» legt telefoon en eigen kWp vast (lege velden worden eerst aangevuld met de Google-waarde).</div>' +
           '<label>Bedrijfsnaam (eigen)<input data-lf="eigen_naam" value="' + esc(l.eigen_naam || '') + '" placeholder="' + esc((g.naam || l.site || '')) + '"></label>' +
+          vlAdresHtml(l, g) +
           '<label>Eigen kWp-schatting<input data-lf="kwp_eigen" type="number" min="0" value="' + (l.kwp_eigen != null ? l.kwp_eigen : '') + '"></label>' +
           '<label>Volgende actie<select data-lf="volgende_actie"><option value="">— geen —</option>' + Object.keys(VL_ACTIES).map(function(k){ return '<option value="' + k + '"' + (k === l.volgende_actie ? ' selected' : '') + '>' + VL_ACTIES[k] + '</option>'; }).join('') + '</select></label>' +
           '<label>Gepland op<input data-lf="actie_datum" type="date" value="' + esc(l.actie_datum || '') + '"></label>' +
@@ -1504,6 +1542,8 @@
         return;
       }
       if (act === 'loglaad'){ var dl = k.querySelector('.vl-log'); if (dl) vlLogLaad(dl); return; }
+      if (act === 'kbo'){ vlKbo(k, l, el); return; }
+      if (act === 'kbokies'){ var kx = (k._kbo || [])[+el.getAttribute('data-i')]; if (kx){ vlKboVul(k, kx); var ku = k.querySelector('.vl-kbo'); if (ku) ku.textContent = '✅ ' + kx.naam + ' — vergeet niet te bewaren'; } return; }
       if (act === 'bevestig'){
         // v1.10.1: één klik legt telefoon én eigen kWp vast (lege velden eerst aangevuld met de Google-waarde) en bewaart.
         var tb = vlTel(l), ti = k.querySelector('[data-lf=tel_bevestigd]'), ki = k.querySelector('[data-lf=kwp_eigen]'), zg = l.google && l.google.solar;
@@ -1560,6 +1600,7 @@
             + '.vl-m{color:#5b6b85;font-size:11.5px}.vl-tel{font-weight:bold;color:#1F3864;font-size:14px}'
             + '.vl-btn{border:1px solid #1F3864;background:#fff;color:#1F3864;border-radius:6px;padding:4px 8px;font-size:11.5px;cursor:pointer;margin:4px 4px 0 0}.vl-bew{background:#1F3864;color:#fff}'
             + '.vl-f{margin-top:5px}.vl-f summary{cursor:pointer;color:#1F3864;font-size:11.5px}.vl-f label{display:block;font-size:11px;color:#5b6b85;margin-top:4px}'
+            + '.vl-adr{margin-top:6px;padding:6px 7px;border:1px solid #DCE5F2;border-radius:7px;background:#FAFCFF;font-size:11.5px;color:#1F3864}.vl-adr .vl-btn{margin-top:5px}.vl-kbo{margin-top:4px}.vl-kbo a{color:#1F3864;text-decoration:none;padding:3px 5px;border:1px solid #DCE5F2;border-radius:6px;background:#fff}'
             + '.vl-f input,.vl-f select,.vl-f textarea{display:block;width:100%;box-sizing:border-box;padding:4px 6px;border:1px solid #C9D6EC;border-radius:6px;font-size:12px;font-family:inherit}';
           document.head.appendChild(st);
         }
