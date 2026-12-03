@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
 <!-- ek.html v0.205.0 (2026-11-16): V&A-PDF — knop «📄 V&A-PDF» naast de doelgroep in de tab Adviseur: klantrapport ?mode=vena&dg=<doelgroep> als server-PDF (/api/ek/doc-pdf, server ≥ 15.427.0, klantrapport ≥ 0.112.0), bestandsnaam …_Vraag-en-antwoord.pdf. -->
+<!-- ek.html v0.250.0 (2026-12-03, Johan): VOLGENDE ACTIE + LOGBOEK in de tab «🔧 Dossier» (adviseur/manager): vrije tekst, afvinken → archief met datum en wie, meteen een nieuwe actie; zelfde gegevens als de kolom «📝 Volgende actie» in Projecten (server ≥ 15.520.0: GET /api/ek/acties, POST /api/ek/actie). ?tab=dossier opent meteen die tab. -->
 <!-- ek.html v0.249.0 (2026-12-02, Johan): E-MAIL BOEKHOUDER — nieuw veld naast e-mail en telefoon (i-mail-bk), voorgevuld uit het dossier (rec.mail_boekhouder, ook uit het Energie-Bezoek) en bewaard via /api/ek-intake (server ≥ 15.514.0); het legplan-venster opent het Bezoek in de EK-taal (&lang=). fr-ec-seg 1.4.24 / en-ec-seg 1.0.41. -->
 <!-- ek.html v0.248.0 (2026-12-02, Johan): PRIJS PER DC-LAADPAAL PER DOSSIER — veld «Prijs per DC-laadpaal (€)» onder het aantal laadpalen (adviseur); leeg = standaard € 45.000. Bewaard als ek_bevestigd.dc_paal_eur en meegestuurd in elke rekenbody (server ≥ 15.513.0 rekent er de laadpalen mee). Een eigen totaalprijs uit «Pas aan» (prijsTot) blijft een bedrag: de factor wordt herrekend, dus het verschil schuift naar zon + batterij. Aanleiding: Veranda Demasure, 80 kW DC = € 25.000. -->
 <!-- ek.html v0.247.0 (2026-12-01, Johan): PV OP HET DAK ZOALS IN HET ENERGIE-BEZOEK — knop «☀️ Legplan zoals in het Bezoek» opent de zonnescan in een venster op dit dossier (zonnescan.html?p=<dossier>&ec=1, zs ≥ 3.5.0): locatie, gebouwen, hellend/oost-west, uitlijnen, zones; «Neem over» koppelt het legplan (enkel zon, wagens blijven) en EK zet max. PV = legplan en toont het legplan meteen (_ekLpInvoerToon). De snelle scan (enkel max.) blijft als tweede knop. -->
@@ -1262,6 +1263,7 @@ document.addEventListener('DOMContentLoaded', function(){ try{ if(window.EC_LANG
       <div class="luik-kop" role="button" tabindex="0"><span>🔧 Dossierbeheer</span> <button class="btn ghost sm" type="button" id="ek-log-btn" style="margin-left:4px;font-weight:600" onclick="_ekOpenLog()" data-nolog="1">📜 Projectlog</button><span class="luik-pijl" aria-hidden="true">▼</span></div>
       <div class="luik-body">
       <div class="sub" id="ek-oekene-sam" style="margin-bottom:10px;line-height:1.55;color:#1A1F2B"></div>
+      <div id="ek-acties" class="hidden" data-i18n-skip="1"></div>   <!-- v0.250.0: volgende actie + logboek -->
       <div id="ek-dossier-extra"></div>   <!-- v0.98.0: EAN + bekijk factuur, profieldata en info uit de mail (verhuisd uit het weggevallen blok «Je gegevens») -->
       <!-- v0.28.0 (Johan): partner (EPC) van dit dossier koppelen — hergebruikt rec.partner + /api/partners (enkel oekene) -->
       <div class="sub" id="ek-oekene-partner" style="display:none!important"></div>   <!-- v0.98.0 (Johan): partner-keuze weg uit het dossierbeheer -->
@@ -10656,6 +10658,48 @@ window._ekAmb=(function(){
   function start(){ var st=document.createElement('style'); st.textContent=CSS; document.head.appendChild(st); setInterval(tik, 700); tik(); }
   window._ekUitleg=function(k){ open(k||actief()||'resultaat'); };
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+</script>
+<script>
+/* ek.html v0.250.0 (Johan 03-12): VOLGENDE ACTIE + LOGBOEK (adviseur/manager, tab «🔧 Dossier»). */
+(function(){
+  function el(id){ return document.getElementById(id); }
+  function esc(x){ return String(x==null?'':x).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function tk(){ try{ return (typeof TOKEN!=='undefined' && TOKEN) || ''; }catch(e){ return ''; } }
+  function mag(){ try{ return !EK_KLANTVIEW && !!(EK_IS_OEKENE || EK_IS_ADV); }catch(e){ return false; } }
+  function dt(ts){ if(!ts) return ''; var d=new Date(ts), p=function(n){ return (n<10?'0':'')+n; }; return p(d.getDate())+'-'+p(d.getMonth()+1)+'-'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes()); }
+  async function hdr(){ var h={'Content-Type':'application/json'}; try{ if(typeof _ekAuthHeaders==='function') h=Object.assign(h, (await _ekAuthHeaders())||{}); }catch(e){} return h; }
+  var ST=null, GELADEN='', BEZIG=false, OK='';
+  function teken(){ var b=el('ek-acties'); if(!b) return; if(!ST){ b.innerHTML=''; return; }
+    var a=ST.open, arch=ST.archief||[];
+    var h='<div style="border:1px solid #DCE3EC;border-radius:12px;padding:12px 14px;margin:0 0 12px;background:#FBFCFE">'+
+      '<div style="font-weight:700;color:#1F3864;margin-bottom:8px">📝 Volgende actie</div>';
+    if(a) h+='<div style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="ek-act-af" title="Afgewerkt → naar het logboek" style="width:18px;height:18px;margin-top:2px;accent-color:#05B050;cursor:pointer">'+
+      '<div style="flex:1"><input id="ek-act-t" value="'+esc(a.tekst)+'" style="width:100%;font:inherit;padding:6px 8px;border:1px solid #D5DBE3;border-radius:8px"><div class="sub" style="margin-top:3px">'+esc(a.door||'')+' · '+dt(a.ts)+(a.bewerkt?(' · gewijzigd '+dt(a.bewerkt)):'')+'</div></div></div>';
+    else h+='<input id="ek-act-t" placeholder="+ volgende actie (Enter om te bewaren)…" style="width:100%;font:inherit;padding:6px 8px;border:1px dashed #C9D2DE;border-radius:8px">';
+    if(OK) h+='<div class="sub" style="color:#0a7d3c;margin-top:4px">✓ '+esc(OK)+'</div>';
+    h+='<div class="sub" style="margin-top:4px">Enter = bewaren · vinkje = afgewerkt (gaat naar het logboek), daarna typt u meteen de volgende actie.</div>';
+    h+='<details style="margin-top:10px"'+(arch.length?'':' hidden')+'><summary style="cursor:pointer;font-weight:600;color:#1F3864">📜 Logboek acties ('+arch.length+')</summary><div style="margin-top:6px">'+
+      arch.map(function(x){ return '<div style="padding:6px 0;border-top:1px solid #EEF1F5"><div style="font-size:13px'+(x.status==='geschrapt'?';text-decoration:line-through;color:#8A93A3':'')+'">'+(x.status==='geschrapt'?'✕ ':'✓ ')+esc(x.tekst)+'</div>'+
+        '<div class="sub">'+(x.status==='geschrapt'?'geschrapt ':'afgewerkt ')+dt(x.af_ts)+(x.af_door?(' door '+esc(x.af_door)):'')+' · gepland '+dt(x.ts)+(x.door?(' door '+esc(x.door)):'')+'</div></div>'; }).join('')+'</div></details></div>';
+    b.innerHTML=h;
+    var t=el('ek-act-t'); if(t){ t.onkeydown=function(e){ if(e.key==='Enter'){ e.preventDefault(); bewaar(t.value); } }; t.onblur=function(){ var v=String(t.value||'').trim(); if(v && v!==((ST.open&&ST.open.tekst)||'')) bewaar(v); }; }
+    var af=el('ek-act-af'); if(af) af.onclick=function(){ af.disabled=true; post({op:'af'}, 'afgewerkt: '+((ST.open&&ST.open.tekst)||''), true); };
+  }
+  async function post(body, ok, focus){ if(BEZIG) return; BEZIG=true;
+    try{ var r=await fetch(API+'/api/ek/actie',{method:'POST',headers:await hdr(),body:JSON.stringify(Object.assign({token:tk()},body))}); var j=await r.json().catch(function(){ return {}; });
+      if(!r.ok||!j.ok) throw new Error((j&&j.error)||('HTTP '+r.status)); ST={open:j.open||null, archief:j.archief||[]}; OK=ok||''; teken();
+      if(focus){ var t=el('ek-act-t'); if(t) t.focus(); } }
+    catch(e){ alert('Actie bewaren lukte niet: '+e.message); try{ teken(); }catch(e2){} }
+    finally{ BEZIG=false; } }
+  function bewaar(v){ v=String(v||'').trim(); if(!v) return; post({op:'zet',tekst:v}, 'bewaard'); }
+  async function laad(){ var t=tk(); if(!t||t==='nieuw') return; GELADEN=t;
+    try{ var r=await fetch(API+'/api/ek/acties?token='+encodeURIComponent(t),{headers:await hdr(),cache:'no-store'}); var j=await r.json().catch(function(){ return {}; });
+      if(!r.ok||!j.ok){ ST=null; teken(); return; } ST={open:j.open||null, archief:j.archief||[]}; teken(); }catch(e){} }
+  function lus(){ var b=el('ek-acties'); if(!b) return; var m=mag(); b.classList.toggle('hidden', !m); if(m && tk() && GELADEN!==tk()) laad(); }
+  setInterval(lus, 1500); setTimeout(lus, 800);
+  // ?tab=dossier → meteen de tab «🔧 Dossier»
+  try{ if(new URLSearchParams(location.search).get('tab')==='dossier'){ var n=0, iv=setInterval(function(){ n++; var p0=el('ek-stap-0'); if(window._ekStapZet && p0 && p0.style.display!=='none' && mag()){ window._ekStapZet(0); clearInterval(iv); } if(n>40) clearInterval(iv); }, 500); } }catch(e){}
 })();
 </script>
 </body>
