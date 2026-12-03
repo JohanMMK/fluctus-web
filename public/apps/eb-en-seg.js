@@ -1,4 +1,4 @@
-/* eb-en-seg.js v1.2.2 — Energie-Bezoek (zonnescan.html) EN: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
+/* eb-en-seg.js v1.2.3 — Energie-Bezoek (zonnescan.html) EN: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
    Gegenereerd uit /tmp/claude-0/ebi18n (tr1.py + tr2.py, bouw_seg.py). Zelfde formaat als en-ec-seg.js. */
 window.EC_EN_SEG = {
 "Start": "Start",
@@ -542,7 +542,31 @@ window.EC_EN_SEG = {
 "✗ Het controlecijfer van dit EAN klopt niet: er zit een typ- of leesfout in.": "✗ The check digit of this EAN does not match: there is a typing or reading error.",
 "Tip: neem de foto's eerst met de camera van uw gsm en kies ze daarna samen uit uw fotobibliotheek. Alle pagina's van de factuur mogen mee (max. {#}).": "Tip: first take the photos with your phone camera, then select them together from your photo library. All pages of the invoice may be included (max. {#}).",
 "＋ Nog een foto": "＋ Another photo",
-"✓ {#} opladen": "✓ Upload {#}"
+"✓ {#} opladen": "✓ Upload {#}",
+"🏢 Bedrijf & contact": "🏢 Company & contact",
+"🔎 Bedrijf op deze plek zoeken": "🔎 Find the company at this location",
+"🔎 KBO": "🔎 CBE",
+"Gegevens uit de KBO": "Data from the CBE",
+"👤 Contactpersoon": "👤 Contact person",
+"Dhr.": "Mr",
+"Mevr.": "Ms",
+"Bedrijfsnaam": "Company name",
+"BTW-nummer (BE{#}…)": "VAT number (BE{#}…)",
+"Adres van het bedrijf": "Company address",
+"Telefoon bedrijf": "Company phone",
+"Website": "Website",
+"Voornaam": "First name",
+"Naam": "Last name",
+"GSM / telefoon": "Mobile / phone",
+"Welk bedrijf in de KBO? (BTW)": "Which company in the CBE? (VAT)",
+"⏳ KBO raadplegen…": "⏳ Checking the CBE…",
+"⏳ Bedrijf zoeken op deze plek…": "⏳ Looking for the company at this location…",
+"✗ Geef een geldig BTW-nummer in.": "✗ Enter a valid VAT number.",
+"✗ Niet gevonden in de KBO.": "✗ Not found in the CBE.",
+"✗ KBO niet bereikbaar.": "✗ CBE unreachable.",
+"✗ Zoeken lukte niet.": "✗ The search failed.",
+"Geen bedrijf gevonden op deze plek. Typ de naam en zoek opnieuw.": "No company found at this location. Type the name and search again.",
+"⚠ Op {#} m van het vizier — controleer of dit het juiste bedrijf is.": "⚠ {#} m from the crosshair — check that this is the right company."
 };
 window.EC_EN_FN = [
   [new RegExp("^staat klaar in Energie-Compas \\((.+)\\)\\.$"), function (m) { return "is ready in Energie-Compas (\\1).".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
@@ -550,5 +574,10 @@ window.EC_EN_FN = [
   [new RegExp("^\u23f3 Project (.+) openen\u2026$"), function (m) { return "\u23f3 Opening project \\1\u2026".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
   [new RegExp("^(\\d+) gebouwen samen, per gebouw: (.+)$"), function (m) { return "\\1 buildings together, per building: \\2".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
   [new RegExp("^Zone toegevoegd: (.+) kWp \u2014 (.+) kWp in totaal$"), function (m) { return "Zone added: \\1 kWp \u2014 \\2 kWp in total".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
+  [new RegExp("^\ud83c\udfe2 (.+) uit de Lead Generator \u2014 zet het vizier op het gebouw en bevestig\\.$"), function (m) { return "\ud83c\udfe2 \\1 from the Lead Generator \u2014 put the crosshair on the building and confirm.".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
+  [new RegExp("^\u2713 KBO: (.+)$"), function (m) { return "\u2713 CBE: \\1".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
+  [new RegExp("^\u2713 Bewaard op dossier (.+)$"), function (m) { return "\u2713 Saved to file \\1".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
+  [new RegExp("^\u2713 Gevonden: (.+)$"), function (m) { return "\u2713 Found: \\1".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
+  [new RegExp("^\u2717 Niet bewaard: (.*)$"), function (m) { return "\u2717 Not saved: \\1".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
   [/^Jaar \d+: /, function (m, H) { var t = m.input; t = t.split("Jaar ").join("Year "); t = t.split(" u ").join(" h "); t = t.split(" u)").join(" h)"); t = t.split("venster:").join("window:"); t = t.split("kWh per laaddag").join("kWh per charging day"); return t.replace(/[-−+]?\d+(?:[.,]\d+)*/g, function (x) { return H.num(x); }); }]
 ];

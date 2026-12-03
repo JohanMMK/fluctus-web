@@ -1,4 +1,4 @@
-/* eb-fr-seg.js v1.2.2 — Energie-Bezoek (zonnescan.html) FR: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
+/* eb-fr-seg.js v1.2.3 — Energie-Bezoek (zonnescan.html) FR: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
    Gegenereerd uit /tmp/claude-0/ebi18n (tr1.py + tr2.py, bouw_seg.py). Zelfde formaat als fr-ec-seg.js. */
 window.EC_FR_SEG = {
 "Start": "Accueil",
@@ -542,7 +542,31 @@ window.EC_FR_SEG = {
 "✗ Het controlecijfer van dit EAN klopt niet: er zit een typ- of leesfout in.": "✗ Le chiffre de contrôle de cet EAN ne correspond pas : il y a une faute de frappe ou de lecture.",
 "Tip: neem de foto's eerst met de camera van uw gsm en kies ze daarna samen uit uw fotobibliotheek. Alle pagina's van de factuur mogen mee (max. {#}).": "Astuce : prenez d’abord les photos avec l’appareil photo de votre GSM, puis sélectionnez-les ensemble dans votre photothèque. Toutes les pages de la facture peuvent être jointes (max. {#}).",
 "＋ Nog een foto": "＋ Encore une photo",
-"✓ {#} opladen": "✓ Envoyer {#}"
+"✓ {#} opladen": "✓ Envoyer {#}",
+"🏢 Bedrijf & contact": "🏢 Entreprise & contact",
+"🔎 Bedrijf op deze plek zoeken": "🔎 Chercher l’entreprise à cet endroit",
+"🔎 KBO": "🔎 BCE",
+"Gegevens uit de KBO": "Données de la BCE",
+"👤 Contactpersoon": "👤 Personne de contact",
+"Dhr.": "M.",
+"Mevr.": "Mme",
+"Bedrijfsnaam": "Nom de l’entreprise",
+"BTW-nummer (BE{#}…)": "Numéro de TVA (BE{#}…)",
+"Adres van het bedrijf": "Adresse de l’entreprise",
+"Telefoon bedrijf": "Téléphone de l’entreprise",
+"Website": "Site web",
+"Voornaam": "Prénom",
+"Naam": "Nom",
+"GSM / telefoon": "GSM / téléphone",
+"Welk bedrijf in de KBO? (BTW)": "Quelle entreprise dans la BCE ? (TVA)",
+"⏳ KBO raadplegen…": "⏳ Consultation de la BCE…",
+"⏳ Bedrijf zoeken op deze plek…": "⏳ Recherche de l’entreprise à cet endroit…",
+"✗ Geef een geldig BTW-nummer in.": "✗ Saisissez un numéro de TVA valide.",
+"✗ Niet gevonden in de KBO.": "✗ Introuvable dans la BCE.",
+"✗ KBO niet bereikbaar.": "✗ BCE injoignable.",
+"✗ Zoeken lukte niet.": "✗ La recherche a échoué.",
+"Geen bedrijf gevonden op deze plek. Typ de naam en zoek opnieuw.": "Aucune entreprise trouvée à cet endroit. Tapez le nom et cherchez à nouveau.",
+"⚠ Op {#} m van het vizier — controleer of dit het juiste bedrijf is.": "⚠ À {#} m du viseur — vérifiez qu’il s’agit de la bonne entreprise."
 };
 window.EC_FR_FN = [
   [new RegExp("^staat klaar in Energie-Compas \\((.+)\\)\\.$"), function (m) { return "est pr\u00eat dans Energie-Compas (\\1).".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
@@ -550,5 +574,10 @@ window.EC_FR_FN = [
   [new RegExp("^\u23f3 Project (.+) openen\u2026$"), function (m) { return "\u23f3 Ouverture du projet \\1\u2026".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
   [new RegExp("^(\\d+) gebouwen samen, per gebouw: (.+)$"), function (m) { return "\\1 b\u00e2timents ensemble, par b\u00e2timent : \\2".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
   [new RegExp("^Zone toegevoegd: (.+) kWp \u2014 (.+) kWp in totaal$"), function (m) { return "Zone ajout\u00e9e : \\1 kWc \u2014 \\2 kWc au total".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
+  [new RegExp("^\ud83c\udfe2 (.+) uit de Lead Generator \u2014 zet het vizier op het gebouw en bevestig\\.$"), function (m) { return "\ud83c\udfe2 \\1 depuis le Lead Generator \u2014 placez le viseur sur le b\u00e2timent et confirmez.".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
+  [new RegExp("^\u2713 KBO: (.+)$"), function (m) { return "\u2713 BCE : \\1".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
+  [new RegExp("^\u2713 Bewaard op dossier (.+)$"), function (m) { return "\u2713 Enregistr\u00e9 dans le dossier \\1".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
+  [new RegExp("^\u2713 Gevonden: (.+)$"), function (m) { return "\u2713 Trouv\u00e9 : \\1".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
+  [new RegExp("^\u2717 Niet bewaard: (.*)$"), function (m) { return "\u2717 Non enregistr\u00e9 : \\1".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
   [/^Jaar \d+: /, function (m, H) { var t = m.input; t = t.split("Jaar ").join("Ann\u00e9e "); t = t.split(" u ").join(" h "); t = t.split(" u)").join(" h)"); t = t.split("venster:").join("fen\u00eatre :"); t = t.split("kWh per laaddag").join("kWh par jour de recharge"); return t.replace(/[-−+]?\d+(?:[.,]\d+)*/g, function (x) { return H.num(x); }); }]
 ];
