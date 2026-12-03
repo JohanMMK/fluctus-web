@@ -1,4 +1,4 @@
-/* eb-fr-seg.js v1.2.4 — Energie-Bezoek (zonnescan.html) FR: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
+/* eb-fr-seg.js v1.2.5 — Energie-Bezoek (zonnescan.html) FR: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
    Gegenereerd uit /tmp/claude-0/ebi18n (tr1.py + tr2.py, bouw_seg.py). Zelfde formaat als fr-ec-seg.js. */
 window.EC_FR_SEG = {
 "Start": "Accueil",
@@ -557,6 +557,27 @@ window.EC_FR_SEG = {
 "Maatschappelijke zetel (KBO)": "Siège social (BCE)",
 "📍 Installatie-adres": "📍 Adresse d’installation",
 "Straat nr, postcode gemeente van de site": "Rue n°, code postal commune du site",
+"📄 Uw afrekening naast een dynamisch contract": "📄 Votre facture de régularisation face à un contrat dynamique",
+"Periode": "Période",
+"afname": "prélèvement",
+"Huidige leverancier": "Fournisseur actuel",
+"Dynamisch contract": "Contrat dynamique",
+"Energiekost": "Coût de l’énergie",
+"Netkosten, heffingen en certificaten": "Coûts de réseau, taxes et certificats",
+"Totaal excl. btw": "Total hors TVA",
+"Per MWh, all-in": "Par MWh, tout compris",
+"Met een dynamisch contract had u over deze periode ±": "Avec un contrat dynamique, vous auriez payé sur cette période ±",
+"minder betaald.": "de moins.",
+"Uw huidig contract was over deze periode ±": "Sur cette période, votre contrat actuel était ±",
+"goedkoper: uw energieprijs is scherp.": "moins cher : votre prix de l’énergie est compétitif.",
+"Het verschil zit enkel in de energieprijs. Netkosten, heffingen en certificaten zijn in beide kolommen gelijk.": "La différence porte uniquement sur le prix de l’énergie. Les coûts de réseau, taxes et certificats sont identiques dans les deux colonnes.",
+"📈 Berekend met een standaardprofiel (industrieel met zomerreces). Voor úw cijfers: laad uw kwartierprofiel op of geef toestemming om het bij de netbeheerder in te zien.": "📈 Calculé avec un profil standard (industriel avec congé d’été). Pour vos chiffres : chargez votre profil quart-horaire ou autorisez-nous à le consulter auprès du gestionnaire de réseau.",
+"De energie van uw afrekening naast wat een dynamisch contract over dezelfde periode gekost zou hebben, voor hetzelfde verbruik. Excl. btw.": "L’énergie de votre facture de régularisation face à ce qu’un contrat dynamique aurait coûté sur la même période, pour la même consommation. Hors TVA.",
+"Spotprijs per kwartier, gewogen met een standaardprofiel (industrieel met zomerreces): gemiddeld ± € {#} / MWh, plus ± € {#} / MWh opslag en € {#} vaste kost per maand.": "Prix spot par quart d’heure, pondéré par un profil standard (industriel avec congé d’été) : en moyenne ± € {#} / MWh, plus ± € {#} / MWh de majoration et € {#} de frais fixes par mois.",
+"Spotprijs per kwartier, gewogen met uw gemeten profiel: gemiddeld ± € {#} / MWh, plus ± € {#} / MWh opslag en € {#} vaste kost per maand.": "Prix spot par quart d’heure, pondéré par votre profil mesuré : en moyenne ± € {#} / MWh, plus ± € {#} / MWh de majoration et € {#} de frais fixes par mois.",
+"Geen advies": "Pas de conseil",
+"Wij raden geen leverancier aan. Dit is een vergelijking op dezelfde periode. Vraagt de klant een contact, dan kan de adviseur het adres van een andere adviseur doorgeven.": "Nous ne recommandons aucun fournisseur. Il s’agit d’une comparaison sur la même période. Si le client souhaite un contact, le conseiller peut transmettre l’adresse d’un autre conseiller.",
+"wagenpark invullen": "compléter le parc de véhicules",
 "Telefoon bedrijf": "Téléphone de l’entreprise",
 "Website": "Site web",
 "Voornaam": "Prénom",

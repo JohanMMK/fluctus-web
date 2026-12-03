@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!-- ============================================================
      ENERGIE-COMPAS — ZONNESCAN  v3.10.1  (02-12-2026, Johan)
+     v3.13.0 (03-12-2026): FACTUURVERGELIJKING ZELFDE PERIODE in Conclusie — zodra er een afrekening is (en de klant geen klant is van een
+       partnerleverancier): periode, MWh, huidige leverancier vs dynamisch contract, kosten all-in, verschil enkel op de energieprijs.
+       Zonder gemeten profiel: standaardprofiel industrieel met zomerreces + advies profiel opladen / toestemming. Server ≥ 15.524.0.
      v3.12.0 (03-12-2026): TWEE ADRESSEN — 🏛 officieel adres klant (rechtspersoon, KBO-zetel; «🔎 KBO» vult het) en 📍 installatie-adres
        (de site: Google-zoekresultaat, bevestigde locatie of ?adres= uit de Lead Generator; ?adreso= = officieel). Server ≥ 15.523.0.
      v3.11.0: BEDRIJF & CONTACT in de tab Locatie — «🔎 Bedrijf op deze plek zoeken» (Google, zoals de Lead Generator) + BTW via KBO (zoeken op naam
@@ -182,7 +185,7 @@
     (function(){ var q = ''; try { q = (new URLSearchParams(location.search).get('lang') || '').toLowerCase(); } catch (e) {}
       var l = q; if (!l) { try { l = (localStorage.getItem('EB_LANG') || '').toLowerCase(); } catch (e) {} }
       if (l !== 'fr' && l !== 'en') l = 'nl'; window.EB_LANG = window.EC_LANG = l;
-      if (l !== 'nl') document.write('<script src="/apps/eb-' + l + '-seg.js?v=1.2.4"><\/script><script src="/apps/i18n-ec.js?v=0.3.1"><\/script>'); })();
+      if (l !== 'nl') document.write('<script src="/apps/eb-' + l + '-seg.js?v=1.2.5"><\/script><script src="/apps/i18n-ec.js?v=0.3.1"><\/script>'); })();
   </script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <style>
@@ -244,6 +247,12 @@
     .kaartje h2 .n{display:inline-flex;width:22px;height:22px;border-radius:50%;background:var(--navy);color:#fff;font-size:12px;align-items:center;justify-content:center;flex:0 0 22px;}
     .sub{font-size:12px;color:var(--grijs);line-height:1.45;}
     .kp5{display:flex;flex-direction:column;gap:10px;}
+    .cv{margin-top:12px;padding:12px 14px;border:1px solid #DCE5F2;border-radius:14px;background:#fff} .cv h3{margin:0 0 4px;font-size:15px;color:#1F3864}
+    .cvt{width:100%;border-collapse:collapse;margin-top:8px;font-size:13.5px} .cvt th{text-align:right;font-size:12px;color:#5b6b85;font-weight:700;padding:4px 0 4px 8px} .cvt th:first-child{text-align:left}
+    .cvt td{padding:5px 0 5px 8px;border-top:1px solid #EEF2F8;text-align:right;white-space:nowrap} .cvt td:first-child{text-align:left;white-space:normal;padding-left:0;color:#3b4a63}
+    .cvt tr.tot td{font-weight:800;color:#1F3864} .cvt tr.mwh td{font-size:12.5px;color:#5b6b85}
+    .cvv{margin-top:8px;padding:8px 10px;border-radius:10px;background:#F4F7FB;font-size:13.5px} .cvv.g{background:#E9F7EF;color:#0a6b34}
+    .cvp{margin-top:8px;padding:8px 10px;border-radius:10px;background:#FFF7E6;color:#8a5a00;font-size:12.5px}
     .kp5 .t{display:flex;align-items:center;gap:14px;background:#fff;border:1px solid var(--lijn);border-radius:16px;padding:12px 14px;}
     .kp5 .ic{flex:0 0 52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:26px;background:#EAF0F8;}
     .kp5 .g .ic{background:#E5F4EA;}
@@ -1730,10 +1739,36 @@
       var o = $('fx-opnieuw'); if (o) o.onclick = function(){ BT.fout = null; BT.sig = null; renderFlex(); };
       $('fx-af').onclick = function(){ afrekeningVragen('fx-m'); setTimeout(function(){ var f = $('af-mail'); if (f && f.scrollIntoView) f.scrollIntoView({ block: 'center' }); }, 80); };
     }
+    // ------------------------------------------------------------ v3.13.0 FACTUURVERGELIJKING ZELFDE PERIODE (afrekening vs dynamisch contract)
+    //   Server ≥ 15.524.0 beslist: enkel bij een opgeladen afrekening en niet bij een partnerleverancier. Verschil enkel op de
+    //   energieprijs; netkosten, heffingen en certificaten zijn identiek → kosten all-in beschreven. Geen leveranciersadvies.
+    var CV = { pid: null, d: null, t: 0, bezig: false };
+    function cvHaal(){ var pid = pidNu(); if (!pid || CV.bezig || (CV.pid === pid && Date.now() - CV.t < 60000)) return; CV.bezig = true;
+      api('/api/bezoek/contractvergelijking?project_id=' + encodeURIComponent(pid)).then(function(j){ CV = { pid: pid, d: j, t: Date.now(), bezig: false }; if (TAB === 'b-concl') renderConclusie(); })
+        .catch(function(){ CV.bezig = false; CV.t = Date.now(); CV.pid = pid; }); }
+    function cvDatum(x){ var m = String(x || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '/' + m[2] + '/' + m[1] : '–'; }
+    function cvHtml(){ var j = CV.d; if (!j || !j.ok || CV.pid !== pidNu()) return '';
+      var nu = j.nu, dy = j.dyn, v = j.verschil, lev = j.leverancier;
+      var h = '<div class="cv"><h3>📄 Uw afrekening naast een dynamisch contract</h3>' +
+        '<div class="sub">Periode <b>' + cvDatum(j.periode.van) + ' – ' + cvDatum(j.periode.tot) + '</b> · <b>' + nf(j.mwh, 1) + ' MWh</b> afname</div>' +
+        '<table class="cvt"><tr><th></th><th>' + (lev ? '<span data-i18n-skip="1">' + esc(lev) + '</span>' : 'Huidige leverancier') + '</th><th>Dynamisch contract</th></tr>' +
+        '<tr><td>Energiekost</td><td>' + eur(nu.energie) + '</td><td>' + eur(dy.energie) + '</td></tr>' +
+        '<tr><td>Netkosten, heffingen en certificaten</td><td>' + eur(nu.overig) + '</td><td>' + eur(dy.overig) + '</td></tr>' +
+        '<tr class="tot"><td>Totaal excl. btw</td><td>' + eur(nu.allin) + '</td><td>' + eur(dy.allin) + '</td></tr>' +
+        '<tr class="mwh"><td>Per MWh, all-in</td><td>' + eur(nu.allin_eur_mwh) + '</td><td>' + eur(dy.allin_eur_mwh) + '</td></tr></table>';
+      h += v > 0 ? '<div class="cvv g">Met een dynamisch contract had u over deze periode ± <b>' + eur(v) + '</b> minder betaald.</div>'
+                 : '<div class="cvv">Uw huidig contract was over deze periode ± <b>' + eur(-v) + '</b> goedkoper: uw energieprijs is scherp.</div>';
+      h += '<div class="sub" style="margin-top:6px">Het verschil zit enkel in de energieprijs. Netkosten, heffingen en certificaten zijn in beide kolommen gelijk.</div>';
+      if (j.advies_profiel) h += '<div class="cvp">📈 Berekend met een standaardprofiel (industrieel met zomerreces). Voor úw cijfers: laad uw kwartierprofiel op of geef toestemming om het bij de netbeheerder in te zien.</div>';
+      h += info('cv', dl([
+        ['Wat', 'De energie van uw afrekening naast wat een dynamisch contract over dezelfde periode gekost zou hebben, voor hetzelfde verbruik. Excl. btw.'],
+        ['Dynamisch contract', 'Spotprijs per kwartier, gewogen met ' + (j.advies_profiel ? 'een standaardprofiel (industrieel met zomerreces)' : 'uw gemeten profiel') + ': gemiddeld ± ' + eur(dy.spot_eur_mwh) + ' / MWh, plus ± ' + eur(dy.opslag_eur_mwh) + ' / MWh opslag en ' + eur(dy.vast_eur_maand) + ' vaste kost per maand.'],
+        ['Geen advies', 'Wij raden geen leverancier aan. Dit is een vergelijking op dezelfde periode. Vraagt de klant een contact, dan kan de adviseur het adres van een andere adviseur doorgeven.']]));
+      return h + '</div>'; }
     function renderConclusie(){
       var el = $('concl'); if (!el) return;
       if (!R){ el.innerHTML = '<div class="nav" style="padding:0"><button class="knop p groot" type="button" data-naar="b-pv">☀️ Eerst de zonnescan</button></div>'; return; }
-      if (TAB === 'b-concl'){ teaserHaal(null); battHaal(); }
+      if (TAB === 'b-concl'){ teaserHaal(null); battHaal(); cvHaal(); }
       var K = ET.kpi, bez = !K, n2 = function(x){ return nf(x, 2); }, vl = somVloot() > 0;
       var tegel = function(ic, groot, eenheid, sub, g){ return '<div class="t' + (g ? ' g' : '') + (bez ? ' ld' : '') + '"><div class="ic">' + ic + '</div><div class="w"><b>' + groot + (eenheid ? '<small>' + eenheid + '</small>' : '') + '</b><span>' + sub + '</span></div></div>'; };
       var h = '<div class="kp5">';
@@ -1750,6 +1785,7 @@
       }
       h += battTegel();   // v3.2.0
       h += '</div>';
+      h += cvHtml();   // v3.13.0
       if ((ET.fout && !ET.bezig) || (BT.fout && !BT.bezig)) h += '<button class="knop groot" type="button" id="kp-opnieuw" style="margin-top:10px;width:100%">↻ Opnieuw</button>';
       h += '<div class="aanv" style="margin-top:12px;font-size:14px"><b>Wilt u meer? Dan gaan we langs de boekhouding.</b> Met uw afrekening worden de € per MWh, de kost per kilometer en de juiste batterij úw cijfers in plaats van een schatting.</div>';   // v3.2.0
       h += '<div class="nav" style="padding:12px 0 0;flex-direction:column"><button class="knop p groot" type="button" id="kp-af">📧 Afrekening opvragen bij de boekhouder</button><button class="knop groot" type="button" data-naar="b-ec">📄 Energie-Compas: dossier</button></div><div class="sub" id="kp-m" style="margin-top:6px">' + (BL_M || '') + '</div>';   // v2.13.0

@@ -1,4 +1,4 @@
-/* eb-en-seg.js v1.2.4 — Energie-Bezoek (zonnescan.html) EN: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
+/* eb-en-seg.js v1.2.5 — Energie-Bezoek (zonnescan.html) EN: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
    Gegenereerd uit /tmp/claude-0/ebi18n (tr1.py + tr2.py, bouw_seg.py). Zelfde formaat als en-ec-seg.js. */
 window.EC_EN_SEG = {
 "Start": "Start",
@@ -557,6 +557,27 @@ window.EC_EN_SEG = {
 "Maatschappelijke zetel (KBO)": "Registered office (CBE)",
 "📍 Installatie-adres": "📍 Installation address",
 "Straat nr, postcode gemeente van de site": "Street no., postcode town of the site",
+"📄 Uw afrekening naast een dynamisch contract": "📄 Your annual statement next to a dynamic contract",
+"Periode": "Period",
+"afname": "offtake",
+"Huidige leverancier": "Current supplier",
+"Dynamisch contract": "Dynamic contract",
+"Energiekost": "Energy cost",
+"Netkosten, heffingen en certificaten": "Grid costs, levies and certificates",
+"Totaal excl. btw": "Total excl. VAT",
+"Per MWh, all-in": "Per MWh, all-in",
+"Met een dynamisch contract had u over deze periode ±": "With a dynamic contract you would have paid ±",
+"minder betaald.": "less over this period.",
+"Uw huidig contract was over deze periode ±": "Over this period your current contract was ±",
+"goedkoper: uw energieprijs is scherp.": "cheaper: your energy price is sharp.",
+"Het verschil zit enkel in de energieprijs. Netkosten, heffingen en certificaten zijn in beide kolommen gelijk.": "The difference is only in the energy price. Grid costs, levies and certificates are the same in both columns.",
+"📈 Berekend met een standaardprofiel (industrieel met zomerreces). Voor úw cijfers: laad uw kwartierprofiel op of geef toestemming om het bij de netbeheerder in te zien.": "📈 Calculated with a standard profile (industrial with summer shutdown). For your own figures: upload your quarter-hour profile or give consent to view it at the grid operator.",
+"De energie van uw afrekening naast wat een dynamisch contract over dezelfde periode gekost zou hebben, voor hetzelfde verbruik. Excl. btw.": "The energy on your annual statement next to what a dynamic contract would have cost over the same period, for the same consumption. Excl. VAT.",
+"Spotprijs per kwartier, gewogen met een standaardprofiel (industrieel met zomerreces): gemiddeld ± € {#} / MWh, plus ± € {#} / MWh opslag en € {#} vaste kost per maand.": "Spot price per quarter hour, weighted with a standard profile (industrial with summer shutdown): on average ± € {#} / MWh, plus ± € {#} / MWh mark-up and € {#} fixed fee per month.",
+"Spotprijs per kwartier, gewogen met uw gemeten profiel: gemiddeld ± € {#} / MWh, plus ± € {#} / MWh opslag en € {#} vaste kost per maand.": "Spot price per quarter hour, weighted with your measured profile: on average ± € {#} / MWh, plus ± € {#} / MWh mark-up and € {#} fixed fee per month.",
+"Geen advies": "No advice",
+"Wij raden geen leverancier aan. Dit is een vergelijking op dezelfde periode. Vraagt de klant een contact, dan kan de adviseur het adres van een andere adviseur doorgeven.": "We do not recommend any supplier. This is a comparison over the same period. If the customer asks for a contact, the adviser can pass on the address of another adviser.",
+"wagenpark invullen": "fill in the fleet",
 "Telefoon bedrijf": "Company phone",
 "Website": "Website",
 "Voornaam": "First name",
