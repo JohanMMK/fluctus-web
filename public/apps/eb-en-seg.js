@@ -1,4 +1,4 @@
-/* eb-en-seg.js v1.2.5 — Energie-Bezoek (zonnescan.html) EN: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
+/* eb-en-seg.js v1.2.6 — Energie-Bezoek (zonnescan.html) EN: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
    Gegenereerd uit /tmp/claude-0/ebi18n (tr1.py + tr2.py, bouw_seg.py). Zelfde formaat als en-ec-seg.js. */
 window.EC_EN_SEG = {
 "Start": "Start",
@@ -578,6 +578,12 @@ window.EC_EN_SEG = {
 "Geen advies": "No advice",
 "Wij raden geen leverancier aan. Dit is een vergelijking op dezelfde periode. Vraagt de klant een contact, dan kan de adviseur het adres van een andere adviseur doorgeven.": "We do not recommend any supplier. This is a comparison over the same period. If the customer asks for a contact, the adviser can pass on the address of another adviser.",
 "wagenpark invullen": "fill in the fleet",
+"📇 Uit mijn contacten": "📇 From my contacts",
+"💾 Bewaar in mijn contacten": "💾 Save to my contacts",
+"Contact ophalen uit de contacten van dit toestel (of een .vcf-bestand)": "Take a contact from this device (or a .vcf file)",
+"Dit contact bewaren in de contacten van dit toestel": "Save this contact on this device",
+"Vul eerst een naam of bedrijf in.": "First enter a name or company.",
+"✓ Contactkaart gedownload — open ze om ze in uw contacten te bewaren.": "✓ Contact card downloaded — open it to save it to your contacts.",
 "Telefoon bedrijf": "Company phone",
 "Website": "Website",
 "Voornaam": "First name",
@@ -602,6 +608,7 @@ window.EC_EN_FN = [
   [new RegExp("^\ud83c\udfe2 (.+) uit de Lead Generator \u2014 zet het vizier op het gebouw en bevestig\\.$"), function (m) { return "\ud83c\udfe2 \\1 from the Lead Generator \u2014 put the crosshair on the building and confirm.".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
   [new RegExp("^\u2713 KBO: (.+)$"), function (m) { return "\u2713 CBE: \\1".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
   [new RegExp("^\u2713 Bewaard op dossier (.+)$"), function (m) { return "\u2713 Saved to file \\1".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
+  [new RegExp("^\u2713 Contact overgenomen: (.+)$"), function (m) { return "\u2713 Contact taken over: \\1".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
   [new RegExp("^\u2713 Gevonden: (.+)$"), function (m) { return "\u2713 Found: \\1".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
   [new RegExp("^\u2717 Niet bewaard: (.*)$"), function (m) { return "\u2717 Not saved: \\1".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
   [/^Jaar \d+: /, function (m, H) { var t = m.input; t = t.split("Jaar ").join("Year "); t = t.split(" u ").join(" h "); t = t.split(" u)").join(" h)"); t = t.split("venster:").join("window:"); t = t.split("kWh per laaddag").join("kWh per charging day"); return t.replace(/[-−+]?\d+(?:[.,]\d+)*/g, function (x) { return H.num(x); }); }]
