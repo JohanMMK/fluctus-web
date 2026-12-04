@@ -1948,3 +1948,27 @@ window.EC_EN_SEG["Terugverdientijd uit het financieel plan over {#} jaar: inflat
 window.EC_EN_SEG["Het belastingvoordeel van de investeringsaftrek zit erin."] = "The tax benefit of the investment deduction is included.";
 window.EC_EN_SEG["Ze is dus niet gelijk aan investering ÷ besparing van jaar {#}."] = "So it is not the same as investment ÷ year-{#} savings.";
 window.EC_EN_SEG["Besparing per jaar = jaar {#}, op de marktprijzen van de voorbije {#} maanden."] = "Saving per year = year {#}, at the market prices of the past {#} months.";
+
+// v1.0.45 (2026-12-04): «Why grid costs are rising» + note ¹ (klantrapport 0.127.0, A4 1.12.1, server 15.527.0)
+window.EC_EN_SEG["De netkosten stijgen door de investeringsplannen van Elia en Fluvius, zie het financieel plan."] = "Grid costs rise because of the investment plans of Elia and Fluvius, see the financial plan.";
+window.EC_EN_SEG["Waarom de netkosten stijgen"] = "Why grid costs are rising";
+window.EC_EN_SEG["Ons financieel plan rekent met netkosten die {#} % per jaar sneller stijgen dan de inflatie, en die in {#} verdubbelen, bij de start van de nieuwe tariefperiode."] = "Our financial plan assumes grid costs that rise {#} % per year faster than inflation, and that double in {#}, at the start of the new tariff period.";
+window.EC_EN_SEG["Ons financieel plan rekent met netkosten die {#} % per jaar sneller stijgen dan de inflatie."] = "Our financial plan assumes grid costs that rise {#} % per year faster than inflation.";
+window.EC_EN_SEG["Waarom we een forse stijging verwachten:"] = "Why we expect a sharp increase:";
+window.EC_EN_SEG["Transmissie (Elia)"] = "Transmission (Elia)";
+window.EC_EN_SEG["Distributie (Fluvius)"] = "Distribution (Fluvius)";
+window.EC_EN_SEG["Nettarieven die afhangen van het uur"] = "Grid tariffs that depend on the time of day";
+window.EC_EN_SEG["De CREG berekent dat de transmissietarieven tussen {#} en {#} met {#} à {#} % stijgen, en daarna nog met {#} à {#} %: meer dan een verdubbeling tegen {#}."] = "The CREG calculates that between {#} and {#} transmission tariffs rise by {#} to {#} %, and then by another {#} to {#} %: more than a doubling by {#}.";
+window.EC_EN_SEG["Dat volgt uit het investeringsplan van Elia van ± € {#} miljard."] = "This follows from Elia’s investment plan of ± € {#} billion.";
+window.EC_EN_SEG["Fluvius investeert tot {#} ± € {#} miljard in de netten, {#} % meer dan het vorige decennium, met extra middenspanning omdat bedrijven elektrificeren en het net op meer plaatsen vol zit."] = "Up to {#}, Fluvius invests ± € {#} billion in the grids, {#} % more than the previous decade, with extra medium voltage because companies are electrifying and the grid is full in more and more places.";
+window.EC_EN_SEG["De tarieven voor {#}–{#} dekken dat niet volledig. De inhaalbeweging volgt vanaf {#}."] = "The {#}–{#} tariffs do not fully cover this. The catch-up follows from {#}.";
+window.EC_EN_SEG["De Vlaamse Nutsregulator onderzoekt een capaciteitstarief waarbij pieken op drukke momenten zwaarder doorwegen."] = "The Flemish regulator (Vlaamse Nutsregulator) is studying a capacity tariff in which peaks at busy times weigh more heavily.";
+window.EC_EN_SEG["Fluvius stelde al tijdsblokken voor, waarbij pieken tussen {#} en {#} u ({m}–{m}) minder meetellen."] = "Fluvius has already proposed time blocks, in which peaks between {#} and {#} h ({m}–{m}) count less.";
+window.EC_EN_SEG["Brussel voert een tijdsafhankelijk nettarief in vanaf {#}."] = "Brussels introduces a time-dependent grid tariff from {#}.";
+window.EC_EN_SEG["Dat zit nog niet in deze berekening: een batterij die je piek en je verbruik verschuift, haalt daar extra voordeel uit."] = "This is not yet included in this calculation: a battery that shifts your peak and your consumption gains extra from it.";
+window.EC_EN_SEG["De verdubbeling in {#} is een scenario dat deze evoluties samenneemt."] = "The doubling in {#} is a scenario that combines these developments.";
+window.EC_EN_SEG["Hoe sneller de netkosten stijgen, hoe meer een batterij die je piek verlaagt en je verbruik verschuift, waard wordt."] = "The faster grid costs rise, the more a battery that lowers your peak and shifts your consumption is worth.";
+window.EC_EN_SEG["Bronnen"] = "Sources";
+window.EC_EN_SEG["{#}. CREG, advies over het Federaal Ontwikkelingsplan van Elia {#}–{#} ({m} {#}): verwachte stijging van de transmissietarieven."] = "{#}. CREG, opinion on Elia’s Federal Development Plan {#}–{#} ({m} {#}): expected increase in transmission tariffs.";
+window.EC_EN_SEG["{#}. Fluvius, investeringsplan {#}–{#} (± € {#} miljard) en de update {#}–{#} (extra middenspanning); advies van de SERV van {#} {m} {#}."] = "{#}. Fluvius, investment plan {#}–{#} (± € {#} billion) and the {#}–{#} update (extra medium voltage); SERV opinion of {#} {m} {#}.";
+window.EC_EN_SEG["{#}. Fluvius, vervolgonderzoek naar tijdsafhankelijke tarieven ({m} {#}), en het standpunt van de Vlaamse Nutsregulator ({m} {#})."] = "{#}. Fluvius, follow-up study on time-dependent tariffs ({m} {#}), and the position of the Flemish regulator ({m} {#}).";

@@ -1695,3 +1695,27 @@ window.EC_FR_SEG["investering €{#}k"] = "investissement €{#}k";
 window.EC_FR_SEG["investering €{#}k incl. laadpalen"] = "investissement €{#}k bornes incluses";
 window.EC_FR_SEG["rendement {#} %"] = "rendement {#} %";
 window.EC_FR_SEG["Terugverdiend"] = "Rentabilisé";
+
+// v1.4.28 (2026-12-04): «Waarom de netkosten stijgen» + noot ¹ (klantrapport 0.127.0, A4 1.12.1, server 15.527.0)
+window.EC_FR_SEG["De netkosten stijgen door de investeringsplannen van Elia en Fluvius, zie het financieel plan."] = "Les coûts de réseau augmentent en raison des plans d’investissement d’Elia et de Fluvius, voir le plan financier.";
+window.EC_FR_SEG["Waarom de netkosten stijgen"] = "Pourquoi les coûts de réseau augmentent";
+window.EC_FR_SEG["Ons financieel plan rekent met netkosten die {#} % per jaar sneller stijgen dan de inflatie, en die in {#} verdubbelen, bij de start van de nieuwe tariefperiode."] = "Notre plan financier tient compte de coûts de réseau qui augmentent de {#} % par an plus vite que l’inflation, et qui doublent en {#}, au début de la nouvelle période tarifaire.";
+window.EC_FR_SEG["Ons financieel plan rekent met netkosten die {#} % per jaar sneller stijgen dan de inflatie."] = "Notre plan financier tient compte de coûts de réseau qui augmentent de {#} % par an plus vite que l’inflation.";
+window.EC_FR_SEG["Waarom we een forse stijging verwachten:"] = "Pourquoi nous attendons une forte hausse :";
+window.EC_FR_SEG["Transmissie (Elia)"] = "Transport (Elia)";
+window.EC_FR_SEG["Distributie (Fluvius)"] = "Distribution (Fluvius)";
+window.EC_FR_SEG["Nettarieven die afhangen van het uur"] = "Des tarifs de réseau qui dépendent de l’heure";
+window.EC_FR_SEG["De CREG berekent dat de transmissietarieven tussen {#} en {#} met {#} à {#} % stijgen, en daarna nog met {#} à {#} %: meer dan een verdubbeling tegen {#}."] = "La CREG calcule que les tarifs de transport augmentent entre {#} et {#} de {#} à {#} %, puis encore de {#} à {#} % : plus qu’un doublement d’ici {#}.";
+window.EC_FR_SEG["Dat volgt uit het investeringsplan van Elia van ± € {#} miljard."] = "Cela découle du plan d’investissement d’Elia de ± € {#} milliards.";
+window.EC_FR_SEG["Fluvius investeert tot {#} ± € {#} miljard in de netten, {#} % meer dan het vorige decennium, met extra middenspanning omdat bedrijven elektrificeren en het net op meer plaatsen vol zit."] = "Fluvius investit d’ici {#} ± € {#} milliards dans les réseaux, {#} % de plus que la décennie précédente, avec davantage de moyenne tension parce que les entreprises s’électrifient et que le réseau est saturé à de plus en plus d’endroits.";
+window.EC_FR_SEG["De tarieven voor {#}–{#} dekken dat niet volledig. De inhaalbeweging volgt vanaf {#}."] = "Les tarifs {#}–{#} ne couvrent pas tout. Le rattrapage suivra à partir de {#}.";
+window.EC_FR_SEG["De Vlaamse Nutsregulator onderzoekt een capaciteitstarief waarbij pieken op drukke momenten zwaarder doorwegen."] = "Le régulateur flamand (Vlaamse Nutsregulator) étudie un tarif capacitaire où les pointes aux moments chargés pèsent plus lourd.";
+window.EC_FR_SEG["Fluvius stelde al tijdsblokken voor, waarbij pieken tussen {#} en {#} u ({m}–{m}) minder meetellen."] = "Fluvius a déjà proposé des plages horaires, où les pointes entre {#} et {#} h ({m}–{m}) comptent moins.";
+window.EC_FR_SEG["Brussel voert een tijdsafhankelijk nettarief in vanaf {#}."] = "Bruxelles introduit un tarif de réseau dépendant de l’heure à partir de {#}.";
+window.EC_FR_SEG["Dat zit nog niet in deze berekening: een batterij die je piek en je verbruik verschuift, haalt daar extra voordeel uit."] = "Ce n’est pas encore inclus dans ce calcul : une batterie qui déplace votre pointe et votre consommation en tire un avantage supplémentaire.";
+window.EC_FR_SEG["De verdubbeling in {#} is een scenario dat deze evoluties samenneemt."] = "Le doublement en {#} est un scénario qui regroupe ces évolutions.";
+window.EC_FR_SEG["Hoe sneller de netkosten stijgen, hoe meer een batterij die je piek verlaagt en je verbruik verschuift, waard wordt."] = "Plus les coûts de réseau augmentent vite, plus une batterie qui réduit votre pointe et déplace votre consommation prend de la valeur.";
+window.EC_FR_SEG["Bronnen"] = "Sources";
+window.EC_FR_SEG["{#}. CREG, advies over het Federaal Ontwikkelingsplan van Elia {#}–{#} ({m} {#}): verwachte stijging van de transmissietarieven."] = "{#}. CREG, avis sur le Plan de développement fédéral d’Elia {#}–{#} ({m} {#}) : hausse attendue des tarifs de transport.";
+window.EC_FR_SEG["{#}. Fluvius, investeringsplan {#}–{#} (± € {#} miljard) en de update {#}–{#} (extra middenspanning); advies van de SERV van {#} {m} {#}."] = "{#}. Fluvius, plan d’investissement {#}–{#} (± € {#} milliards) et mise à jour {#}–{#} (moyenne tension supplémentaire) ; avis du SERV du {#} {m} {#}.";
+window.EC_FR_SEG["{#}. Fluvius, vervolgonderzoek naar tijdsafhankelijke tarieven ({m} {#}), en het standpunt van de Vlaamse Nutsregulator ({m} {#})."] = "{#}. Fluvius, étude complémentaire sur les tarifs dépendant de l’heure ({m} {#}), et la position du régulateur flamand ({m} {#}).";
