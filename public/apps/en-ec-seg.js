@@ -1939,3 +1939,12 @@ window.EC_EN_FN = [
 // v1.0.41 (2026-12-02): e-mail boekhouder (ek 0.249.0)
 window.EC_EN_SEG["E-mail boekhouder"] = "Accountant e-mail";
 window.EC_EN_SEG["boekhouder@voorbeeld.be"] = "accountant@example.com";
+
+// v1.0.44 (2026-12-04): terugverdientijd = financieel plan (noot ¹, A4 + rapport; server 15.526.0)
+window.EC_EN_SEG["Terugverdientijd uit het financieel plan over {#} jaar: inflatie {#} % per jaar, energieprijzen {#} % per jaar, netkosten {#} % per jaar bovenop de inflatie en × {#} in {#} (± × {#} over {#} jaar)."] = "Payback from the {#}-year financial plan: inflation {#} % per year, energy prices {#} % per year, grid costs {#} % per year above inflation and × {#} in {#} (± × {#} over {#} years).";
+window.EC_EN_SEG["Terugverdientijd uit het financieel plan over {#} jaar: inflatie {#} % per jaar, energieprijzen {#} % per jaar, netkosten {#} % per jaar bovenop de inflatie (± × {#} over {#} jaar)."] = "Payback from the {#}-year financial plan: inflation {#} % per year, energy prices {#} % per year, grid costs {#} % per year above inflation (± × {#} over {#} years).";
+window.EC_EN_SEG["Terugverdientijd uit het financieel plan over {#} jaar: inflatie {#} % per jaar, energieprijzen {#} % per jaar, netkosten × {#} in {#} (± × {#} over {#} jaar)."] = "Payback from the {#}-year financial plan: inflation {#} % per year, energy prices {#} % per year, grid costs × {#} in {#} (± × {#} over {#} years).";
+window.EC_EN_SEG["Terugverdientijd uit het financieel plan over {#} jaar: inflatie {#} % per jaar, energieprijzen {#} % per jaar."] = "Payback from the {#}-year financial plan: inflation {#} % per year, energy prices {#} % per year.";
+window.EC_EN_SEG["Het belastingvoordeel van de investeringsaftrek zit erin."] = "The tax benefit of the investment deduction is included.";
+window.EC_EN_SEG["Ze is dus niet gelijk aan investering ÷ besparing van jaar {#}."] = "So it is not the same as investment ÷ year-{#} savings.";
+window.EC_EN_SEG["Besparing per jaar = jaar {#}, op de marktprijzen van de voorbije {#} maanden."] = "Saving per year = year {#}, at the market prices of the past {#} months.";

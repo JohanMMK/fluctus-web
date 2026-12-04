@@ -1680,3 +1680,18 @@ window.EC_FR_FN = [
 // v1.4.24 (2026-12-02): e-mail boekhouder (ek 0.249.0)
 window.EC_FR_SEG["E-mail boekhouder"] = "E-mail du comptable";
 window.EC_FR_SEG["boekhouder@voorbeeld.be"] = "comptable@exemple.be";
+
+// v1.4.27 (2026-12-04): terugverdientijd = financieel plan (noot ¹, A4 + rapport; server 15.526.0)
+window.EC_FR_SEG["Terugverdientijd uit het financieel plan over {#} jaar: inflatie {#} % per jaar, energieprijzen {#} % per jaar, netkosten {#} % per jaar bovenop de inflatie en × {#} in {#} (± × {#} over {#} jaar)."] = "Temps de retour selon le plan financier sur {#} ans : inflation {#} % par an, prix de l’énergie {#} % par an, coûts de réseau {#} % par an au-delà de l’inflation et × {#} en {#} (soit ± × {#} sur {#} ans).";
+window.EC_FR_SEG["Terugverdientijd uit het financieel plan over {#} jaar: inflatie {#} % per jaar, energieprijzen {#} % per jaar, netkosten {#} % per jaar bovenop de inflatie (± × {#} over {#} jaar)."] = "Temps de retour selon le plan financier sur {#} ans : inflation {#} % par an, prix de l’énergie {#} % par an, coûts de réseau {#} % par an au-delà de l’inflation (soit ± × {#} sur {#} ans).";
+window.EC_FR_SEG["Terugverdientijd uit het financieel plan over {#} jaar: inflatie {#} % per jaar, energieprijzen {#} % per jaar, netkosten × {#} in {#} (± × {#} over {#} jaar)."] = "Temps de retour selon le plan financier sur {#} ans : inflation {#} % par an, prix de l’énergie {#} % par an, coûts de réseau × {#} en {#} (soit ± × {#} sur {#} ans).";
+window.EC_FR_SEG["Terugverdientijd uit het financieel plan over {#} jaar: inflatie {#} % per jaar, energieprijzen {#} % per jaar."] = "Temps de retour selon le plan financier sur {#} ans : inflation {#} % par an, prix de l’énergie {#} % par an.";
+window.EC_FR_SEG["Het belastingvoordeel van de investeringsaftrek zit erin."] = "L’avantage fiscal de la déduction pour investissement est inclus.";
+window.EC_FR_SEG["Ze is dus niet gelijk aan investering ÷ besparing van jaar {#}."] = "Il ne correspond donc pas à investissement ÷ économie de l’année {#}.";
+window.EC_FR_SEG["Besparing per jaar = jaar {#}, op de marktprijzen van de voorbije {#} maanden."] = "Économie par an = année {#}, aux prix du marché des {#} derniers mois.";
+window.EC_FR_SEG["terugverdiend in {#} jaar"] = "rentabilisé en {#} ans";
+window.EC_FR_SEG["gemiddeld € {#}k/jaar over {#} jaar"] = "en moyenne € {#}k/an sur {#} ans";
+window.EC_FR_SEG["investering €{#}k"] = "investissement €{#}k";
+window.EC_FR_SEG["investering €{#}k incl. laadpalen"] = "investissement €{#}k bornes incluses";
+window.EC_FR_SEG["rendement {#} %"] = "rendement {#} %";
+window.EC_FR_SEG["Terugverdiend"] = "Rentabilisé";
