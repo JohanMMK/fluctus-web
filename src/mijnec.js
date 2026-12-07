@@ -1,3 +1,4 @@
+// mijnec.js v1.22.0 — 2026-12-07 — tegel «🧩 Ontwerplogica C&I» (/apps/ontwerplogica.html) enkel voor oekene@gmail.com en jan.de.poorter@ecs-power.be (alleenVoor; server ≥ 15.528.0).
 // mijnec.js v1.21.0 — 2026-11-24 — tegel «🔎 EV-scouting» (/apps/scouting.html, managers; server ≥ 15.469.0).
 // mijnec.js v1.20.0 — 2026-11-09 — tegel «Campagne RESCert» (✉️ /apps/campagne-rescert.html, managers; server ≥ 15.415.0), naast «Campagne LinkedIn».
 // mijnec.js v1.19.0 — 2026-10-31 — white-label: is het contract van de partner van de aangemelde adviseur op «merk aan» gezet, dan krijgt MijnEC het logo en de kleuren van die partner (proxy ≥ 15.376.0, GET /api/merk/ik).
@@ -62,6 +63,7 @@ const APP_CATALOG = [
   { id: 'campagne', naam: 'EPC-campagne', ico: '📣', beschrijving: 'Contacten (naam, mail, telefoon, leverancier/installateur, taal) bijhouden en de campagnemail met de brochure versturen.', url: '/apps/campagne.html', managerOnly: true },   // 2026-10-12 (Johan): EPC-campagne
   { id: 'campagne-li', naam: 'Campagne LinkedIn', ico: '📅', beschrijving: 'Campagnedashboard: wanneer wat posten, blogs publiceren, eerste reacties, ambassadeurs en hun acties, bronnen.', url: '/apps/campagne-li.html', managerOnly: true },   // 2026-10-24 (Johan): LinkedIn-campagne — v1.18.0: weer voor alle managers
   { id: 'campagne-rescert', naam: 'Campagne RESCert', ico: '✉️', beschrijving: 'Installateurs uitnodigen «één batterij per week»: verzending met mondjesmaat, antwoorden, aspiranten → adviseur, A/B-resultaten.', url: '/apps/campagne-rescert.html', managerOnly: true },   // 2026-11-09 (Johan): RESCert-campagne
+  { id: 'ontwerplogica', naam: 'Ontwerplogica C&I', ico: '🧩', beschrijving: 'Ontwerpvragen, regels, catalogus en prijzen voor de offertes van ECS: per thema aanpasbaar (omvormers, batterijen, netontkoppelbord, EMS, laadpalen, kabels).', url: '/apps/ontwerplogica.html', alleenVoor: ['oekene@gmail.com', 'jan.de.poorter@ecs-power.be'] },   // v1.22.0 (Johan 07-12)
   { id: 'scouting', naam: 'EV-scouting', ico: '🔎', beschrijving: 'Bedrijven die elektrische wagens kopen: leads met prio, status en flow (Betere Lader → Energie-Compas), kanalen en concurrenten, runs van de scouting-agent.', url: '/apps/scouting.html', managerOnly: true },   // 2026-11-24 (Johan): EV-scouting — v1.21.0 (server ≥ 15.469.0)
 ];
 
@@ -84,6 +86,7 @@ const TEGEL_TR = {
   'profiel-import': { fr: ['Import de profil', 'Convertir un profil de consommation (CSV/Excel, tout format) en profil mesuré d’un projet.'], en: ['Profile import', 'Convert a consumption profile (CSV/Excel, any format) into a measured profile for a project.'] },
   demo:          { fr: ['Démo', 'Démo de l’expérience client : chaque étape par visiteur, avec horodatage et scores.'], en: ['Demo', 'Customer experience demo: every step per visitor, with timestamp and scores.'] },
   hulp:          { fr: ['Questions d’aide', 'Questions des clients : ouvertes, répondues ou rappelées — répondre dans le projet.'], en: ['Help requests', 'Customer questions: open, answered or called back — answer in the project.'] },
+  ontwerplogica: { fr: ['Logique de conception C&I', 'Questions de conception, règles, catalogue et prix pour les offres d’ECS, modifiables par thème.'], en: ['Design logic C&I', 'Design questions, rules, catalogue and prices for ECS quotes, editable per theme.'] },
   contracten:    { fr: ['Contrats', 'Rédiger des conventions de collaboration, les envoyer et les faire signer numériquement.'], en: ['Contracts', 'Draft cooperation agreements, send them and have them signed digitally.'] },
   'leadgen-log': { fr: ['Lead Generator — suivi', 'Qui fait quoi dans le Lead Generator : communes ouvertes, parkings consultés, leads notés.'], en: ['Lead Generator — follow-up', 'Who does what in the Lead Generator: municipalities opened, car parks viewed, leads noted.'] },
   trechter:      { fr: ['Entonnoir boussole', 'Combien de dossiers ont atteint chaque étape (données → conseil → offres → confirmé → pilotage actif).'], en: ['Compass funnel', 'How many files reached each step (data → advice → quotes → confirmed → control on).'] },
