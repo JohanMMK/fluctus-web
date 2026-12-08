@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!-- ============================================================
      ENERGIE-COMPAS LEAD GENERATOR — KAART PER GEMEENTE  v1.14.0
+     v1.22.0 (08-12, Johan): bedrijven in de buurt = naam + adres combineren: per Google-adres de ondernemingen in KBO (proxy 15.533.0)
+       → «🏛 KBO: …» onder elk bedrijf (✔ = naam klopt), Google-«naam» die enkel een adres is → KBO-handelsnaam, en bedrijven die enkel
+       in KBO staan (niet op Google) als eigen rij; gekozen → BTW gaat mee naar de prospect.
      v1.21.0 (08-12, Johan): telefoon op het web — «🌐 Zoek telefoon op het web» in de prospectfiche (proxy 15.532.0 zoekt met KBO-naam,
        handelsnaam en adres; ook automatisch als Google en de website geen nummer gaven); bron «web: …» met link om te controleren.
      v1.20.0 (08-12, Johan): FICHE IN STAPPEN (simpel, voor een callcentermedewerker): ① Bedrijf op deze plek — «🔎 Verrijken» bovenaan
@@ -1427,15 +1430,48 @@
       var B = buSt(s), v = VR[s._id] || (VLG.bySite && VLG.bySite[s._id] ? vlgAlsVr(VLG.bySite[s._id]) : null), L = [];
       if (v && v.r) L.push({ k: 'vr', d: { place_id: v.r.place_id || null, naam: v.r.naam, adres: v.r.adres, telefoon: v.r.telefoon || v.r.telefoon_int, website: v.r.website, lat: s.lat, lng: s.lng, afstand_m: v.r.afstand_m, maps: v.r.maps }, vr: true });
       ((B.bed && B.bed.ok && B.bed.lijst) || []).forEach(function(d, i){ if (L[0] && L[0].d.place_id && d.place_id === L[0].d.place_id) return; L.push({ k: String(i), d: d }); });
-      return L;
+      // v1.22.0 (Johan): naam + adres combineren — per Google-adres de ondernemingen in KBO; bedrijven die Google niet kent komen erbij
+      var KA = B.kboAdr || {}, gezien = {}, uit = [];
+      L.forEach(function(c){
+        uit.push(c); var E = KA[c.d.adres]; if (!E) return;
+        c.kbo = E; c.adresNaam = ffAdresNaam(c.d.naam, c.d.adres);
+        c.kboMatch = E.filter(function(e){ return e.namen.some(function(n){ return ffSim(c.d.naam, n) >= 0.5; }); })[0] || (c.adresNaam && E.length === 1 ? E[0] : null);
+        if (c.kboMatch) gezien[c.kboMatch.btw] = 1;
+      });
+      var res = [];
+      uit.forEach(function(c){
+        res.push(c);
+        (c.kbo || []).forEach(function(e){
+          if (gezien[e.btw] || (c.kboMatch && c.kboMatch.btw === e.btw)) return; gezien[e.btw] = 1;
+          res.push({ k: 'kbo:' + e.btw, kboOnly: true, d: { naam: ffBesteNaam(e.namen), namen: e.namen, adres: e.adres || c.d.adres, btw: e.btw, lat: c.d.lat, lng: c.d.lng, afstand_m: c.d.afstand_m, type: 'KBO' } });
+        });
+      });
+      return res;
+    }
+    var FF_RV = /\b(nv|bv|bvba|sa|srl|sprl|cvba|cv|vzw|asbl|comm\.?\s?v|gcv|vof|ltd|gmbh)\b/g;
+    function ffTok(n){ return String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(FF_RV, ' ').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(function(t){ return t.length >= 2 && ['de','het','en','the','van','et','la','le','les','des'].indexOf(t) < 0; }); }
+    function ffSim(a, b){ var A = ffTok(a), Bt = ffTok(b); if (!A.length || !Bt.length) return 0; var ja = A.join(''), jb = Bt.join(''); if (ja.length >= 4 && jb.length >= 4 && (ja.indexOf(jb) >= 0 || jb.indexOf(ja) >= 0)) return 1;
+      var n = 0; A.forEach(function(t){ if (Bt.indexOf(t) >= 0) n++; }); return n / Math.min(A.length, Bt.length); }
+    function ffAdresNaam(naam, adres){ var n = String(naam || '').toLowerCase().trim(), st = String(adres || '').split(',')[0].replace(/\s*\d.*$/, '').toLowerCase().trim();
+      return !n || (st && n.indexOf(st) === 0) || /^[a-zà-ÿ' .-]+(straat|laan|weg|plein|lei|dreef|steenweg|kaai|baan)\s*\d+/i.test(n) || /industrie(zone|terrein|park)/i.test(n); }
+    function ffBesteNaam(namen){ var L = (namen || []).filter(Boolean), h = L.filter(function(n){ return !/^[^,]+,\s*[^,]+$/.test(n); })[0] || L[0] || '';
+      return h.replace(/\b([A-ZÀ-Ý]{2,})\b/g, function(w){ return w.charAt(0) + w.slice(1).toLowerCase(); }); }
+    function ffKboLaad(s){   // lazy: KBO op de adressen van de kandidaten (één keer per adres)
+      var B = buSt(s); if (B.kboAdrBezig) return; B.kboAdr = B.kboAdr || {}; B.kboGevraagd = B.kboGevraagd || {};
+      var A = []; ffKand(s).forEach(function(c){ var a = c.d.adres; if (a && !c.kboOnly && !B.kboGevraagd[a] && /\d{4}/.test(a)) { B.kboGevraagd[a] = 1; A.push(a); } });
+      if (!A.length) return; B.kboAdrBezig = true;
+      buApi('/api/leadgen/buurt-kbo', { adressen: A }).then(function(j){ if (j && j.ok) Object.keys(j.adressen || {}).forEach(function(a){ B.kboAdr[a] = j.adressen[a]; }); }, function(){})
+        .then(function(){ B.kboAdrBezig = false; if (FOCUS.s && FOCUS.s._id === s._id) herteken(s); });
     }
     function ffDak(s){ var v = VR[s._id] || (VLG.bySite && VLG.bySite[s._id] ? vlgAlsVr(VLG.bySite[s._id]) : null); return v && v.z && v.z.gevonden ? v.z : null; }
     function ffDakTxt(z){ return '☀️ dakpotentieel ± ' + nf(z.kwp) + ' kWp <span class="m">(Google Solar: wat er op het dak kán, niet wat er ligt)</span>'; }
     function ffBedRij(s, c, gekozen){
       var d = c.d, tel = d.telefoon ? ' · 📞 ' + esc(d.telefoon) : '', web = d.website ? ' · 🌐 ' + esc(String(d.website).replace(/^https?:\/\/(www\.)?/, '').split('/')[0]) : '';
-      return '<div class="bu-b' + (gekozen ? ' sel' : '') + '" data-hl="' + rnd(d.lat != null ? d.lat : s.lat, 6) + ',' + rnd(d.lng != null ? d.lng : s.lng, 6) + '" data-cand="' + esc(c.k) + '"' + (c.vr ? '' : ' data-bu-i="' + esc(c.k) + '"') + '>' +
-        '<span class="rad">' + (gekozen ? '◉' : '○') + '</span> <b>' + esc(d.naam || '(naam onbekend)') + '</b> <span class="m">' + (c.vr ? '🔎 op de plek' : esc(d.type || '')) + (d.afstand_m != null ? ' · ' + nf(d.afstand_m) + ' m' : '') + '</span>' +
-        '<div class="m" style="font-size:11.5px;margin-left:16px">' + esc(d.adres || '') + tel + web + '</div>' +
+      return '<div class="bu-b' + (gekozen ? ' sel' : '') + '" data-hl="' + rnd(d.lat != null ? d.lat : s.lat, 6) + ',' + rnd(d.lng != null ? d.lng : s.lng, 6) + '" data-cand="' + esc(c.k) + '"' + ((c.vr || c.kboOnly) ? '' : ' data-bu-i="' + esc(c.k) + '"') + '>' +
+        '<span class="rad">' + (gekozen ? '◉' : '○') + '</span> ' + (c.kboOnly ? '🏛 ' : '') + '<b>' + esc(c.adresNaam && c.kboMatch ? ffBesteNaam(c.kboMatch.namen) : (d.naam || '(naam onbekend)')) + '</b> <span class="m">' +
+          (c.kboOnly ? 'in KBO op dit adres, niet op Google · BE' + esc(d.btw) : (c.vr ? '🔎 op de plek' : esc(d.type || '')) + (c.adresNaam && c.kboMatch ? ' · Google: ' + esc(d.naam || '') : '')) + (d.afstand_m != null && !c.kboOnly ? ' · ' + nf(d.afstand_m) + ' m' : '') + '</span>' +
+        '<div class="m" style="font-size:11.5px;margin-left:16px">' + esc(d.adres || '') + tel + web +
+          (!c.kboOnly && c.kbo ? '<br>🏛 KBO: ' + (c.kbo.length ? c.kbo.slice(0, 4).map(function(e){ var nm = esc(ffBesteNaam(e.namen)); return c.kboMatch && c.kboMatch.btw === e.btw ? '<b>✔ ' + nm + '</b>' : nm; }).join(' · ') : 'niemand op dit adres') : '') + '</div>' +
         (gekozen ? '<button class="bt2 g" data-bu-act="kies-go" style="margin-left:16px"' + (buSt(s).prosBezig != null ? ' disabled' : '') + '>' + (buSt(s).prosBezig != null ? '⏳ Website en KBO doorzoeken…' : '✔ Verder: web + KBO opzoeken') + '</button>' : '') + '</div>';
     }
     function ffStap1(s){
@@ -1446,10 +1482,12 @@
           ' <a href="#" data-bu-act="herkies" class="m" style="font-size:11px">ander bedrijf kiezen</a></div></div>';
       }
       var v = VR[s._id] || (VLG.bySite && VLG.bySite[s._id] ? vlgAlsVr(VLG.bySite[s._id]) : null), K = ffKand(s);
+      if (K.length) setTimeout(function(){ ffKboLaad(s); }, 0);
       if (VR_BEZIG[s._id]) h += '<div class="m">⏳ Google zoekt het bedrijf op deze plek…</div>';
       else if (!v) h += '<button class="bt2 p groot" data-act="verrijk">🔎 Verrijken</button> <span class="m">Google: bedrijf op deze plek + dakpotentieel</span>';
       else if (!v.r) h += '<div class="m" style="font-size:12px">' + (v.fout ? '⚠ ' + esc(v.fout) : 'Google vond geen bedrijf op deze plek.') + '</div>';
       if (K.length){
+        if (B.kboAdrBezig) h += '<div class="m" style="font-size:11px">⏳ KBO op de adressen opzoeken…</div>';
         h += '<div class="ff-hint">Ga met de muis over een bedrijf (ring op de kaart) · <b>klik</b> = kiezen · <b>dubbelklik</b> = kiezen en meteen verder</div>';
         h += '<div class="ff-lijst">' + K.map(function(c){ return ffBedRij(s, c, B.kies === c.k); }).join('') + '</div>';
       }
@@ -1491,7 +1529,7 @@
         '<span>EV</span><span><select data-bu-in="ev"><option value="">?</option><option value="ja"' + (B.ev === 'ja' ? ' selected' : '') + '>ja, laden voorzien</option><option value="nee"' + (B.ev === 'nee' ? ' selected' : '') + '>nee</option></select></span>' +
         '</div><textarea rows="2" data-bu-in="notitie" placeholder="Notitie bij de plek (dak, cabine, toegang…)" style="width:100%;margin-top:5px;box-sizing:border-box">' + esc(B.notitie) + '</textarea></div>';
     }
-    var FF_BRON = { adres: '📍 op dit adres', website: '🌐 BTW op de website', pv: '☀️ PV-eigenaar', 'naam+postcode': '🔤 naam, zelfde postcode' };
+    var FF_BRON = { gekozen: '✔ gekozen in de lijst', adres: '📍 op dit adres', website: '🌐 BTW op de website', pv: '☀️ PV-eigenaar', 'naam+postcode': '🔤 naam, zelfde postcode' };
     function ffKboHtml(P, B){
       var k = P.kbo || {}, KK = k.kandidaten || [], B0 = B.kboOpen, h = '';
       if (k.btw) h += 'BE' + esc(k.btw) + (k.naam ? ' · <b>' + esc(k.naam) + '</b>' : '') + '<br><span class="m">' + esc(k.bron || '') + '</span>' +
@@ -1682,7 +1720,8 @@
       var B = buSt(s), c = ffKand(s).filter(function(x){ return x.k === B.kies; })[0]; if (!c || B.prosBezig != null) return;
       var d = c.d, z = ffDak(s), buren = ffKand(s).filter(function(x){ return x.k !== c.k; }).map(function(x){ return x.d.naam; }).filter(Boolean);
       B.prosBezig = c.k; herteken(s);
-      buApi('/api/leadgen/prospect', { bedrijf: { place_id: d.place_id, naam: d.naam, adres: d.adres, telefoon: d.telefoon, website: d.website, lat: d.lat, lng: d.lng, type: d.type },
+      var hint = c.kboOnly ? d.btw : (c.kboMatch ? c.kboMatch.btw : '');   // v1.22.0: naam + adres al gekoppeld in KBO
+      buApi('/api/leadgen/prospect', { bedrijf: { place_id: c.kboOnly ? null : d.place_id, naam: (c.adresNaam && c.kboMatch) ? ffBesteNaam(c.kboMatch.namen) : d.naam, adres: d.adres, telefoon: d.telefoon, website: d.website, lat: d.lat, lng: d.lng, type: d.type, btw: hint || '' },
         site: { lat: s.lat, lng: s.lng, naam: s.n || '' }, fiche: buFiche(s), slug: SLUG, gemeente: GEM, nis: NIS, buren: buren,
         dak: z ? { kwp: z.kwp, panelen: z.panelen, kwh_jaar: z.kwh_jaar, dak_m2: z.dak_m2 } : null })
         .then(function(j){
