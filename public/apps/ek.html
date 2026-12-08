@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
 <!-- ek.html v0.205.0 (2026-11-16): V&A-PDF — knop «📄 V&A-PDF» naast de doelgroep in de tab Adviseur: klantrapport ?mode=vena&dg=<doelgroep> als server-PDF (/api/ek/doc-pdf, server ≥ 15.427.0, klantrapport ≥ 0.112.0), bestandsnaam …_Vraag-en-antwoord.pdf. -->
+<!-- ek.html v0.262.3 (2026-12-08, Johan): Bedrijf & contact → «Je gegevens»: klantnaam, BTW, installatie-adres, e-mail en telefoon uit het dossier vullen nu ook de lege velden in het factuurluik (i-klant/i-btw/i-adres/i-mail/i-tel) bij het openen van een (nieuw) dossier, en bij typen ook vóór er een projectnummer is. -->
 <!-- ek.html v0.262.2 (2026-12-07, Johan): tab ECS — link naar het dashboard «Ontwerplogica C&I» (/apps/ontwerplogica.html). -->
 <!-- ek.html v0.262.1 (2026-12-07, Johan): offerte — context automatisch negeert de profielkeuze bij een meetprofiel (Demasure gaf «Kantoor-KMO»); batterij in de offerte = geleverde kasten (bv. 4 × 261 = 1.044 kWh, 4 × 125 kW). -->
 <!-- ek.html v0.262.0 (2026-12-07, Johan): tab ECS — «📄 Maak offerte» opent de nieuwe offertetemplate /apps/ecs-offerte.html (voorblad met beeld, uw project, waarde volgens de analyse van Energie-Compas, componenten met sterke punten, detail en prijs, uitvoering en voorwaarden, akkoordpagina, dankpagina; kop en voet ECS-POWER). Gegevens via localStorage ECS_OFFERTE_DATA (offerteData). Nieuwe velden in ③: context offerte (landbouw / kantoor-KMO / industrie-KMO, automatisch uit profiel en aansluiting) die de beelden kiest (/ec-img/ecs/A1–C5, cover-<context>), offertenummer ECS, officiële klantnaam, contactpersoon, e-mail en telefoon klant. Oude offerteHTML blijft als terugval. -->
@@ -10854,10 +10855,14 @@ window._ekAmb=(function(){
   function ekVelden(){   // EK-invoer gelijk houden (anders zet de volgende EK-bewaring de oude waarden terug)
     var d=data(), s=function(id,w){ var e=el(id); if(e && w && e.value!==w){ e.value=w; try{ e.dispatchEvent(new Event('input',{bubbles:true})); }catch(x){} } };
     s('i-klant', d.bedrijf.naam); s('i-btw', d.bedrijf.btw); s('i-adres', d.installatie.adres); s('i-mail', d.contact.mail); s('i-tel', d.contact.tel || d.bedrijf.tel); }
+  function ekLeeg(){   // v0.262.3: na het laden van het dossier enkel de LEGE velden van «Je gegevens» vullen (de case-gegevens blijven voorrang hebben)
+    var d=data(), s=function(id,w){ var e=el(id); if(e && w && !String(e.value||'').trim()){ e.value=w; try{ e.dispatchEvent(new Event('input',{bubbles:true})); }catch(x){} } };
+    s('i-klant', d.bedrijf.naam); s('i-btw', d.bedrijf.btw); s('i-adres', d.installatie.adres); s('i-mail', d.contact.mail); s('i-tel', d.contact.tel || d.bedrijf.tel); }
+  var LAADT=0;
   async function laad(){ var t=tk(); if(!t) return; GELADEN=t;
     try{ var r=await fetch(API+'/api/dossier/gegevens?token='+encodeURIComponent(t),{headers:await hdr(),cache:'no-store'}); var j=await r.json().catch(function(){ return {}; });
-      if(r.ok && j.ok){ G=j; vul(j); if(!v('bc-naam') && v('i-klant')) zet('bc-naam', v('i-klant')); if(!v('ct-mail') && v('i-mail')) zet('ct-mail', v('i-mail')); if(!v('bc-adres') && v('i-adres')) zet('bc-adres', v('i-adres')); } }catch(e){} }
-  function bewaar(nu){ clearTimeout(T); T=setTimeout(async function(){ var t=tk(); if(!t) return; ekVelden();
+      if(r.ok && j.ok){ G=j; vul(j); LAADT=Date.now(); if(!v('bc-btw') && v('i-btw')) zet('bc-btw', v('i-btw')); if(!v('bc-naam') && v('i-klant')) zet('bc-naam', v('i-klant')); if(!v('ct-mail') && v('i-mail')) zet('ct-mail', v('i-mail')); if(!v('bc-adres') && v('i-adres')) zet('bc-adres', v('i-adres')); } }catch(e){} }
+  function bewaar(nu){ clearTimeout(T); T=setTimeout(async function(){ ekVelden(); var t=tk(); if(!t) return;   // v0.262.3: ook zonder projectnummer «Je gegevens» gelijk houden
     try{ var r=await fetch(API+'/api/dossier/gegevens',{method:'POST',headers:await hdr(),body:JSON.stringify(Object.assign({token:t},data()))}); var j=await r.json().catch(function(){ return {}; });
       el('bc-ok').textContent=(r.ok&&j.ok)?('✓ Bewaard op dossier '+(j.project_id||pidNu()||'')):('✗ Niet bewaard: '+((j&&j.error)||r.status)); }catch(e){ el('bc-ok').textContent='✗ Niet bewaard.'; } }, nu?10:900); }
   document.addEventListener('input', function(e){ var id=e.target&&e.target.id; if(!id||VUL||!/^(bc|ct)-/.test(id)) return; bewaar(); });
@@ -10911,6 +10916,7 @@ window._ekAmb=(function(){
   function lus(){ pidLus(); var k=el('ek-bc-kaart'); if(!k) return; var m=adv(); k.classList.toggle('hidden', !m);
     var nr=el('bc-nieuw-rij'); if(nr) nr.classList.toggle('hidden', !!tk());
     if(m && tk() && GELADEN!==tk()) laad();
+    if(G && tk() && GELADEN===tk() && LAADT && Date.now()-LAADT<20000) ekLeeg();   // v0.262.3: na het openen (ook na «Nieuw dossier») 20 s lang lege velden aanvullen
     var q=new URLSearchParams(location.search);
     if(!_eerste && m && window._ekStapZet && (q.get('tab')==='locatie' || (!q.get('case') && !tk())) && Date.now()-_t0<15000){ var p5=el('ek-stap-5'); if(p5){ _eerste=true; window._ekStapZet(5); } } }
   setInterval(lus, 1000); setTimeout(lus, 600);
