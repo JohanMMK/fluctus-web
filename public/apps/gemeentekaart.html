@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- ============================================================
      ENERGIE-COMPAS LEAD GENERATOR — KAART PER GEMEENTE  v1.14.0
+     v1.21.0 (08-12, Johan): telefoon op het web — «🌐 Zoek telefoon op het web» in de prospectfiche (proxy 15.532.0 zoekt met KBO-naam,
+       handelsnaam en adres; ook automatisch als Google en de website geen nummer gaven); bron «web: …» met link om te controleren.
      v1.20.0 (08-12, Johan): FICHE IN STAPPEN (simpel, voor een callcentermedewerker): ① Bedrijf op deze plek — «🔎 Verrijken» bovenaan
        (Google op de plek + dakpotentieel), niet juist → «🏢 Bedrijven in de buurt»; hover = ring op de kaart, klik = kiezen, dubbelklik =
        kiezen en meteen verder (web + KBO); ② Op de site (cabine/PV/parking: aanvinken of dubbelklikken); ③ Wat we bouwen; ④ Prospectfiche
@@ -1457,7 +1459,7 @@
       else if (!(B.bed.lijst || []).length) h += '<div class="m" style="font-size:12px">Geen bedrijven in de buurt gevonden.</div>';
       var gk = K.filter(function(c){ return c.k === B.kies; })[0];
       if (K.length) h += '<button class="bt2 g groot" data-bu-act="kies-go"' + (gk && B.prosBezig == null ? '' : ' disabled') + '>' +
-        (B.prosBezig != null ? '⏳ Website en KBO doorzoeken…' : (gk ? '✔ Verder met ' + esc(gk.d.naam || 'dit bedrijf') + ' — web + KBO opzoeken' : 'Kies eerst een bedrijf')) + '</button>';
+        (B.prosBezig != null ? '⏳ Website, KBO en web doorzoeken (± 30 s)…' : (gk ? '✔ Verder met ' + esc(gk.d.naam || 'dit bedrijf') + ' — web + KBO opzoeken' : 'Kies eerst een bedrijf')) + '</button>';
       if (v) h += vrOpnieuwHtml();
       if (P && B.herkies) h += ' <a href="#" data-bu-act="herkies-stop" class="m" style="font-size:11px">annuleren</a>';
       return h + '</div>';
@@ -1511,8 +1513,10 @@
         '<span>BTW / KBO</span><span>' + ffKboHtml(P, B) + '</span>' +
         '<span>Zetel</span><span>' + esc(bd.adres_officieel || (P.kbo && P.kbo.adres) || '–') + '</span>' +
         '<span>Installatie</span><span>' + esc((G.installatie && G.installatie.adres) || '–') + '</span>' +
-        '<span>Telefoons</span><span>' + ((P.telefoons || []).length ? P.telefoons.map(function(t){ return '<label class="ff-ck"><input type="checkbox" data-pr-tel="' + esc(t.d || '') + '"' + (B.telUit && B.telUit[t.d] ? '' : ' checked') + '> <a href="tel:' + esc(t.d || '') + '">' + esc(t.nr) + '</a> <span class="m">(' + esc(t.bron) + ')</span></label>'; }).join('') : '<span class="m">geen gevonden</span>') +
-          '<input type="text" data-bu-in="tel" placeholder="+ nummer toevoegen" style="width:130px;margin-top:3px"></span>' +
+        '<span>Telefoons</span><span>' + ((P.telefoons || []).length ? P.telefoons.map(function(t){ return '<label class="ff-ck"><input type="checkbox" data-pr-tel="' + esc(t.d || '') + '"' + (B.telUit && B.telUit[t.d] ? '' : ' checked') + '> <a href="tel:' + esc(t.d || '') + '">' + esc(t.nr) + '</a> <span class="m">(' + (t.url ? '<a href="' + esc(t.url) + '" target="_blank" rel="noopener" title="bron controleren">web: ' + esc(t.pagina || 'bron') + '</a>' : esc(t.bron)) + ')</span></label>'; }).join('') : '<span class="m">geen gevonden</span>') +
+          '<input type="text" data-bu-in="tel" placeholder="+ nummer toevoegen" style="width:130px;margin-top:3px"> ' +
+          '<button class="bt2" data-bu-act="telweb"' + (B.telwebBezig ? ' disabled' : '') + ' title="KBO-naam, handelsnaam en adres opzoeken op het web (± 20 s)">' + (B.telwebBezig ? '⏳ Zoeken op het web…' : '🌐 Zoek telefoon op het web') + '</button>' +
+          (P.webzoek ? '<div class="m" style="font-size:10.5px">Web: ' + (P.webzoek.fout ? esc(P.webzoek.fout) : P.webzoek.gevonden + ' nummer(s) gevonden') + ' · ' + new Date(P.webzoek.ts).toLocaleDateString('nl-BE') + '</div>' : '') + '</span>' +
         ((P.mails || []).length ? '<span>Mail</span><span>' + P.mails.slice(0, 6).map(function(m){ return '<label class="ff-ck"><input type="checkbox" data-pr-mail="' + esc(m) + '"' + (B.mailUit && B.mailUit[m] ? '' : ' checked') + '> <a href="mailto:' + esc(m) + '">' + esc(m) + '</a></label>'; }).join('') + '</span>' : '') +
         (bd.web ? '<span>Website</span><span><a href="' + esc(/^https?:/i.test(bd.web) ? bd.web : 'https://' + bd.web) + '" target="_blank" rel="noopener">' + esc(String(bd.web).replace(/^https?:\/\/(www\.)?/, '')) + '</a></span>' : '') +
         (P.dak ? '<span>Dak</span><span>' + ffDakTxt(P.dak) + '</span>' : '') +
@@ -1637,6 +1641,12 @@
       if (!B.prospect) return;
       var pid = B.prospect.project_id;
       if (a === 'kbo-toon'){ B.kboOpen = !B.kboOpen; herteken(s); return; }
+      if (a === 'telweb'){ if (B.telwebBezig) return; B.telwebBezig = true; herteken(s); status('🌐 Telefoon zoeken op het web…');
+        buApi('/api/leadgen/prospect/telweb', { project_id: pid }).then(function(j){
+          if (j && j.ok){ B.prospect = Object.assign(j, { _nieuw: B.prospect._nieuw }); status(j.web && j.web.fout ? '⚠ ' + j.web.fout : '🌐 ' + ((j.web && j.web.gevonden) || 0) + ' nummer(s) gevonden op het web', 4000); }
+          else alert('Zoeken lukte niet: ' + ((j && j.error) || ''));
+        }, function(err){ alert('Zoeken lukte niet: ' + err.message); }).then(function(){ B.telwebBezig = false; herteken(s); });
+        return; }
       if (a === 'kbo-adres'){ var ai = b.closest('.bu').querySelector('[data-bu-in=kboadres]'), adr = ai ? ai.value.trim() : '';
         if (!/\d{4}/.test(adr)){ alert('Geef straat, huisnummer en postcode (bv. Turbinestraat 3, 8630 Veurne).'); return; }
         b.disabled = true; status('⏳ KBO op adres zoeken…');
