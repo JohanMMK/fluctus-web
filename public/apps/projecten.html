@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Projecten · Fluctus</title>
+<!-- projecten.html v1.13.0 (2026-12-08, Johan): PROSPECTS + ACTIES VOOR IEMAND — soort «🎯 prospect» (uit de Lead Generator, server ≥ 15.530.0): naam/badge openen de prospect-fiche op de gemeentekaart, in het venster ook «Open als bezoek / company»; volgende actie met «voor wie» (mail aan die persoon) en «wanneer»; filter «Actie voor …» (ook ?actievoor=mail uit de mail) + knop «📝 Acties voor mij». -->
 <!-- projecten.html v1.12.0 (2026-12-03, Johan): VOLGORDE VAN DE KOLOMMEN — in «Kolommen ▾» slepen (⠿) of ↑/↓; ook een kolomkop slepen naar een andere kop. Bewaard per gebruiker (weergave), «Standaardweergave» zet terug. -->
 <!-- projecten.html v1.11.0 (2026-12-03, Johan): kolom «📝 Volgende actie» — vrije tekst typen (Enter), afvinken (→ archief met datum, logboek in EK → Dossier) en meteen een nieuwe actie; ✎ wijzigen. Enkel managers/adviseurs (server ≥ 15.520.0, POST /api/ek/actie). -->
 <!-- projecten.html v1.10.0 (2026-11-30, Johan): BEZOEKPROJECTEN — projecten uit het Energie-Bezoek (zonnescan: PV + laden) krijgen een badge «🚶 bezoek», filter soort «Bezoekprojecten», en openen het Energie-Bezoek (/apps/zonnescan.html?p=…) naast Energie-Compas. Laadprojecten (Betere Lader) heten «Laadprojecten (oud)» en zijn gearchiveerd (server ≥ 15.508.0). -->
@@ -175,7 +176,9 @@
       <select id="fStatus" class="sel" onchange="V.flt.status=this.value;weergaveBewaar();render()"><option value="actief">actief</option><option value="on_hold">on hold</option><option value="verloren">verloren</option><option value="alles">alles</option></select>
       <select id="fAdv" class="sel" onchange="V.flt.adviseur=this.value;weergaveBewaar();render()"></select>
       <select id="fBedrijf" class="sel" onchange="V.flt.bedrijf=this.value;weergaveBewaar();render()"></select>
-      <select id="fSoort" class="sel" title="Soort project" onchange="V.flt.soort=this.value;weergaveBewaar();render()"><option value="">alle soorten</option><option value="compas">🧭 Energie-Compas</option><option value="bezoek">🚶 Bezoekprojecten</option><option value="laadproject">🔌 Laadprojecten (oud)</option></select>
+      <select id="fSoort" class="sel" title="Soort project" onchange="V.flt.soort=this.value;weergaveBewaar();render()"><option value="">alle soorten</option><option value="compas">🧭 Energie-Compas</option><option value="bezoek">🚶 Bezoekprojecten</option><option value="prospect">🎯 Prospects</option><option value="laadproject">🔌 Laadprojecten (oud)</option></select>
+      <select id="fVoor" class="sel" title="Open actie voor wie" onchange="V.flt.actievoor=this.value;weergaveBewaar();render()"><option value="">acties: iedereen</option></select>
+      <button class="btn ghost tg" id="bVoorMij" onclick="voorMij()" title="Projecten met een open actie voor mij">📝 Acties voor mij</button>
       <span style="position:relative"><button class="btn ghost" id="bKol" onclick="kolMenu(event)">Kolommen ▾</button><div id="kolMenu" class="kolmenu" hidden></div></span>
       <button class="btn ghost tg mgr-only" id="bSel" onclick="selModus()">Selecteren</button>
       <button class="btn ghost mgr-only" onclick="maandOpen()" title="Uren per klant, te factureren en per adviseur/partner — Excel-download">🧾 Maandafrekening</button>
@@ -207,6 +210,7 @@
       else { var o=JSON.parse(localStorage.getItem('PROJ_IDS')||'null'); try{ localStorage.removeItem('PROJ_IDS'); }catch(e2){}   // v1.9.1: éénmalig, max. 15 min — nooit meer «plakken» bij een gewone Projecten-opening
         if(o&&o.ids&&o.ids.length&&Date.now()-(+o.ts||0)<15*60e3) IDS=new Set(o.ids); }
     }catch(e){} })();
+    var PERS=null, PERS_NAAM={}, ME_MAIL='';   // v1.13.0
     var CFG=null, sb=null, SESSION=null, PROXY='', DATA=[], ZOEK='', ARCHIEF=false, EKBEZ=false, EKINP=false, SEL=new Set(), EANMAP={}, BEPERKT=false, IS_ADV=false, PM=null;   // v0.10.0: BEPERKT = geen manager → enkel eigen projecten, geen beheeracties
     function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
     function kort(iso){ try{ if(!iso) return '—'; var d=new Date(iso); if(isNaN(d.getTime())) return '—'; var p=function(n){return(n<10?'0':'')+n;}; return p(d.getDate())+'-'+p(d.getMonth()+1)+'-'+d.getFullYear(); }catch(e){ return '—'; } }
@@ -248,7 +252,10 @@
       var j = await r.json(); DATA = (j&&j.projecten)||[];
       BEPERKT=!!(j&&j.beperkt); IS_ADV=!!(j&&j.adviseur); PM=(j&&j.partnermanager)||null;   // v0.10.0 (server ≥ 15.316.0) · v0.11.0: partnermanager via contract (server ≥ 15.317.0)
       document.querySelectorAll('.mgr-only').forEach(function(e){ e.style.display=BEPERKT?'none':''; });
-      if(!window._vGeladen){ window._vGeladen=true; await weergaveLaden(); }   // v1.0.0: weergave per gebruiker
+      if(!window._vGeladen){ window._vGeladen=true; await weergaveLaden();
+        try{ var _qa=new URLSearchParams(location.search).get('actievoor'); if(_qa){ V.flt.actievoor=String(_qa).toLowerCase(); V.flt.status='actief'; } }catch(e){}   // v1.13.0: link uit de actiemail
+      }   // v1.0.0: weergave per gebruiker
+      try{ ME_MAIL=String((SESSION&&SESSION.user&&SESSION.user.email)||'').toLowerCase(); }catch(e){}
       syncBar();
       if(BEPERKT){ var zk=$('zoek'); if(zk) zk.placeholder='Zoek in je projecten…'; var h1=document.querySelector('.top h1'); if(h1) h1.textContent=PM?('📁 Projecten'+(PM.bedrijf?' — '+PM.bedrijf:'')):'📁 Mijn projecten'; render(); return; }
       // v0.4.0: EAN's per project ophalen (voor de actie-modal, dezelfde als in fluvius-acties). Los-entries mappen
@@ -302,7 +309,8 @@
       if(f.vragen && !wachtOpOns(p)) return false;
       if(f.adviseur){ if(f.adviseur==='-'){ if(p.adviseur_mail) return false; } else if(p.adviseur_mail!==f.adviseur) return false; }
       if(f.bedrijf && (p.adviseur_bedrijf||'')!==f.bedrijf) return false;
-      if(ZOEK){ var hay=[p.naam,p.klant,p.adviseur,p.adviseur_mail,p.adviseur_bedrijf,p.partner,p.id,p.klant_mail,p.indiener_mail,p.adres,(p.actie&&p.actie.tekst)||''].join(' ').toLowerCase(); if(hay.indexOf(ZOEK)<0) return false; }
+      if(f.actievoor){ var av=(p.actie&&p.actie.voor&&p.actie.voor.email)||''; if(f.actievoor==='*'){ if(!av) return false; } else if(av!==f.actievoor) return false; }   // v1.13.0
+      if(ZOEK){ var hay=[p.naam,p.klant,p.adviseur,p.adviseur_mail,p.adviseur_bedrijf,p.partner,p.id,p.klant_mail,p.indiener_mail,p.adres,(p.actie&&p.actie.tekst)||'',(p.actie&&p.actie.voor&&(p.actie.voor.naam+' '+p.actie.voor.email))||''].join(' ').toLowerCase(); if(hay.indexOf(ZOEK)<0) return false; }
       return true;
     }
     function sorteerWaarde(p,k){
@@ -368,16 +376,20 @@
       f.bal.forEach(function(k){ c.push(['bal:'+k, 'bal bij: '+k]); });
       if(f.mijn) c.push(['mijn','👤 mijn werk']); if(f.telaat) c.push(['telaat','te laat']); if(f.vragen) c.push(['vragen','💬 wacht op ons']);
       if(f.adviseur) c.push(['adviseur', f.adviseur==='-'?'zonder adviseur':'adviseur: '+f.adviseur]); if(f.bedrijf) c.push(['bedrijf','bedrijf: '+f.bedrijf]);
+      if(f.actievoor) c.push(['actievoor', f.actievoor==='*'?'📝 acties met iemand':'📝 actie voor '+(PERS_NAAM[f.actievoor]||f.actievoor)]);
       if(f.status!=='actief') c.push(['status', {on_hold:'on hold',verloren:'verloren',alles:'alle statussen',factureren:'te factureren'}[f.status]||f.status]);
       el.innerHTML=c.length?(c.map(function(x){ return '<span class="chip">'+esc(x[1])+' <button onclick="chipWeg(\''+esc(x[0])+'\')" title="Wis">×</button></span>'; }).join('')+' <button class="chip-wis" onclick="chipsWis()">× wis alles</button>'):'';
     }
-    window.chipWeg=function(k){ var f=V.flt; if(k==='ids'){ idsWis(); render(); return; } if(k.indexOf('fase:')===0) f.fase=f.fase.filter(function(x){return 'fase:'+x!==k;}); else if(k.indexOf('bal:')===0) f.bal=f.bal.filter(function(x){return 'bal:'+x!==k;}); else if(k==='status') f.status='actief'; else if(k==='adviseur'||k==='bedrijf') f[k]=''; else f[k]=false; weergaveBewaar(); syncBar(); render(); };
+    window.chipWeg=function(k){ var f=V.flt; if(k==='ids'){ idsWis(); render(); return; } if(k==='actievoor'){ f.actievoor=''; weergaveBewaar(); syncBar(); render(); return; } if(k.indexOf('fase:')===0) f.fase=f.fase.filter(function(x){return 'fase:'+x!==k;}); else if(k.indexOf('bal:')===0) f.bal=f.bal.filter(function(x){return 'bal:'+x!==k;}); else if(k==='status') f.status='actief'; else if(k==='adviseur'||k==='bedrijf') f[k]=''; else f[k]=false; weergaveBewaar(); syncBar(); render(); };
     function idsWis(){ IDS=null; IDS_MELD=''; try{ localStorage.removeItem('PROJ_IDS'); var q=new URLSearchParams(location.search); q.delete('ids'); q.delete('nieuw'); q.delete('upd'); history.replaceState(null,'',location.pathname+(q.toString()?'?'+q.toString():'')); }catch(e){} }
     window.chipsWis=function(){ idsWis(); V.flt=vClone(_vStd.flt); weergaveBewaar(); syncBar(); render(); };
     function syncBar(){
       var b=$('bMijn'); if(b) b.classList.toggle('on',!!V.flt.mijn);
       var s=$('fStatus'); if(s) s.value=(V.flt.status==='factureren')?'actief':V.flt.status;
       var so=$('fSoort'); if(so) so.value=V.flt.soort||'';
+      var fv=$('fVoor'); if(fv){ var vo={}; DATA.forEach(function(p){ var v=p.actie&&p.actie.voor; if(v&&v.email){ vo[v.email]=v.naam||v.email; PERS_NAAM[v.email]=v.naam||v.email; } }); var cv=V.flt.actievoor||'';
+        fv.innerHTML='<option value="">acties: iedereen</option><option value="*">acties met iemand toegewezen</option>'+Object.keys(vo).sort().map(function(m){ return '<option value="'+esc(m)+'">→ '+esc(vo[m])+'</option>'; }).join('')+(cv&&cv!=='*'&&!vo[cv]?'<option value="'+esc(cv)+'">→ '+esc(cv)+'</option>':''); fv.value=cv; }
+      var bvm=$('bVoorMij'); if(bvm) bvm.classList.toggle('on', !!ME_MAIL && V.flt.actievoor===ME_MAIL);
       var a=$('fAdv'); if(a){ var opts={}; DATA.forEach(function(p){ if(p.adviseur_mail) opts[p.adviseur_mail]=p.adviseur||p.adviseur_mail; }); var cur=V.flt.adviseur;
         a.innerHTML='<option value="">alle adviseurs</option><option value="-">zonder adviseur</option>'+Object.keys(opts).sort().map(function(m){ return '<option value="'+esc(m)+'"'+(cur===m?' selected':'')+'>'+esc(opts[m])+'</option>'; }).join(''); if(cur==='-') a.value='-'; }
       var bd=$('fBedrijf'); if(bd){ var bs={}; DATA.forEach(function(p){ if(p.adviseur_bedrijf) bs[p.adviseur_bedrijf]=1; }); var k=Object.keys(bs).sort(); bd.style.display=k.length?'':'none';
@@ -418,7 +430,7 @@
     function cel(p,k){
       var q=pr(p), s;
       switch(k){
-        case 'project': return '<div class="naam">'+(p.lead_token?'<a class="naam-l" href="'+(p.soort==='laadproject'?blLink(p):('/apps/ek.html?case='+encodeURIComponent(p.lead_token)+(BEPERKT&&!IS_ADV?'':'&adv=1&invoer=1')))+'" target="_blank" rel="noopener" title="'+(p.soort==='laadproject'?'Open het laadplan (Betere Lader)':'Open het dossier op de invoer')+'">'+esc(p.naam)+'</a>':esc(p.naam))+(p.archief?' <span class="pill p-neu">gearchiveerd</span>':'')+(p.soort==='laadproject'?' <span class="pill" style="background:#EAF6EF;color:#0E7A3E" title="Betere Lader">🔌 laadproject'+(p.bl_partner?' · '+esc(p.bl_partner):'')+'</span>':'')+(p.soort==='bezoek'?' <a class="pill" style="background:#EAF0F8;color:#1F3864;text-decoration:none" href="'+esc(p.bezoek_link||('/apps/zonnescan.html?p='+encodeURIComponent(p.id)))+'" target="_blank" rel="noopener" title="Open het Energie-Bezoek (zon en laden)" onclick="event.stopPropagation()">🚶 bezoek</a>':'')+(p.bl_compas?' <span class="pill p-neu" title="Opgeschaald naar Energie-Compas">→ '+esc(p.bl_compas)+'</span>':'')+(p.uit_laadproject?' <span class="pill p-neu" title="Kopie van laadproject">uit '+esc(p.uit_laadproject)+'</span>':'')+'</div>'+(p.adres?('<div class="sub">'+esc(p.adres)+'</div>'):'')+'<div class="id" title="bron: '+esc(p.bron||'—')+(p.partner?(' · partner: '+esc(p.partner)):'')+'">'+esc(p.id)+'</div>';
+        case 'project': return '<div class="naam">'+(p.lead_token?'<a class="naam-l" href="'+(p.soort==='prospect'&&p.prospect_link?esc(p.prospect_link):p.soort==='laadproject'?blLink(p):('/apps/ek.html?case='+encodeURIComponent(p.lead_token)+(BEPERKT&&!IS_ADV?'':'&adv=1&invoer=1')))+'" target="_blank" rel="noopener" title="'+(p.soort==='laadproject'?'Open het laadplan (Betere Lader)':'Open het dossier op de invoer')+'">'+esc(p.naam)+'</a>':esc(p.naam))+(p.archief?' <span class="pill p-neu">gearchiveerd</span>':'')+(p.soort==='prospect'?' <a class="pill" style="background:#FFF3D6;color:#8A5A00;text-decoration:none" href="'+esc(p.prospect_link||'#')+'" target="_blank" rel="noopener" title="Prospect uit de Lead Generator — open de fiche op de kaart">🎯 prospect</a>':'')+(p.soort==='laadproject'?' <span class="pill" style="background:#EAF6EF;color:#0E7A3E" title="Betere Lader">🔌 laadproject'+(p.bl_partner?' · '+esc(p.bl_partner):'')+'</span>':'')+(p.soort==='bezoek'?' <a class="pill" style="background:#EAF0F8;color:#1F3864;text-decoration:none" href="'+esc(p.bezoek_link||('/apps/zonnescan.html?p='+encodeURIComponent(p.id)))+'" target="_blank" rel="noopener" title="Open het Energie-Bezoek (zon en laden)" onclick="event.stopPropagation()">🚶 bezoek</a>':'')+(p.bl_compas?' <span class="pill p-neu" title="Opgeschaald naar Energie-Compas">→ '+esc(p.bl_compas)+'</span>':'')+(p.uit_laadproject?' <span class="pill p-neu" title="Kopie van laadproject">uit '+esc(p.uit_laadproject)+'</span>':'')+'</div>'+(p.adres?('<div class="sub">'+esc(p.adres)+'</div>'):'')+'<div class="id" title="bron: '+esc(p.bron||'—')+(p.partner?(' · partner: '+esc(p.partner)):'')+'">'+esc(p.id)+'</div>';
         case 'fase':
           s='<span class="pill f-'+esc(q.fase||'')+'">'+esc(FASE_NAAM[q.fase]||q.fase_naam||'—')+'</span>';
           if(q.status==='verloren') s+='<span class="pill p-mis" title="'+esc((q.eind&&q.eind.reden)||'')+'">verloren</span>';
@@ -454,8 +466,12 @@
       if(!p.lead_token) return '<span class="sub">—</span>';
       var arch=(+p.acties_n>0)?('<div class="sub"><a href="/apps/ek.html?case='+encodeURIComponent(p.lead_token)+'&adv=1&invoer=1&tab=dossier" target="_blank" rel="noopener" style="color:inherit" title="Archief van de acties (logboek) in EK → Dossier">📜 '+p.acties_n+' afgewerkt</a></div>'):'';
       if(!actieMag(p)) return a?('<div class="va-t" style="cursor:default">'+esc(a.tekst)+'</div>'):'<span class="sub">—</span>';
-      if(a && !p._actieEdit) return '<div class="va"><input type="checkbox" title="Afgewerkt → naar het archief" onclick="actieAf(\''+id+'\',this)"><div style="flex:1;min-width:0"><div class="va-t" title="Klik om te wijzigen" onclick="actieEdit(\''+id+'\')">'+esc(a.tekst)+'</div><div class="sub">'+esc(a.door||'')+' · '+datum(a.ts)+'</div>'+arch+'</div></div>';
-      return '<input class="va-in" id="va-'+id+'" placeholder="'+(a?'':'+ volgende actie…')+'" value="'+esc(a?a.tekst:'')+'" onkeydown="actieKey(event,\''+id+'\',this)" onblur="actieBlur(\''+id+'\',this)">'+(p._actieOk?('<div class="va-ok">✓ '+esc(p._actieOk)+'</div>'):'')+arch;
+      var vt=a&&a.voor?('<div class="sub" style="color:#8A5A00;font-weight:700">→ '+esc(a.voor.naam||a.voor.email)+(a.datum?' · tegen '+esc(a.datum.split('-').reverse().join('/')):'')+'</div>'):(a&&a.datum?'<div class="sub">tegen '+esc(a.datum.split('-').reverse().join('/'))+'</div>':'');
+      if(a && !p._actieEdit) return '<div class="va"><input type="checkbox" title="Afgewerkt → naar het archief" onclick="actieAf(\''+id+'\',this)"><div style="flex:1;min-width:0"><div class="va-t" title="Klik om te wijzigen" onclick="actieEdit(\''+id+'\')">'+esc(a.tekst)+'</div>'+vt+'<div class="sub">'+esc(a.door||'')+' · '+datum(a.ts)+'</div>'+arch+'</div></div>';
+      var cvo=(a&&a.voor&&a.voor.email)||'';
+      return '<input class="va-in" id="va-'+id+'" placeholder="'+(a?'':'+ volgende actie…')+'" value="'+esc(a?a.tekst:'')+'" onkeydown="actieKey(event,\''+id+'\',this)" onblur="actieBlur(\''+id+'\',this)">'+
+        '<div class="va-ex" style="display:flex;gap:4px;margin-top:3px"><select class="va-voor" style="font-size:11px;max-width:130px" onmousedown="persLaad(this)" onchange="actieExtra(\''+id+'\')"><option value="">voor … </option>'+(PERS||[]).map(function(x){ return '<option value="'+esc(x.email)+'"'+(cvo===x.email?' selected':'')+'>'+esc(x.naam)+'</option>'; }).join('')+(cvo&&!(PERS||[]).some(function(x){return x.email===cvo;})?'<option value="'+esc(cvo)+'" selected>'+esc((a.voor.naam)||cvo)+'</option>':'')+'</select>'+
+        '<input type="date" class="va-dat" style="font-size:11px" value="'+esc((a&&a.datum)||'')+'" onchange="actieExtra(\''+id+'\')"></div>'+(p._actieOk?('<div class="va-ok">✓ '+esc(p._actieOk)+'</div>'):'')+arch;
     }
     function actieP(id){ for(var i=0;i<DATA.length;i++) if(DATA[i].id===id) return DATA[i]; return null; }
     function actieCelHerteken(p, focus){ var rows=document.querySelectorAll('#root tbody tr'); var i=GEFILTERD.indexOf(p.id); if(i<0||!rows[i]) return; var td=rows[i].querySelector('td.c-actie'); if(!td) return; td.innerHTML=actieCel(p); if(focus){ var inp=td.querySelector('.va-in'); if(inp){ inp.focus(); var v=inp.value; inp.value=''; inp.value=v; } } }
@@ -466,9 +482,18 @@
     }
     window.actieEdit=function(id){ var p=actieP(id); if(!p) return; p._actieEdit=true; p._actieOk=''; actieCelHerteken(p,true); };
     window.actieKey=function(ev,id,el){ if(ev.key==='Enter'){ ev.preventDefault(); el._klaar=true; actieBewaar(id,el.value); } else if(ev.key==='Escape'){ var p=actieP(id); if(p){ el._klaar=true; p._actieEdit=false; actieCelHerteken(p); } } };
-    window.actieBlur=function(id,el){ if(el._klaar) return; var p=actieP(id); if(!p) return; var v=String(el.value||'').trim(); if(v && v!==((p.actie&&p.actie.tekst)||'')) actieBewaar(id,v); else if(p._actieEdit && p.actie){ p._actieEdit=false; actieCelHerteken(p); } };
+    window.actieBlur=function(id,el){ if(el._klaar) return; setTimeout(function(){ var td=el.closest('td'); if(td && td.contains(document.activeElement)) return;   // v1.13.0: focus naar «voor»/datum → nog niet bewaren
+      var p=actieP(id); if(!p) return; var v=String(el.value||'').trim(); if(v && v!==((p.actie&&p.actie.tekst)||'')) actieBewaar(id,v); else if(p._actieEdit && p.actie){ p._actieEdit=false; actieCelHerteken(p); } },150); };
+    function actieVelden(id){ var i=GEFILTERD.indexOf(id), rows=document.querySelectorAll('#root tbody tr'), td=(i>=0&&rows[i])?rows[i].querySelector('td.c-actie'):null; if(!td) return {}; var s=td.querySelector('.va-voor'), d=td.querySelector('.va-dat'); return { voor: s?s.value:'', datum: d?d.value:'' }; }
+    window.actieExtra=async function(id){ var p=actieP(id); if(!p) return; var inp=document.getElementById('va-'+id), v=inp?String(inp.value||'').trim():''; if(!v) return; var x=actieVelden(id);
+      try{ await actiePost(p,Object.assign({op:'zet',tekst:v},x)); p._actieOk=x.voor?('voor '+(PERS_NAAM[x.voor]||x.voor)+' — mail verstuurd'):''; }catch(e){ alert('Bewaren lukte niet: '+e.message); } };
+    window.persLaad=async function(sel){ if(PERS) return; try{ var r=await fetch(PROXY+'/api/ek/actie-personen',{headers:await authHeaders()}); var j=await r.json(); PERS=(j&&j.personen)||[]; PERS.forEach(function(x){ PERS_NAAM[x.email]=x.naam; }); var cur=sel.value;
+      sel.innerHTML='<option value="">voor … </option>'+PERS.map(function(x){ return '<option value="'+esc(x.email)+'">'+esc(x.naam)+(x.bedrijf?' · '+esc(x.bedrijf):'')+'</option>'; }).join(''); sel.value=cur; }catch(e){ PERS=[]; } };
+    window.voorMij=function(){ if(!ME_MAIL){ alert('Onbekende gebruiker.'); return; } V.flt.actievoor=(V.flt.actievoor===ME_MAIL)?'':ME_MAIL; weergaveBewaar(); syncBar(); render(); };
+    window.prospectNaar=async function(id,naar){ var w=window.open('','_blank'); try{ var r=await fetch(PROXY+'/api/leadgen/prospect/status',{method:'POST',headers:await authHeaders(),body:JSON.stringify({project_id:id,status:naar})}); var j=await r.json();
+      if(!r.ok||!j.ok||!j.link) throw new Error((j&&j.error)||('HTTP '+r.status)); if(w) w.location=j.link; else window.open(j.link,'_blank'); laad(); }catch(e){ if(w) w.close(); alert('Lukte niet: '+e.message); } };
     async function actieBewaar(id,v){ var p=actieP(id); if(!p) return; v=String(v||'').trim(); if(!v){ p._actieEdit=false; actieCelHerteken(p); return; }
-      try{ await actiePost(p,{op:'zet',tekst:v}); p._actieEdit=false; p._actieOk=''; actieCelHerteken(p); }catch(e){ alert('Actie bewaren lukte niet: '+e.message); } }
+      var x=actieVelden(id); try{ await actiePost(p,Object.assign({op:'zet',tekst:v},x)); p._actieEdit=false; p._actieOk=x.voor?('voor '+(PERS_NAAM[x.voor]||x.voor)+' — mail verstuurd'):''; actieCelHerteken(p); }catch(e){ alert('Actie bewaren lukte niet: '+e.message); } }
     window.actieAf=async function(id,cb){ var p=actieP(id); if(!p) return; cb.disabled=true;
       try{ var oud=p.actie&&p.actie.tekst; await actiePost(p,{op:'af'}); p._actieEdit=false; p._actieOk='afgewerkt: '+(oud||''); actieCelHerteken(p,true); }catch(e){ cb.disabled=false; cb.checked=false; alert('Afvinken lukte niet: '+e.message); } };
     var GEFILTERD=[];
@@ -596,6 +621,9 @@
         '<div class="m-top"><span>'+esc(p.naam)+'</span><button class="m-x" onclick="_flxSluit()">✕</button></div>'+
         '<div class="sub" style="margin:2px 0 10px"><span class="code">'+esc(p.id)+'</span>'+(p.klant?(' · '+esc(p.klant)):'')+(p.partner?(' · '+esc(p.partner)):'')+'</div>';
       if(p.lead_token && p.soort==='laadproject') h+='<a class="m-act" href="'+blLink(p)+'" target="_blank" rel="noopener" style="text-decoration:none">🔌 Open laadplan (Betere Lader)</a>';
+      else if(p.lead_token && p.soort==='prospect'){ h+='<a class="m-act" href="'+esc(p.prospect_link||'#')+'" target="_blank" rel="noopener" style="text-decoration:none">🎯 Open als prospect (fiche op de kaart)</a>'+
+          '<button class="m-act" onclick="prospectNaar(\''+esc(p.id)+'\',\'bezoek\')">🚶 Open als bezoek (Energie-Bezoek)</button>'+
+          '<button class="m-act" onclick="prospectNaar(\''+esc(p.id)+'\',\'company\')">🏢 Open als company (Energie-Compas)</button>'; }
       else if(p.lead_token){ if(p.soort==='bezoek') h+='<a class="m-act" href="'+esc(p.bezoek_link||('/apps/zonnescan.html?p='+encodeURIComponent(p.id)))+'" target="_blank" rel="noopener" style="text-decoration:none">🚶 Open het Energie-Bezoek (zon en laden)</a>';
         h+='<a class="m-act" href="/apps/ek.html?case='+encodeURIComponent(p.lead_token)+'&adv=1&invoer=1" target="_blank" rel="noopener" style="text-decoration:none">✍ Open invoer in Energie-Compas</a>'+
                          '<a class="m-act" href="/apps/ek.html?case='+encodeURIComponent(p.lead_token)+'&adv=1" target="_blank" rel="noopener" style="text-decoration:none">📈 Open resultaat in Energie-Compas</a>'; }

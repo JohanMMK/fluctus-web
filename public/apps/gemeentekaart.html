@@ -1,6 +1,12 @@
 <!DOCTYPE html>
 <!-- ============================================================
      ENERGIE-COMPAS LEAD GENERATOR — KAART PER GEMEENTE  v1.14.0
+     v1.19.0 (08-12, Johan): IN DE BUURT + PROSPECT — in de fiche van een plek: MS-cabines, bestaande PV (GSC) en parkings ≤ 300 m om
+       aan te vinken (hover = rode ring op de kaart), «🏢 Zoek bedrijven in de buurt» (Google, max. 20, 250 m → blauwe bolletjes met de
+       Google-info), «➕ Maak prospect» (proxy 15.530.0: KBO via BTW op de website of naam + postcode, alle telefoonnummers van Google en de
+       website, mails) → project met projectnummer, soort «prospect» in Projecten; fiche «Wat we bouwen»: kWp → kVA omvormers (kWp/1,2) →
+       cabinestaffel, MS/LS (aangevinkte cabine = MS), parking in personenwagens, EV; «Open als bezoek / company»; acties met samenvatting
+       van het gesprek, volgende actie, voor wie (mail) en wanneer + logboek. &prospect=FLX-… opent de prospect-fiche opnieuw.
      v1.18.2 (08-12, Johan): PV-popup meldt «punt staat op de straat» als het huisnummer niet gevonden werd (leadgen-pv 1.2.1).
      v1.18.1 (08-12, Johan): PV-laag — filter «min. … kWp» (standaard 140 kWp, op het totaal per adres); de server (leadgen-pv 1.1.0)
        laat installaties < 10 kWp en adressen met meer dan 5 installaties weg.
@@ -455,9 +461,11 @@
       if (!BEKEKEN[s._id]){ BEKEKEN[s._id] = 1; N_BEKEKEN++; }
       if (!opt.stil) log('parking_bekeken', siteDetails(s), s.n);
       markeerLijst(s._id);
+      try { buKaart(s); } catch(e){}   // v1.19.0
     }
     function sluitFiche(){
       FOCUS.s = null; var sd = document.getElementById('gk-side'); sd.classList.remove('fiche');
+      try { if (BU_G) BU_G.clearLayers(); BU_HL = null; } catch(e){}   // v1.19.0
       if (FOCUS.ring){ map.removeLayer(FOCUS.ring); FOCUS.ring = null; }
       setTimeout(function(){ map.invalidateSize(); }, 30);
     }
@@ -901,7 +909,7 @@
         (LP_GELADEN ? (s._lp ? '<div>🔌 <b>' + s._lpPt + '</b> bestaande laadpunt' + (s._lpPt === 1 ? '' : 'en') + ' op ' + s._lp + ' locatie' + (s._lp === 1 ? '' : 's') + ' ≤' + LP_STRAAL + ' m' + (s._lpDc ? ' (waarvan ' + s._lpDc + ' DC)' : '') + ' — dichtste op ' + nf(s._lpM) + ' m</div>'
                                 : '<div>🔌 Geen bestaande laadpalen ≤' + LP_STRAAL + ' m</div>') : '') +
         (st ? '<div class="ok">' + (st.status === 'lead' ? '⭐ Genoteerd als lead' : '✕ Gemarkeerd als geen lead') + (st.opm ? ' — ' + esc(st.opm) : '') + '</div>' : '') +
-        vrHtml(s) + vlParkingHtml(s) + gebHtml(s) +
+        vrHtml(s) + vlParkingHtml(s) + gebHtml(s) + buurtHtml(s) +
         '<textarea rows="2" placeholder="Opmerking (bedrijf, contact, waarom interessant…)" data-act="opm">' + esc(st && st.opm || '') + '</textarea>' +
         '<div class="btns">' +
           '<button class="lead" data-act="lead">⭐ Noteren als lead</button>' +
@@ -1282,6 +1290,7 @@
         installVerrijkteLeads(); // v1.10.0 — laag/bellijst verrijkte leads (alle gebruikers)
         installPvLaag();         // v1.18.0 — bestaande PV (GSC) per adres, via de proxy (alle adviseurs)
         if (qs.get('lead')){ var sl = siteVan(qs.get('lead')); if (sl) setTimeout(function(){ openFiche(sl, { zoom: 18, luchtfoto: true }); }, 400); }   // v1.11.0
+        if (qs.get('prospect')) setTimeout(function(){ buOpenProspect(qs.get('prospect')); }, 500);   // v1.19.0
         vlgLaden();              // v1.10.2 — leads van deze gemeente voor het formulier in het parkingvenster
         installOekeneLagen();   // 4 bestemmings-lagen (sportclub/school/zorg/OC), enkel oekene, gefilterd op deze gemeente
         var lg = L.control({ position:'bottomright' });
@@ -1328,6 +1337,243 @@
       });
     }
 
+    // =====================================================================
+    //  v1.19.0 (Johan 08-12) — IN DE BUURT + PROSPECT op een plek (fiche links)
+    //  • MS-cabines, bestaande PV (GSC) en parkings ≤ 300 m: aanvinken wat bij de site hoort; hover = ring op de kaart.
+    //  • «🏢 Zoek bedrijven in de buurt» (Google Places, max. 20, 250 m) → blauwe bolletjes; hover = Google-info;
+    //    «➕ Maak prospect» → proxy zoekt KBO (BTW via de website of naam + postcode), alle telefoonnummers (Google + website)
+    //    en maakt een project (soort «prospect») met de fiche: cabine, PV, kWp → kVA omvormers (kWp/1,2) → cabinestaffel,
+    //    MS/LS, parking in personenwagens. Openen als bezoek of company. Acties (tekst, voor wie, wanneer) + logboek.
+    //  • &prospect=FLX-… opent de prospect-fiche opnieuw.
+    // =====================================================================
+    var BU = {}, BU_G = null, BU_HL = null, BU_PERS = null, BU_STRAAL = 300;
+    var BU_STAFFEL = [100, 160, 250, 400, 630, 800, 1000, 1250, 1600, 2000, 2500];
+    (function(){ try { var st = document.createElement('style'); st.textContent =
+      '.bu{margin-top:8px;border:1px solid #d6e0ee;border-radius:8px;padding:8px 9px;background:#fbfcfe}' +
+      '.bu h4{margin:8px 0 3px;font-size:12.5px;color:#1F3864}.bu h4:first-child{margin-top:0}' +
+      '.bu-r{display:flex;gap:6px;align-items:flex-start;padding:3px 4px;border-radius:6px;font-size:12px;cursor:default;line-height:1.35}' +
+      '.bu-r:hover,.bu-r.hl{background:#FFF3D6}.bu-r input[type=checkbox]{margin-top:2px}.bu-r .m{color:#5b6b85}' +
+      '.bu-b{border-top:1px solid #e3e8ef;padding:5px 4px}.bu-b:hover,.bu-b.hl{background:#EEF4FF}' +
+      '.bu-k{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;font-size:12px;margin-top:4px}.bu-k b{color:#1F3864}' +
+      '.bu input[type=number],.bu select,.bu input[type=date],.bu input[type=text],.bu textarea{font:12px Arial,sans-serif;padding:3px 5px;border:1px solid #C9D6EC;border-radius:5px}' +
+      '.bu .bt2{display:inline-block;margin:4px 4px 0 0;padding:4px 9px;border:1px solid #1F3864;border-radius:6px;background:#fff;color:#1F3864;font-size:12px;cursor:pointer;text-decoration:none}' +
+      '.bu .bt2.p{background:#1F3864;color:#fff}.bu .bt2.g{background:#05803B;border-color:#05803B;color:#fff}.bu .bt2[disabled]{opacity:.55;cursor:wait}' +
+      '.bu-pr{margin-top:8px;border:2px solid #05803B;border-radius:8px;padding:8px 9px;background:#F3FBF6}' +
+      '.bu-log{font-size:11.5px;color:#3b4a63;border-top:1px dashed #cfd8e6;padding:3px 0}';
+      document.head.appendChild(st); } catch(e){} })();
+    function buSt(s){ var B = BU[s._id]; if (!B) B = BU[s._id] = { sel:{ cab:{}, pv:{}, park:{} }, bed:null, bezig:false, prospect:null, kwp:'', ms:'', ev:'', notitie:'', pkMan:'' }; return B; }
+    function buGrp(){ if (!BU_G){ BU_G = L.layerGroup().addTo(map); } return BU_G; }
+    function buPvKey(a){ return rnd(a.lat, 5) + ',' + rnd(a.lng, 5); }
+    function buNear(s){
+      var cab = CABINES.map(function(c){ return { c: c, m: Math.round(afstandM(s.lat, s.lng, c.la, c.lo)) }; }).filter(function(x){ return x.m <= BU_STRAAL; })
+        .sort(function(a, b){ return a.m - b.m; }).slice(0, 8);
+      var pv = (PV.geladen ? PV.data : []).map(function(a){ return { a: a, m: Math.round(afstandM(s.lat, s.lng, a.lat, a.lng)) }; }).filter(function(x){ return x.m <= BU_STRAAL; })
+        .sort(function(a, b){ return a.m - b.m; }).slice(0, 10);
+      var park = SITES.filter(function(x){ return !x.adhoc && x._id !== s._id; }).map(function(x){ return { p: x, m: Math.round(afstandM(s.lat, s.lng, x.lat, x.lng)) }; })
+        .filter(function(x){ return x.m <= BU_STRAAL; }).sort(function(a, b){ return a.m - b.m; }).slice(0, 8);
+      return { cab: cab, pv: pv, park: park };
+    }
+    function buCalc(s){
+      var B = buSt(s), N = buNear(s), kwpSel = 0, nPv = 0, pl = 0, nPk = 0, nCab = 0;
+      N.pv.forEach(function(x){ if (B.sel.pv[buPvKey(x.a)]){ kwpSel += (+x.a.kwp || 0); nPv++; } });
+      N.park.forEach(function(x){ if (B.sel.park[x.p._id]){ pl += (+x.p.p || 0); nPk++; } });
+      N.cab.forEach(function(x){ if (B.sel.cab[x.c.n]) nCab++; });
+      var v = VR[s._id] || (VLG.bySite && VLG.bySite[s._id] ? vlgAlsVr(VLG.bySite[s._id]) : null), solar = v && v.z && v.z.gevonden ? +v.z.kwp : null;
+      var kwpMan = parseFloat(String(B.kwp).replace(',', '.'));
+      var kwp = isFinite(kwpMan) && kwpMan > 0 ? kwpMan : (nPv ? kwpSel : null);
+      var bron = isFinite(kwpMan) && kwpMan > 0 ? 'eigen inschatting' : (nPv ? 'bestaande PV (GSC), ' + nPv + ' adres' + (nPv === 1 ? '' : 'sen') : '');
+      var kva = kwp != null ? Math.round(kwp / 1.2) : null, staf = null;
+      if (kva != null) for (var i = 0; i < BU_STAFFEL.length; i++) if (BU_STAFFEL[i] >= kva){ staf = BU_STAFFEL[i]; break; }
+      var ms = B.ms || (nCab ? 'ms' : 'onbekend');
+      var plMan = parseFloat(String(B.pkMan).replace(',', '.')), plaatsen = isFinite(plMan) && plMan >= 0 ? plMan : (nPk ? pl : null);
+      return { N: N, kwp: kwp, kwp_bron: bron, solar: solar, kva: kva, staffel: staf, ms: ms, plaatsen: plaatsen, nCab: nCab };
+    }
+    function buFiche(s){
+      var B = buSt(s), C = buCalc(s), N = C.N;
+      return { cabines: N.cab.filter(function(x){ return B.sel.cab[x.c.n]; }).map(function(x){ return { n: x.c.n, m: x.m, afname: x.c.a || '', injectie: x.c.i || '', lat: x.c.la, lng: x.c.lo }; }),
+        pv: N.pv.filter(function(x){ return B.sel.pv[buPvKey(x.a)]; }).map(function(x){ var b0 = (x.a.b && x.a.b[0]) || {}; return { naam: b0.n || '', adres: (x.a.a || '') + ', ' + (x.a.pc || '') + ' ' + (x.a.g || ''), kwp: x.a.kwp, n: x.a.n, kbo: b0.kbo || '', lat: x.a.lat, lng: x.a.lng }; }),
+        parkings: N.park.filter(function(x){ return B.sel.park[x.p._id]; }).map(function(x){ return { naam: x.p.n || 'Parking', plaatsen: x.p.p || 0, m: x.m, lat: x.p.lat, lng: x.p.lng }; }),
+        kwp: C.kwp, kwp_bron: C.kwp_bron, ms: C.ms, parking_plaatsen: C.plaatsen, ev: B.ev === 'ja' ? true : (B.ev === 'nee' ? false : null), notitie: B.notitie || '' };
+    }
+    function buRij(type, key, lat, lng, checked, html){
+      return '<label class="bu-r" data-hl="' + rnd(lat, 6) + ',' + rnd(lng, 6) + '"><input type="checkbox" data-bu="' + type + '" data-k="' + esc(key) + '"' + (checked ? ' checked' : '') + '><span>' + html + '</span></label>';
+    }
+    function buurtHtml(s){
+      if (!FOCUS.s || FOCUS.s._id !== s._id) return '';   // enkel in de fiche (links), niet in popups
+      var B = buSt(s), C = buCalc(s), N = C.N, h = '<div class="bu" data-bu-site="' + esc(s._id) + '">';
+      h += '<h4>⚡ MS-cabines ≤ ' + BU_STRAAL + ' m <span class="m" style="font-weight:normal">— vink de cabine aan die op de site staat (→ MS)</span></h4>';
+      h += N.cab.length ? N.cab.map(function(x){ return buRij('cab', x.c.n, x.c.la, x.c.lo, B.sel.cab[x.c.n], '<b>' + esc(x.c.n) + '</b> <span class="m">· ' + x.m + ' m' + (x.c.a ? ' · restcap. afname ' + esc(x.c.a) : '') + '</span>'); }).join('')
+        : '<div class="m" style="font-size:12px">Geen Fluvius-cabine binnen ' + BU_STRAAL + ' m (een klantcabine staat niet op de netkaart).</div>';
+      h += '<h4>☀️ Bestaande PV (GSC) ≤ ' + BU_STRAAL + ' m</h4>';
+      if (!PV.geladen) h += '<button class="bt2" data-bu-act="pv">☀️ PV-gegevens laden</button>';
+      else h += N.pv.length ? N.pv.map(function(x){ var b0 = (x.a.b && x.a.b[0]) || {}; return buRij('pv', buPvKey(x.a), x.a.lat, x.a.lng, B.sel.pv[buPvKey(x.a)], '<b>' + pvKwp(x.a.kwp) + ' kWp</b> · ' + esc(b0.n || '') + ' <span class="m">· ' + x.m + ' m · ' + esc(x.a.a || '') + (x.a.n > 1 ? ' · ' + x.a.n + ' install.' : '') + '</span>'); }).join('')
+        : '<div class="m" style="font-size:12px">Geen PV-adressen binnen ' + BU_STRAAL + ' m (punt = KBO-zetel van de eigenaar).</div>';
+      h += '<h4>🅿️ Parkings ≤ ' + BU_STRAAL + ' m</h4>';
+      h += N.park.length ? N.park.map(function(x){ return buRij('park', x.p._id, x.p.lat, x.p.lng, B.sel.park[x.p._id], '<b>± ' + nf(x.p.p) + ' plaatsen</b> · ' + esc(x.p.n || 'Parking') + ' <span class="m">· ' + x.m + ' m</span>'); }).join('')
+        : '<div class="m" style="font-size:12px">Geen parkings uit de lijst binnen ' + BU_STRAAL + ' m.</div>';
+      // bedrijven
+      h += '<h4>🏢 Bedrijven in de buurt</h4>';
+      if (!B.bed) h += '<button class="bt2 p" data-bu-act="bed"' + (B.bezig ? ' disabled' : '') + '>' + (B.bezig ? '⏳ Zoeken…' : '🏢 Zoek bedrijven in de buurt (Google)') + '</button>';
+      else if (!B.bed.ok) h += '<div class="m" style="font-size:12px">' + esc(B.bed.melding || B.bed.error || 'Niet gelukt.') + '</div>';
+      else {
+        var Lb = B.bed.lijst || [];
+        h += Lb.length ? Lb.map(function(d, i){
+          var tel = d.telefoon ? ' · <a href="tel:' + esc(String(d.telefoon).replace(/[^0-9+]/g, '')) + '">' + esc(d.telefoon) + '</a>' : '';
+          var web = d.website ? ' · <a href="' + esc(d.website) + '" target="_blank" rel="noopener">website</a>' : '';
+          return '<div class="bu-b" data-hl="' + rnd(d.lat, 6) + ',' + rnd(d.lng, 6) + '" data-bu-i="' + i + '"><b>' + esc(d.naam || '—') + '</b> <span class="m">' + esc(d.type || '') + (d.afstand_m != null ? ' · ' + d.afstand_m + ' m' : '') + '</span>' +
+            '<div class="m" style="font-size:11.5px">' + esc(d.adres || '') + tel + web + '</div>' +
+            '<button class="bt2 g" data-bu-pros="' + i + '"' + (B.prosBezig === i ? ' disabled' : '') + '>' + (B.prosBezig === i ? '⏳ Prospect maken (KBO, website, telefoons)…' : '➕ Maak prospect') + '</button></div>';
+        }).join('') : '<div class="m" style="font-size:12px">Geen bedrijven gevonden.</div>';
+        h += '<div class="m" style="font-size:10.5px;margin-top:3px">Bron: Google Places' + (B.bed.cache ? ' (al opgehaald, gratis)' : '') + ' · hover = bolletje op de kaart</div>';
+      }
+      // wat we bouwen
+      h += '<h4>📐 Wat we bouwen (inschatting)</h4><div class="bu-k">' +
+        '<span>PV</span><span><input type="number" min="0" step="10" data-bu-in="kwp" value="' + esc(B.kwp) + '" placeholder="' + (C.kwp != null && !B.kwp ? pvKwp(C.kwp) : 'kWp') + '" style="width:80px"> kWp ' +
+          (C.kwp != null ? '<b>' + pvKwp(C.kwp) + ' kWp</b> <span class="m">(' + esc(C.kwp_bron) + ')</span>' : '<span class="m">vink PV aan of vul in</span>') +
+          (C.solar ? '<br><span class="m">dakpotentieel Google Solar ± ' + nf(C.solar) + ' kWp</span>' : '') + '</span>' +
+        '<span>Omvormers</span><span>' + (C.kva != null ? '<b>± ' + nf(C.kva) + ' kVA</b> <span class="m">(kWp ÷ 1,2)</span>' : '–') + '</span>' +
+        '<span>Cabine</span><span>' + (C.staffel ? '<b>' + nf(C.staffel) + ' kVA</b> <span class="m">(staffel net boven de omvormers)</span>' : (C.kva != null ? '> 2.500 kVA, per project' : '–')) + '</span>' +
+        '<span>Aansluiting</span><span><select data-bu-in="ms"><option value="">automatisch (' + (C.nCab ? 'MS: cabine aangevinkt' : 'onbekend') + ')</option><option value="ms"' + (B.ms === 'ms' ? ' selected' : '') + '>MS · eigen cabine</option><option value="ls"' + (B.ms === 'ls' ? ' selected' : '') + '>LS · laagspanning</option><option value="onbekend"' + (B.ms === 'onbekend' ? ' selected' : '') + '>onbekend</option></select> <b>' + (C.ms === 'ms' ? 'MS' : C.ms === 'ls' ? 'LS' : '?') + '</b></span>' +
+        '<span>Parking</span><span><input type="number" min="0" step="5" data-bu-in="pk" value="' + esc(B.pkMan) + '" placeholder="' + (C.plaatsen != null && !B.pkMan ? C.plaatsen : 'plaatsen') + '" style="width:70px"> ' + (C.plaatsen != null ? '<b>± ' + nf(C.plaatsen) + ' personenwagens</b>' : '<span class="m">vink een parking aan of vul in</span>') + '</span>' +
+        '<span>EV</span><span><select data-bu-in="ev"><option value="">?</option><option value="ja"' + (B.ev === 'ja' ? ' selected' : '') + '>ja, laden voorzien</option><option value="nee"' + (B.ev === 'nee' ? ' selected' : '') + '>nee</option></select></span>' +
+        '</div><textarea rows="2" data-bu-in="notitie" placeholder="Notitie bij de plek (dak, cabine, toegang…)" style="width:100%;margin-top:5px;box-sizing:border-box">' + esc(B.notitie) + '</textarea>';
+      if (B.prospect) h += buProspectHtml(s);
+      return h + '</div>';
+    }
+    function buProspectHtml(s){
+      var B = buSt(s), P = B.prospect, G = P.gegevens || {}, bd = G.bedrijf || {}, k = P.kbo || {}, F = P.fiche || {}, A = P.acties || {};
+      var h = '<div class="bu-pr"><b style="color:#05803B">✅ Prospect ' + esc(P.project_id || '') + '</b>' + (P._nieuw === false ? ' <span class="m">(bestond al)</span>' : '') +
+        ' <span class="m">· status ' + esc(P.status || 'prospect') + '</span><div class="bu-k">' +
+        '<span>Bedrijf</span><span><b>' + esc(bd.naam || P.google_naam || '') + '</b>' + (k.naam && k.naam !== bd.naam ? '<br><span class="m">KBO: ' + esc(k.naam) + '</span>' : '') + '</span>' +
+        '<span>BTW / KBO</span><span>' + (bd.btw ? 'BE' + esc(bd.btw) + (k.bron ? ' <span class="m">(' + (k.bron === 'website' ? 'van de website' : 'KBO op naam') + ')</span>' : '') : (k.kandidaten ? '<span class="m">niet eenduidig: ' + k.kandidaten.map(function(x){ return esc(x.naam) + ' BE' + esc(x.btw); }).join(' · ') + '</span>' : '<span class="m">niet gevonden</span>')) + '</span>' +
+        '<span>Zetel</span><span>' + esc(bd.adres_officieel || k.adres || '–') + '</span>' +
+        '<span>Installatie</span><span>' + esc((G.installatie && G.installatie.adres) || '–') + '</span>' +
+        '<span>Telefoons</span><span>' + ((P.telefoons || []).length ? P.telefoons.map(function(t){ return '<a href="tel:' + esc(t.d || '') + '">' + esc(t.nr) + '</a> <span class="m">(' + esc(t.bron) + ')</span>'; }).join('<br>') : '<span class="m">geen gevonden</span>') +
+          '<br><input type="text" data-bu-in="tel" placeholder="+ nummer toevoegen" style="width:130px;margin-top:3px"></span>' +
+        ((P.mails || []).length ? '<span>Mail (website)</span><span>' + P.mails.slice(0, 4).map(function(m){ return '<a href="mailto:' + esc(m) + '">' + esc(m) + '</a>'; }).join('<br>') + '</span>' : '') +
+        (bd.web ? '<span>Website</span><span><a href="' + esc(/^https?:/i.test(bd.web) ? bd.web : 'https://' + bd.web) + '" target="_blank" rel="noopener">' + esc(bd.web) + '</a></span>' : '') +
+        '<span>Fiche</span><span>' + (F.kwp != null ? pvKwp(F.kwp) + ' kWp · ' : '') + (F.kva_omvormers != null ? nf(F.kva_omvormers) + ' kVA omv. · ' : '') + (F.cabine_kva ? 'cabine ' + nf(F.cabine_kva) + ' kVA · ' : '') + (F.ms === 'ms' ? 'MS' : F.ms === 'ls' ? 'LS' : 'MS/LS ?') + (F.parking_wagens != null ? ' · ± ' + nf(F.parking_wagens) + ' wagens' : '') + '</span>' +
+        '</div>' +
+        '<button class="bt2 p" data-bu-act="fiche">💾 Fiche en nummer bewaren</button>' +
+        '<button class="bt2" data-bu-act="st-bezoek">🚶 Open als bezoek</button>' +
+        '<button class="bt2" data-bu-act="st-company">🏢 Open als company</button>' +
+        '<a class="bt2" href="/apps/projecten.html" target="_blank" rel="noopener">📋 Projecten</a>';
+      // acties
+      var o = A.open;
+      h += '<h4 style="margin-top:9px">📝 Volgende actie</h4>' + (o ? '<div class="bu-r" style="background:#fff;border:1px solid #d6e0ee"><input type="checkbox" data-bu-act="af" title="Afgewerkt"><span><b>' + esc(o.tekst) + '</b><br><span class="m">' + (o.voor ? '→ ' + esc(o.voor.naam || o.voor.email) + ' · ' : '') + (o.datum ? 'tegen ' + esc(o.datum.split('-').reverse().join('/')) + ' · ' : '') + esc(o.door || '') + '</span></span></div>' : '<div class="m" style="font-size:12px">Nog geen actie.</div>');
+      h += '<textarea rows="2" data-bu-in="gesprek" placeholder="Samenvatting van het gesprek (komt in het logboek)" style="width:100%;box-sizing:border-box;margin-top:5px"></textarea>' +
+        '<input type="text" data-bu-in="actie" placeholder="Volgende actie…" style="width:100%;box-sizing:border-box;margin-top:4px">' +
+        '<div style="margin-top:4px;display:flex;gap:5px;flex-wrap:wrap;align-items:center"><select data-bu-in="voor"><option value="">voor … (niemand)</option>' +
+          (BU_PERS || []).map(function(p){ return '<option value="' + esc(p.email) + '">' + esc(p.naam) + (p.bedrijf ? ' · ' + esc(p.bedrijf) : '') + '</option>'; }).join('') + '</select>' +
+          '<input type="date" data-bu-in="datum"><button class="bt2 p" data-bu-act="actie">Bewaar</button></div>' +
+        '<div class="m" style="font-size:10.5px">Wie de actie krijgt, krijgt een mail en ziet ze in Projecten.</div>';
+      var arch = A.archief || [];
+      if (arch.length) h += '<details style="margin-top:5px"><summary style="font-size:12px;cursor:pointer">📜 Logboek (' + arch.length + ')</summary>' + arch.slice(0, 15).map(function(x){
+        return '<div class="bu-log">' + (x.status === 'geschrapt' ? '✕ ' : '✓ ') + esc(x.tekst) + ' <span class="m">— ' + esc(x.af_door || x.door || '') + ', ' + new Date(x.af_ts || x.ts).toLocaleDateString('nl-BE') + (x.voor ? ' · voor ' + esc(x.voor.naam || x.voor.email) : '') + '</span></div>'; }).join('') + '</details>';
+      return h + '</div>';
+    }
+    function buKaart(s){
+      var g = buGrp(); g.clearLayers(); BU_HL = null;
+      var B = s ? BU[s._id] : null; if (!B || !B.bed || !B.bed.ok) return;
+      (B.bed.lijst || []).forEach(function(d, i){
+        if (d.lat == null) return;
+        var m = L.circleMarker([d.lat, d.lng], { radius: 7, color: '#0B3C8C', weight: 2, fillColor: '#3B82F6', fillOpacity: .9 });
+        m.bindTooltip('<b>' + esc(d.naam || '') + '</b>' + (d.type ? '<br>' + esc(d.type) : '') + (d.adres ? '<br>' + esc(d.adres) : '') + (d.telefoon ? '<br>📞 ' + esc(d.telefoon) : '') + (d.website ? '<br>🌐 ' + esc(String(d.website).replace(/^https?:\/\//, '').split('/')[0]) : '') + (d.reviews != null ? '<br>' + nf(d.reviews) + ' reviews' : ''), { direction: 'top' });
+        m.on('mouseover', function(){ var el = document.querySelector('.bu-b[data-bu-i="' + i + '"]'); if (el){ el.classList.add('hl'); el.scrollIntoView({ block: 'nearest' }); } });
+        m.on('mouseout', function(){ var el = document.querySelector('.bu-b[data-bu-i="' + i + '"]'); if (el) el.classList.remove('hl'); });
+        m.on('click', function(){ var el = document.querySelector('.bu-b[data-bu-i="' + i + '"]'); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); });
+        g.addLayer(m);
+      });
+    }
+    function buHl(ll){
+      var g = buGrp(); if (BU_HL){ g.removeLayer(BU_HL); BU_HL = null; } if (!ll) return;
+      var p = ll.split(','); if (p.length < 2 || !isFinite(+p[0])) return;
+      BU_HL = L.circleMarker([+p[0], +p[1]], { radius: 20, color: '#E11D48', weight: 4, fill: false, interactive: false }).addTo(g);
+    }
+    document.addEventListener('mouseover', function(e){ var r = e.target.closest && e.target.closest('[data-hl]'); if (r && r.closest('.bu')) buHl(r.getAttribute('data-hl')); });
+    document.addEventListener('mouseout', function(e){ var r = e.target.closest && e.target.closest('[data-hl]'); if (r && r.closest('.bu') && !(e.relatedTarget && r.contains(e.relatedTarget))) buHl(null); });
+    function buSite(el){ var d = el.closest('[data-bu-site]'); return d ? siteVan(d.getAttribute('data-bu-site')) : null; }
+    function buApi(pad, body){
+      return verseToken().then(function(t){ return fetch(PROXY_BASE + pad, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + t }, body: JSON.stringify(body) } : { headers: { 'Authorization': 'Bearer ' + t } }); })
+        .then(function(r){ return r.json().catch(function(){ return { ok: false, error: 'HTTP ' + r.status }; }); });
+    }
+    function buPersonen(){ if (BU_PERS) return Promise.resolve(BU_PERS); return buApi('/api/ek/actie-personen').then(function(j){ BU_PERS = (j && j.ok && j.personen) || []; return BU_PERS; }, function(){ BU_PERS = []; return BU_PERS; }); }
+    document.addEventListener('change', function(e){
+      var c = e.target.closest && e.target.closest('[data-bu]'); var s;
+      if (c && (s = buSite(c))){ var B = buSt(s); B.sel[c.getAttribute('data-bu')][c.getAttribute('data-k')] = c.checked; herteken(s); return; }
+      var i = e.target.closest && e.target.closest('[data-bu-in]');
+      if (i && (s = buSite(i))){ var B2 = buSt(s), k = i.getAttribute('data-bu-in');
+        if (k === 'kwp'){ B2.kwp = i.value; herteken(s); } else if (k === 'ms'){ B2.ms = i.value; herteken(s); } else if (k === 'pk'){ B2.pkMan = i.value; herteken(s); }
+        else if (k === 'ev'){ B2.ev = i.value; herteken(s); } else if (k === 'notitie') B2.notitie = i.value; }
+    });
+    document.addEventListener('click', function(e){
+      var b = e.target.closest && (e.target.closest('[data-bu-act]') || e.target.closest('[data-bu-pros]')); if (!b) return;
+      var s = buSite(b); if (!s) return; var B = buSt(s);
+      if (b.hasAttribute('data-bu-pros')){ buProspect(s, +b.getAttribute('data-bu-pros')); return; }
+      var a = b.getAttribute('data-bu-act');
+      if (a === 'pv'){ pvLaden().then(function(){ herteken(s); }); return; }
+      if (a === 'bed'){ if (B.bezig) return; B.bezig = true; herteken(s);
+        buApi('/api/leadgen/gebruikers', { lat: s.lat, lng: s.lng, straal: 250, max: 20, bron: 'prospect', site: s.n || '', site_id: s._id, slug: SLUG, gemeente: GEM })
+          .then(function(j){ B.bed = j; }, function(err){ B.bed = { ok: false, melding: err.message }; })
+          .then(function(){ B.bezig = false; herteken(s); buKaart(s); log('buurt_bedrijven', { n: (B.bed && B.bed.lijst || []).length, cache: !!(B.bed && B.bed.cache) }, s.n); });
+        return; }
+      if (!B.prospect) return;
+      var pid = B.prospect.project_id;
+      if (a === 'fiche'){ var el = b.closest('.bu'), tel = el && el.querySelector('[data-bu-in=tel]');
+        b.disabled = true; buApi('/api/leadgen/prospect/fiche', { project_id: pid, fiche: buFiche(s), telefoon: tel ? tel.value : '' })
+          .then(function(j){ if (j && j.ok){ B.prospect = Object.assign(j, { _nieuw: B.prospect._nieuw }); status('💾 Fiche bewaard op ' + pid, 2500); } else alert('Bewaren lukte niet: ' + ((j && j.error) || '')); herteken(s); }); return; }
+      if (a === 'st-bezoek' || a === 'st-company'){ var w = window.open('', '_blank');
+        buApi('/api/leadgen/prospect/status', { project_id: pid, status: a === 'st-bezoek' ? 'bezoek' : 'company' }).then(function(j){
+          if (j && j.ok && j.link){ if (w) w.location = j.link; else window.open(j.link, '_blank'); B.prospect = Object.assign(j, { _nieuw: B.prospect._nieuw }); herteken(s); }
+          else { if (w) w.close(); alert('Lukte niet: ' + ((j && j.error) || '')); } }); return; }
+      if (a === 'af' || a === 'actie'){
+        var root = b.closest('.bu'), q = function(k){ var x = root.querySelector('[data-bu-in=' + k + ']'); return x ? String(x.value || '').trim() : ''; };
+        var tk = B.prospect.token; if (!tk){ alert('Geen dossier-token.'); return; }
+        var gesprek = q('gesprek'), tekst = q('actie'), voor = q('voor'), datum = q('datum');
+        var hadOpen = !!(B.prospect.acties && B.prospect.acties.open), keten = Promise.resolve();
+        var post = function(body){ return buApi('/api/ek/actie', Object.assign({ token: tk }, body)).then(function(j){ if (!j || !j.ok) throw new Error((j && j.error) || 'fout'); B.prospect.acties = { open: j.open, archief: j.archief }; return j; }); };
+        if (a === 'af'){ keten = post({ op: 'af' }); }
+        else {
+          if (!gesprek && !tekst){ alert('Vul een samenvatting en/of een volgende actie in.'); return; }
+          if (gesprek) keten = keten.then(function(){ return hadOpen ? post({ op: 'af' }) : null; }).then(function(){ return post({ op: 'zet', tekst: '📞 ' + gesprek }); }).then(function(){ return post({ op: 'af' }); });
+          var viaAf = hadOpen && !gesprek;
+          if (tekst) keten = keten.then(function(){ return viaAf ? post({ op: 'af', nieuw: tekst, voor: voor, datum: datum }) : post({ op: 'zet', tekst: tekst, voor: voor, datum: datum }); });
+        }
+        b.disabled = true;
+        keten.then(function(){ status('📝 Actie bewaard' + (voor ? ' — mail naar ' + voor : ''), 3000); }, function(err){ alert('Actie bewaren lukte niet: ' + err.message); }).then(function(){ herteken(s); });
+      }
+    });
+    function buProspect(s, i){
+      var B = buSt(s), d = B.bed && B.bed.lijst && B.bed.lijst[i]; if (!d || B.prosBezig != null) return;
+      B.prosBezig = i; herteken(s);
+      buApi('/api/leadgen/prospect', { bedrijf: { place_id: d.place_id, naam: d.naam, adres: d.adres, telefoon: d.telefoon, website: d.website, lat: d.lat, lng: d.lng, type: d.type },
+        site: { lat: s.lat, lng: s.lng, naam: s.n || '' }, fiche: buFiche(s), slug: SLUG, gemeente: GEM, nis: NIS })
+        .then(function(j){
+          if (!j || !j.ok){ alert('Prospect maken lukte niet: ' + ((j && (j.error || j.melding)) || '')); return; }
+          B.prospect = Object.assign(j, { _nieuw: j.nieuw });
+          status((j.nieuw ? '✅ Prospect ' : 'ℹ️ Bestond al: ') + j.project_id + ' — ' + (j.telefoons || []).length + ' telefoonnummer(s)', 5000);
+          log('prospect_gemaakt', { project_id: j.project_id, nieuw: !!j.nieuw, telefoons: (j.telefoons || []).length, btw: !!(j.gegevens && j.gegevens.bedrijf && j.gegevens.bedrijf.btw) }, d.naam);
+          return buPersonen();
+        }, function(err){ alert('Prospect maken lukte niet: ' + err.message); })
+        .then(function(){ B.prosBezig = null; herteken(s); var el = document.querySelector('.bu-pr'); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+    }
+    // &prospect=FLX-… → fiche van een bestaande prospect openen
+    function buOpenProspect(pid){
+      buApi('/api/leadgen/prospect?project_id=' + encodeURIComponent(pid)).then(function(j){
+        if (!j || !j.ok){ status('Prospect ' + pid + ' niet gevonden: ' + ((j && j.error) || ''), 6000); return; }
+        var site = j.site && j.site.lat ? j.site : (j.gegevens && j.gegevens.locatie) || null;
+        if (!site || !site.lat){ status('Prospect zonder locatie.', 5000); return; }
+        var s = maakAdhoc(site.lat, site.lng, '📍 ' + ((j.gegevens && j.gegevens.bedrijf && j.gegevens.bedrijf.naam) || site.naam || pid));
+        var B = buSt(s), F = j.fiche || {};
+        (F.cabines || []).forEach(function(c){ B.sel.cab[c.n] = true; });
+        (F.pv || []).forEach(function(p){ if (p.lat != null) B.sel.pv[rnd(p.lat, 5) + ',' + rnd(p.lng, 5)] = true; });
+        (F.parkings || []).forEach(function(p){ if (p.lat != null){ var sp = SITES.filter(function(x){ return !x.adhoc && Math.abs(x.lat - p.lat) < 1e-4 && Math.abs(x.lng - p.lng) < 1e-4; })[0]; if (sp) B.sel.park[sp._id] = true; } });
+        if (F.kwp != null && F.kwp_bron === 'eigen inschatting') B.kwp = String(F.kwp);
+        if (F.ms && F.ms !== 'onbekend') B.ms = F.ms; if (F.ev === true) B.ev = 'ja'; if (F.ev === false) B.ev = 'nee'; B.notitie = F.notitie || '';
+        B.prospect = Object.assign(j, { _nieuw: false });
+        buPersonen().then(function(){ openFiche(s, { zoom: 18, luchtfoto: true }); if ((F.pv || []).length && !PV.geladen) pvLaden().then(function(){ herteken(s); }); });
+      });
+    }
     // =====================================================================
     //  v1.10.0 — VERRIJKTE LEADS (alle gebruikers met toegang): laag + filters + bellijst + export
     //  Bron: proxy /api/leadgen/leads (tabel leadgen_leads). Google-gegevens enkel zolang geldig (30 dagen);
