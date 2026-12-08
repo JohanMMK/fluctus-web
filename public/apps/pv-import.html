@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<!-- ============================================================
+     ENERGIE-COMPAS — PV-DATA OPLADEN voor de Lead Generator  v1.0.0
+     v1.0.0 (08-12, Johan): manager laadt pv_gsc_kaart.json op (VREG GSC-lijst + KBO, gemaakt uit GSC_PV_verrijkt.xlsx).
+       Het bestand gaat rechtstreeks naar de proxy (POST /api/leadgen/pv/import) en komt NIET in deze publieke repo.
+       Daarna zoekt de server de adressen op (Geolocation-API Vlaanderen); voortgang via GET /api/leadgen/pv/status.
+     ============================================================ -->
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PV-data opladen — Lead Generator</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>body{font-family:Arial,sans-serif;max-width:640px;margin:40px auto;padding:0 16px;color:#1F3864}
+.k{border:1px solid #E2E8F2;border-radius:10px;padding:16px;margin:14px 0;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+button{padding:8px 14px;border:1px solid #1F3864;border-radius:7px;background:#1F3864;color:#fff;cursor:pointer;font-size:14px}
+button:disabled{opacity:.5;cursor:default}.m{color:#5b6b85;font-size:13px}pre{background:#F4F7FB;padding:10px;border-radius:8px;font-size:12px;white-space:pre-wrap}</style>
+</head><body>
+<h2>☀️ Bestaande PV — data opladen</h2>
+<p class="m">Enkel voor beheerders. Kies <b>pv_gsc_kaart.json</b> (Downloads/verrijking). De data gaat naar de server achter login; adviseurs zien ze per gemeente via de laag «☀️ Bestaande PV (GSC)» op de gemeentekaart.</p>
+<div class="k"><input type="file" id="f" accept=".json,application/json"> <button id="go" disabled>Opladen</button><div id="info" class="m" style="margin-top:8px"></div></div>
+<div class="k"><b>Status op de server</b> <button id="ref" style="float:right;padding:4px 10px;font-size:12px">Vernieuwen</button><pre id="st">…</pre></div>
+<script>
+(function(){
+  var SUPA_URL = 'https://haagysosdaorrxkrwkcj.supabase.co', SUPA_ANON = 'sb_publishable_lnpeEjaj960Jjk_jbc-bdw_WFZnORL3';
+  var PROXY = 'https://lucid-amazement-production.up.railway.app';
+  var sb = window.supabase.createClient(SUPA_URL, SUPA_ANON), DATA = null;
+  function token(){ return sb.auth.getSession().then(function(r){ var s = r && r.data && r.data.session; return s && s.access_token; }); }
+  function api(pad, opts){ return token().then(function(t){ if (!t) throw new Error('Niet aangemeld — meld je eerst aan in de Lead Generator.');
+    opts = opts || {}; opts.headers = Object.assign({ Authorization: 'Bearer ' + t }, opts.body ? { 'Content-Type': 'application/json' } : {});
+    return fetch(PROXY + pad, opts).then(function(r){ return r.json().catch(function(){ return { ok: false, melding: 'HTTP ' + r.status }; }); }); }); }
+  var st = document.getElementById('st'), info = document.getElementById('info'), go = document.getElementById('go');
+  function status(){ api('/api/leadgen/pv/status').then(function(j){ st.textContent = JSON.stringify(j, null, 2); }).catch(function(e){ st.textContent = String(e.message || e); }); }
+  document.getElementById('f').addEventListener('change', function(ev){
+    var file = ev.target.files[0]; if (!file) return; DATA = null; go.disabled = true;
+    file.text().then(function(t){ var j = JSON.parse(t); if (!j || !Array.isArray(j.adressen)) throw new Error('Geen veld «adressen» in dit bestand.');
+      DATA = j; var n = 0; j.adressen.forEach(function(a){ (a.b || []).forEach(function(b){ n += (b.i || []).length; }); });
+      info.textContent = j.adressen.length + ' adressen · ' + n + ' installaties · bron: ' + (j.bron || '?') + ' (' + (j.gemaakt || '?') + ')'; go.disabled = false;
+    }).catch(function(e){ info.textContent = '⚠ ' + (e.message || e); });
+  });
+  go.addEventListener('click', function(){ if (!DATA) return; go.disabled = true; info.textContent = '⏳ opladen…';
+    api('/api/leadgen/pv/import', { method: 'POST', body: JSON.stringify(DATA) }).then(function(j){
+      info.textContent = j.ok ? ('✓ ' + j.adressen + ' adressen opgeladen. De server zoekt nu de adressen op (± ' + Math.ceil(j.adressen / 4 / 60) + ' min).') : ('⚠ ' + (j.melding || j.error));
+      status(); }).catch(function(e){ info.textContent = '⚠ ' + (e.message || e); go.disabled = false; });
+  });
+  document.getElementById('ref').addEventListener('click', status);
+  status(); setInterval(status, 30000);
+})();
+</script></body></html>

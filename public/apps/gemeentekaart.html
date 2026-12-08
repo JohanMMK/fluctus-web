@@ -1,6 +1,11 @@
 <!DOCTYPE html>
 <!-- ============================================================
      ENERGIE-COMPAS LEAD GENERATOR — KAART PER GEMEENTE  v1.14.0
+     v1.18.1 (08-12, Johan): PV-laag — filter «min. … kWp» (standaard 140 kWp, op het totaal per adres); de server (leadgen-pv 1.1.0)
+       laat installaties < 10 kWp en adressen met meer dan 5 installaties weg.
+     v1.18.0 (08-12, Johan): laag «☀️ Bestaande PV (GSC)» in het lagenmenu — punt per adres van de eigenaar (KBO-zetel), grootte =
+       totaal kWp; klik = per bedrijf de installaties (kWp, datum/jaar indienstname, postcode installatie) + telefoon/mail/contact.
+       Data via GET /api/leadgen/pv?bbox= (proxy 15.529.0, achter login), pas geladen als de laag aangezet wordt.
      v1.17.2 (03-12, Johan): knop «Uit mijn contacten» weg; «Bewaar in mijn contacten» blijft.
      v1.17.1 (03-12, Johan): iPhone — contactkaart via de server als «Nieuw contact» (ec-contact 1.1.0).
      v1.17.0 (03-12, Johan): CONTACTEN — «📇 Uit mijn contacten» / «💾 Bewaar in mijn contacten» in het belformulier (ec-contact.js).
@@ -1274,6 +1279,7 @@
         ov['🔌 Bestaande laadpalen'] = lpLayer;
         LAYERCTL = L.control.layers(basis, ov, { collapsed: window.innerWidth < 760, position:'topright' }).addTo(map);
         installVerrijkteLeads(); // v1.10.0 — laag/bellijst verrijkte leads (alle gebruikers)
+        installPvLaag();         // v1.18.0 — bestaande PV (GSC) per adres, via de proxy (alle adviseurs)
         if (qs.get('lead')){ var sl = siteVan(qs.get('lead')); if (sl) setTimeout(function(){ openFiche(sl, { zoom: 18, luchtfoto: true }); }, 400); }   // v1.11.0
         vlgLaden();              // v1.10.2 — leads van deze gemeente voor het formulier in het parkingvenster
         installOekeneLagen();   // 4 bestemmings-lagen (sportclub/school/zorg/OC), enkel oekene, gefilterd op deze gemeente
@@ -1601,6 +1607,95 @@
       if (!VL.box) return;
       Array.prototype.forEach.call(VL.box.querySelectorAll('[data-vscope]'), function(b){ b.classList.toggle('on', b.getAttribute('data-vscope') === VL.scope); });
       var tb = VL.box.querySelector('[data-vact=toon]'); if (tb){ tb.classList.toggle('on', VL.toon); tb.textContent = VL.toon ? '🗺 Verberg op kaart' : '🗺 Toon op kaart'; }
+    }
+    // v1.18.0 — ☀️ BESTAANDE PV (GSC): één punt per adres van de eigenaar (KBO-zetel), grootte = totaal kWp op dat adres.
+    //   Klik → per bedrijf de installaties (kWp, datum indienstname of jaar, postcode installatie) + telefoon/mail als gekend.
+    //   Data enkel via de proxy (achter login), per gemeente (bbox), pas geladen als de laag aangezet wordt.
+    var PV = { grp: null, geladen: false, laden: null, n: 0, data: [], minKwp: 140, ctl: null };   // v1.18.1: filter «min. kWp» (standaard 140)
+    function pvDatum(d){ if (!d) return '–'; var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); return m ? (m[3] + '/' + m[2] + '/' + m[1]) : String(d); }
+    function pvKwp(v){ return (v == null || isNaN(v)) ? '–' : Number(v).toLocaleString('nl-BE', { maximumFractionDigits: 1 }); }
+    function pvRadius(kwp){ return Math.max(5, Math.min(18, 4 + Math.sqrt(Math.max(0, kwp)) * 0.55)); }
+    function pvPopup(a){
+      var h = '<div style="font-family:Arial,sans-serif;font-size:12px;max-width:330px">'
+        + '<div style="font-weight:bold;color:#1F3864;font-size:13px">☀️ ' + pvKwp(a.kwp) + ' kWp · ' + a.n + ' installatie' + (a.n === 1 ? '' : 's') + '</div>'
+        + '<div style="color:#5b6b85;margin-bottom:6px">' + esc(a.a) + ', ' + esc(a.pc) + ' ' + esc(a.g || '') + '<br><span style="font-size:10.5px">adres van de eigenaar (KBO-zetel) — de installatie kan elders liggen</span></div>'
+        + '<div style="max-height:260px;overflow:auto">';
+      (a.b || []).forEach(function(b){
+        h += '<div style="border-top:1px solid #E2E8F2;padding:6px 0 4px"><b>' + esc(b.n) + '</b>' + (b.kbo ? ' <span style="color:#8a94a6;font-size:10.5px">KBO ' + esc(b.kbo) + '</span>' : '');
+        if (b.contact) h += '<br>👤 ' + esc(b.contact);
+        if (b.tel) h += '<br>📞 <a href="tel:' + esc(String(b.tel).replace(/[^\d+]/g, '')) + '" style="color:#1F3864">' + esc(b.tel) + '</a>';
+        if (b.mail) h += '<br>✉️ <a href="mailto:' + esc(b.mail) + '" style="color:#1F3864">' + esc(b.mail) + '</a>';
+        if (b.web) h += '<br>🌐 <a href="' + esc(/^https?:/i.test(b.web) ? b.web : 'https://' + b.web) + '" target="_blank" rel="noopener" style="color:#1F3864">website</a>';
+        if (!b.tel && !b.mail) h += '<br><span style="color:#8a94a6">geen telefoon of mail gekend</span>';
+        h += '<table style="width:100%;border-collapse:collapse;margin-top:4px;font-size:11.5px"><tr style="color:#5b6b85;text-align:left"><th style="font-weight:normal">kWp</th><th style="font-weight:normal">in dienst</th><th style="font-weight:normal">postcode inst.</th></tr>';
+        (b.i || []).slice().sort(function(x, y){ return (+y[0] || 0) - (+x[0] || 0); }).forEach(function(i){
+          h += '<tr><td>' + pvKwp(i[0]) + '</td><td>' + esc(pvDatum(i[1])) + '</td><td>' + esc(i[2] || '–') + (i[2] && i[2] !== a.pc ? ' ⚠' : '') + '</td></tr>';
+        });
+        h += '</table></div>';
+      });
+      return h + '</div><div style="font-size:10px;color:#8a94a6;margin-top:4px">Bron: VREG groenestroomcertificaten + KBO · ⚠ = installatie in een andere postcode dan het adres</div></div>';
+    }
+    function pvLaden(){
+      if (PV.geladen) return Promise.resolve();
+      if (PV.laden) return PV.laden;
+      var b = GRENS_BB;
+      if (!b && BOUNDARY){ try { var lb = L.geoJSON(BOUNDARY).getBounds(); b = [lb.getWest(), lb.getSouth(), lb.getEast(), lb.getNorth()]; } catch(e){} }
+      if (!b){ var mb = map.getBounds(); b = [mb.getWest(), mb.getSouth(), mb.getEast(), mb.getNorth()]; }
+      var m = 0.01, bbox = [b[0] - m, b[1] - m, b[2] + m, b[3] + m].map(function(x){ return x.toFixed(5); }).join(',');
+      status('Bestaande PV laden…');
+      PV.laden = vlApi('/api/leadgen/pv?bbox=' + bbox).then(function(j){
+        status('');
+        if (!j || !j.ok){ alert('PV-laag: ' + ((j && (j.melding || j.error)) || 'laden mislukt')); PV.laden = null; return; }
+        if (j.leeg){ alert('PV-laag: er is nog geen PV-data opgeladen.'); PV.laden = null; return; }
+        PV.geladen = true; PV.data = j.adressen || []; PV.n = PV.data.length;
+        pvTeken();
+        var g = j.geocode || {};
+        if (g.bezig && g.totaal) status('PV-laag: ' + PV.n + ' adressen getoond · adressen worden nog opgezocht (' + g.klaar + '/' + g.totaal + '), later vollediger.');
+        try { log('leadgen_pv_laag', { adressen: PV.n }); } catch(e){}
+      }).catch(function(e){ status(''); PV.laden = null; alert('PV-laag: ' + (e && e.message || e)); });
+      return PV.laden;
+    }
+    function pvTeken(){
+      if (!PV.grp) return;
+      PV.grp.clearLayers();
+      var min = +PV.minKwp || 0, n = 0;
+      PV.data.forEach(function(a){
+        if ((+a.kwp || 0) < min) return; n++;
+        var mk = L.circleMarker([a.lat, a.lng], { radius: pvRadius(a.kwp), color: '#7a4b00', weight: 1.2, fillColor: '#F5A623', fillOpacity: 0.85 });
+        mk.bindTooltip('☀️ ' + pvKwp(a.kwp) + ' kWp · ' + esc((a.b && a.b[0] && a.b[0].n) || ''), { direction: 'top' });
+        mk.bindPopup(pvPopup(a), { maxWidth: 360 });
+        PV.grp.addLayer(mk);
+      });
+      var st = PV.ctl && PV.ctl.querySelector('.pv-st');
+      if (st) st.textContent = PV.geladen ? (n + ' van ' + PV.data.length + ' adressen ≥ ' + pvKwp(min) + ' kWp') : '';
+    }
+    function pvFilterBox(aan){
+      if (aan && !PV.ctl){
+        var c = L.control({ position: 'topright' });
+        c.onAdd = function(){
+          var d = L.DomUtil.create('div', 'gk-legend');
+          d.style.cssText = 'background:#fff;padding:8px 10px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.2);font:12px Arial,sans-serif;color:#1F3864';
+          d.innerHTML = '<b>☀️ Bestaande PV</b><br>min. <input type="number" min="0" step="10" value="' + PV.minKwp + '" class="pv-min" style="width:64px;padding:2px 4px;border:1px solid #C9D6EC;border-radius:5px"> kWp '
+            + '<button class="pv-ok" style="padding:3px 8px;border:1px solid #1F3864;border-radius:5px;background:#1F3864;color:#fff;cursor:pointer;font-size:11px">Filter</button>'
+            + '<div class="pv-st" style="font-size:10.5px;color:#5b6b85;margin-top:3px"></div>';
+          L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
+          var inp = d.querySelector('.pv-min');
+          function zet(){ var v = parseFloat(String(inp.value).replace(',', '.')); PV.minKwp = isFinite(v) && v >= 0 ? v : 0; pvTeken(); }
+          d.querySelector('.pv-ok').addEventListener('click', zet);
+          inp.addEventListener('keydown', function(ev){ if (ev.key === 'Enter') zet(); });
+          PV.ctl = d; return d;
+        };
+        c.addTo(map); PV.ctlObj = c; pvTeken();
+      } else if (!aan && PV.ctlObj){ map.removeControl(PV.ctlObj); PV.ctlObj = null; PV.ctl = null; }
+    }
+    function installPvLaag(){
+      try {
+        if (!LAYERCTL || PV.grp) return;
+        PV.grp = L.layerGroup();
+        LAYERCTL.addOverlay(PV.grp, '☀️ Bestaande PV (GSC)');
+        map.on('overlayadd', function(e){ if (e.layer === PV.grp){ pvFilterBox(true); pvLaden(); } });
+        map.on('overlayremove', function(e){ if (e.layer === PV.grp) pvFilterBox(false); });
+      } catch(e){ /* nooit de kaart breken */ }
     }
     function installVerrijkteLeads(){
       try {
