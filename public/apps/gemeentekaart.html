@@ -1,6 +1,11 @@
 <!DOCTYPE html>
 <!-- ============================================================
      ENERGIE-COMPAS LEAD GENERATOR — KAART PER GEMEENTE  v1.14.0
+     v1.26.0 (09-12, Johan): AFSPRAAK BEVESTIGEN — prospectfiche: contactpersoon (aanspreking, voornaam, naam, functie, e-mail, GSM);
+       stap Gesprek: «📅 Afspraak» (datum, uur, duur, adres; voor = standaard Jan, ECS Power) → mail met agenda-uitnodiging afspraak.ics
+       naar de collega én de contactpersoon (proxy 15.536.0; klantmail via de review-gateway tot de template goedgekeurd is).
+     v1.25.0 (09-12, Johan): stap «Wat we bouwen» weg (te vroeg in de Lead Generator) — stappen ① Bedrijf ② Op de site ③ Prospectfiche
+       ④ Gesprek; de fiche bewaart enkel wat op de site aangevinkt werd (cabine → MS, bestaande PV, parkingplaatsen), geen kWp/kVA-inschatting.
      v1.24.0 (08-12, Johan): Street View in de tooltip van ELK bolletje (parkings en gekozen locatie, cabines, laadpalen, snelladers, PV,
        verrijkte leads, bedrijven in de buurt); beeld laadt pas na 300 ms hover; de proxy geeft altijd een beeld terug (ook een melding).
      v1.23.0 (08-12, Johan): Street View in de popup van een blauw bolletje (bedrijf in de buurt), camera gericht op het bedrijf (proxy 15.534.0).
@@ -1418,21 +1423,21 @@
       if (kva != null) for (var i = 0; i < BU_STAFFEL.length; i++) if (BU_STAFFEL[i] >= kva){ staf = BU_STAFFEL[i]; break; }
       var ms = B.ms || (nCab ? 'ms' : 'onbekend');
       var plMan = parseFloat(String(B.pkMan).replace(',', '.')), plaatsen = isFinite(plMan) && plMan >= 0 ? plMan : (nPk ? pl : null);
-      return { N: N, kwp: kwp, kwp_bron: bron, solar: solar, kva: kva, staffel: staf, ms: ms, plaatsen: plaatsen, nCab: nCab };
+      return { N: N, kwp: kwp, kwp_bron: bron, solar: solar, kva: kva, staffel: staf, ms: ms, plaatsen: plaatsen, nCab: nCab, nPk: nPk, pl: pl };
     }
     function buFiche(s){
       var B = buSt(s), C = buCalc(s), N = C.N;
       return { cabines: N.cab.filter(function(x){ return B.sel.cab[x.c.n]; }).map(function(x){ return { n: x.c.n, m: x.m, afname: x.c.a || '', injectie: x.c.i || '', lat: x.c.la, lng: x.c.lo }; }),
         pv: N.pv.filter(function(x){ return B.sel.pv[buPvKey(x.a)]; }).map(function(x){ var b0 = (x.a.b && x.a.b[0]) || {}; return { naam: b0.n || '', adres: (x.a.a || '') + ', ' + (x.a.pc || '') + ' ' + (x.a.g || ''), kwp: x.a.kwp, n: x.a.n, kbo: b0.kbo || '', lat: x.a.lat, lng: x.a.lng }; }),
         parkings: N.park.filter(function(x){ return B.sel.park[x.p._id]; }).map(function(x){ return { naam: x.p.n || 'Parking', plaatsen: x.p.p || 0, m: x.m, lat: x.p.lat, lng: x.p.lng }; }),
-        kwp: C.kwp, kwp_bron: C.kwp_bron, ms: C.ms, parking_plaatsen: C.plaatsen, ev: B.ev === 'ja' ? true : (B.ev === 'nee' ? false : null), notitie: B.notitie || '' };
+        kwp: null, ms: C.nCab ? 'ms' : 'onbekend', parking_plaatsen: C.nPk ? C.pl : null, ev: null, notitie: '' };   // v1.25.0: geen «wat we bouwen» meer in de Lead Generator
     }
     // =====================================================================
     //  v1.20.0 (Johan 08-12) — FICHE IN STAPPEN (simpel, voor een callcentermedewerker)
     //   ① Bedrijf op deze plek: 🔎 Verrijken (Google op de plek) → klopt het? anders 🏢 bedrijven in de buurt.
     //      Hover = ring op de kaart · klik = kiezen · dubbelklik = kiezen en meteen verder (web + KBO).
     //   ② Op de site: MS-cabine, bestaande PV, parking — aanvinken of dubbelklikken = hoort bij de prospect.
-    //   ③ Wat we bouwen · ④ Prospectfiche (gekozen gegevens, KBO op adres) · ⑤ Gesprek en volgende actie.
+    //   ③ Prospectfiche (gekozen gegevens, KBO op adres) · ④ Gesprek en volgende actie.  (v1.25.0: «Wat we bouwen» weg — te vroeg)
     //   Al de rest (lead/geen lead, laadpleinstudie, zonnestudie, Street View, bellijst) onder «Meer».
     // =====================================================================
     function buRij(type, key, lat, lng, checked, html){
@@ -1528,18 +1533,24 @@
         : '<div class="m" style="font-size:12px">Geen parkings uit de lijst binnen ' + BU_STRAAL + ' m.</div>';
       return h + '</div>';
     }
-    function ffStap3(s){
-      var B = buSt(s), C = buCalc(s), z = ffDak(s);
-      return '<div class="ff-s"><h4><span class="nr">3</span> Wat we bouwen <span class="m" style="font-weight:normal">(inschatting)</span></h4><div class="bu-k">' +
-        '<span>PV</span><span><input type="number" min="0" step="10" data-bu-in="kwp" value="' + esc(B.kwp) + '" placeholder="kWp" style="width:80px"> kWp ' +
-          (C.kwp != null ? '<b>' + pvKwp(C.kwp) + ' kWp</b> <span class="m">(' + esc(C.kwp_bron) + ')</span>' : '<span class="m">vink PV aan of vul in</span>') +
-          (z ? '<br>' + ffDakTxt(z) + (String(B.kwp) !== String(Math.round(z.kwp)) ? ' <a href="#" data-bu-act="dakneem" style="font-size:11px">neem over</a>' : '') : '') + '</span>' +
-        '<span>Omvormers</span><span>' + (C.kva ? '<b>± ' + nf(C.kva) + ' kVA</b> <span class="m">(kWp ÷ 1,2)</span>' : '–') + '</span>' +
-        '<span>Cabine</span><span>' + (C.kva && C.staffel ? '<b>' + nf(C.staffel) + ' kVA</b> <span class="m">(staffel net boven de omvormers)</span>' : (C.kva ? '> 2.500 kVA, per project' : '–')) + '</span>' +
-        '<span>Aansluiting</span><span><select data-bu-in="ms"><option value="">automatisch (' + (C.nCab ? 'MS: cabine aangevinkt' : 'onbekend') + ')</option><option value="ms"' + (B.ms === 'ms' ? ' selected' : '') + '>MS · eigen cabine</option><option value="ls"' + (B.ms === 'ls' ? ' selected' : '') + '>LS · laagspanning</option><option value="onbekend"' + (B.ms === 'onbekend' ? ' selected' : '') + '>onbekend</option></select> <b>' + (C.ms === 'ms' ? 'MS' : C.ms === 'ls' ? 'LS' : '?') + '</b></span>' +
-        '<span>Parking</span><span><input type="number" min="0" step="5" data-bu-in="pk" value="' + esc(B.pkMan) + '" placeholder="plaatsen" style="width:70px"> ' + (C.plaatsen != null ? '<b>± ' + nf(C.plaatsen) + ' personenwagens</b>' : '<span class="m">vink een parking aan of vul in</span>') + '</span>' +
-        '<span>EV</span><span><select data-bu-in="ev"><option value="">?</option><option value="ja"' + (B.ev === 'ja' ? ' selected' : '') + '>ja, laden voorzien</option><option value="nee"' + (B.ev === 'nee' ? ' selected' : '') + '>nee</option></select></span>' +
-        '</div><textarea rows="2" data-bu-in="notitie" placeholder="Notitie bij de plek (dak, cabine, toegang…)" style="width:100%;margin-top:5px;box-sizing:border-box">' + esc(B.notitie) + '</textarea></div>';
+    // v1.26.0 (Johan 09-12): contactpersoon van de prospect — krijgt de afspraakbevestiging met agenda-uitnodiging
+    var FF_JAN = 'jan.de.poorter@ecs-power.be';   // standaard collega die op bezoek gaat (ECS Power)
+    function ffCt(B, G){ return B.ct || Object.assign({}, (G && G.contact) || {}); }
+    function ffCtHtml(B, G){ var c = ffCt(B, G), v = function(k){ return esc(c[k] || ''); };
+      return '<select data-bu-in="ct-aanspreking"><option value="">—</option><option value="dhr"' + (c.aanspreking === 'dhr' ? ' selected' : '') + '>Dhr.</option><option value="mevr"' + (c.aanspreking === 'mevr' ? ' selected' : '') + '>Mevr.</option></select> ' +
+        '<input type="text" data-bu-in="ct-voornaam" value="' + v('voornaam') + '" placeholder="Voornaam" style="width:84px"> <input type="text" data-bu-in="ct-naam" value="' + v('naam') + '" placeholder="Naam" style="width:104px"><br>' +
+        '<input type="text" data-bu-in="ct-functie" value="' + v('functie') + '" placeholder="Functie (bv. zaakvoerder)" style="width:206px;margin-top:3px"><br>' +
+        '<input type="email" data-bu-in="ct-mail" value="' + v('mail') + '" placeholder="E-mail" style="width:150px;margin-top:3px"> <input type="tel" data-bu-in="ct-tel" value="' + v('tel') + '" placeholder="GSM" style="width:96px">' +
+        '<div class="m" style="font-size:10.5px">Krijgt de bevestiging van de afspraak, met agenda-uitnodiging.</div>'; }
+    function ffAfHtml(s, B, P){
+      var A = B.af || {}, G = P.gegevens || {}, c = ffCt(B, G), ml = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.mail || '');
+      var h = '<label class="ff-ck" style="margin-top:6px;display:block"><input type="checkbox" data-bu-in="af-aan"' + (A.aan ? ' checked' : '') + '> 📅 <b>Afspraak</b> (bezoek) — bevestiging met agenda-uitnodiging</label>';
+      if (!A.aan) return h;
+      return h + '<div class="bu-r" style="display:block;background:#fff;border:1px solid #F3C892;margin-top:3px">' +
+        'om <input type="time" data-bu-in="af-uur" value="' + esc(A.uur || '10:00') + '" step="900"> · duur <select data-bu-in="af-duur">' + [30, 60, 90, 120].map(function(m){ return '<option value="' + m + '"' + ((+A.duur || 60) === m ? ' selected' : '') + '>' + (m < 60 ? m + ' min' : (m / 60).toString().replace('.', ',') + ' u') + '</option>'; }).join('') + '</select>' +
+        ' <span class="m">(datum hierboven)</span><br><input type="text" data-bu-in="af-adres" value="' + esc(A.adres != null ? A.adres : ((G.installatie && G.installatie.adres) || '')) + '" placeholder="Adres van het bezoek" style="width:100%;box-sizing:border-box;margin-top:3px">' +
+        '<label class="ff-ck" style="display:block;margin-top:3px"><input type="checkbox" data-bu-in="af-klant"' + (ml ? (A.klant === false ? '' : ' checked') : ' disabled') + '> bevestiging ook naar ' + (ml ? '<b>' + esc([c.voornaam, c.naam].filter(Boolean).join(' ') || c.mail) + '</b> (' + esc(c.mail) + ')' : '<span class="w">de contactpersoon: vul eerst zijn e-mail in de prospectfiche in en bewaar</span>') + '</label>' +
+        '<div class="m" style="font-size:10.5px">De collega die op bezoek gaat (standaard Jan, ECS Power) en de klant krijgen een mail met <b>afspraak.ics</b>: openen = in de agenda (iPhone, Android, Outlook).</div></div>';
     }
     var FF_BRON = { gekozen: '✔ gekozen in de lijst', adres: '📍 op dit adres', website: '🌐 BTW op de website', pv: '☀️ PV-eigenaar', 'naam+postcode': '🔤 naam, zelfde postcode' };
     function ffKboHtml(P, B){
@@ -1555,14 +1566,15 @@
       return h;
     }
     function ffStap4(s){
-      var B = buSt(s), P = B.prospect, h = '<div class="ff-s"><h4><span class="nr">4</span> Prospectfiche</h4>';
+      var B = buSt(s), P = B.prospect, h = '<div class="ff-s"><h4><span class="nr">3</span> Prospectfiche</h4>';
       if (!P) return h + '<div class="m" style="font-size:12px">Kies eerst het bedrijf in stap 1 — dan zoeken we website en KBO op en krijgt de prospect een projectnummer.</div></div>';
       var G = P.gegevens || {}, bd = G.bedrijf || {}, F = P.fiche || {};
-      h = '<div class="ff-s bu-pr"><h4><span class="nr">4</span> Prospect ' + esc(P.project_id || '') + ' <span class="m" style="font-weight:normal">· ' + esc(P.status || 'prospect') + (P._nieuw === false ? ' · bestond al' : '') + '</span></h4><div class="bu-k">' +
+      h = '<div class="ff-s bu-pr"><h4><span class="nr">3</span> Prospect ' + esc(P.project_id || '') + ' <span class="m" style="font-weight:normal">· ' + esc(P.status || 'prospect') + (P._nieuw === false ? ' · bestond al' : '') + '</span></h4><div class="bu-k">' +
         '<span>Bedrijf</span><span><b>' + esc(bd.naam || P.google_naam || '') + '</b></span>' +
         '<span>BTW / KBO</span><span>' + ffKboHtml(P, B) + '</span>' +
         '<span>Zetel</span><span>' + esc(bd.adres_officieel || (P.kbo && P.kbo.adres) || '–') + '</span>' +
         '<span>Installatie</span><span>' + esc((G.installatie && G.installatie.adres) || '–') + '</span>' +
+        '<span>Contact&shy;persoon</span><span>' + ffCtHtml(B, G) + '</span>' +
         '<span>Telefoons</span><span>' + ((P.telefoons || []).length ? P.telefoons.map(function(t){ return '<label class="ff-ck"><input type="checkbox" data-pr-tel="' + esc(t.d || '') + '"' + (B.telUit && B.telUit[t.d] ? '' : ' checked') + '> <a href="tel:' + esc(t.d || '') + '">' + esc(t.nr) + '</a> <span class="m">(' + (t.url ? '<a href="' + esc(t.url) + '" target="_blank" rel="noopener" title="bron controleren">web: ' + esc(t.pagina || 'bron') + '</a>' : esc(t.bron)) + ')</span></label>'; }).join('') : '<span class="m">geen gevonden</span>') +
           '<input type="text" data-bu-in="tel" placeholder="+ nummer toevoegen" style="width:130px;margin-top:3px"> ' +
           '<button class="bt2" data-bu-act="telweb"' + (B.telwebBezig ? ' disabled' : '') + ' title="KBO-naam, handelsnaam en adres opzoeken op het web (± 20 s)">' + (B.telwebBezig ? '⏳ Zoeken op het web…' : '🌐 Zoek telefoon op het web') + '</button>' +
@@ -1570,8 +1582,8 @@
         ((P.mails || []).length ? '<span>Mail</span><span>' + P.mails.slice(0, 6).map(function(m){ return '<label class="ff-ck"><input type="checkbox" data-pr-mail="' + esc(m) + '"' + (B.mailUit && B.mailUit[m] ? '' : ' checked') + '> <a href="mailto:' + esc(m) + '">' + esc(m) + '</a></label>'; }).join('') + '</span>' : '') +
         (bd.web ? '<span>Website</span><span><a href="' + esc(/^https?:/i.test(bd.web) ? bd.web : 'https://' + bd.web) + '" target="_blank" rel="noopener">' + esc(String(bd.web).replace(/^https?:\/\/(www\.)?/, '')) + '</a></span>' : '') +
         (P.dak ? '<span>Dak</span><span>' + ffDakTxt(P.dak) + '</span>' : '') +
-        '<span>Fiche</span><span>' + [F.kwp ? pvKwp(F.kwp) + ' kWp' : '', F.kva_omvormers ? nf(F.kva_omvormers) + ' kVA omv.' : '', F.cabine_kva ? 'cabine ' + nf(F.cabine_kva) + ' kVA' : '', F.ms === 'ms' ? 'MS' : F.ms === 'ls' ? 'LS' : 'MS/LS ?', F.parking_wagens != null ? '± ' + nf(F.parking_wagens) + ' wagens' : '', F.ev === true ? 'EV ja' : F.ev === false ? 'EV nee' : ''].filter(Boolean).join(' · ') + '</span>' +
-        '</div><div class="m" style="font-size:10.5px;margin-top:3px">Uitvinken = hoort niet bij de prospect. Wat je in stap 2 en 3 aanpast, komt hier na «Bewaar».</div>' +
+        '<span>Op de site</span><span>' + ([(F.cabines || []).length ? '⚡ MS-cabine ' + esc(F.cabines.map(function(c){ return c.n; }).join(', ')) : '', (F.pv || []).length ? '☀️ bestaande PV ' + pvKwp(F.pv.reduce(function(t, p){ return t + (+p.kwp || 0); }, 0)) + ' kWp' : '', F.parking_wagens != null ? '🅿️ ± ' + nf(F.parking_wagens) + ' plaatsen' : ''].filter(Boolean).join(' · ') || '<span class="m">nog niets aangevinkt in stap 2</span>') + '</span>' +
+        '</div><div class="m" style="font-size:10.5px;margin-top:3px">Uitvinken = hoort niet bij de prospect. Wat je in stap 2 aanvinkt, komt hier na «Bewaar».</div>' +
         '<button class="bt2 p" data-bu-act="fiche">💾 Bewaar de fiche</button>' +
         '<button class="bt2" data-bu-act="st-bezoek">🚶 Open als bezoek</button>' +
         '<button class="bt2" data-bu-act="st-company">🏢 Open als company</button>' +
@@ -1581,13 +1593,15 @@
     function ffStap5(s){
       var B = buSt(s), P = B.prospect; if (!P) return '';
       var A = P.acties || {}, o = A.open;
-      var h = '<div class="ff-s"><h4><span class="nr">5</span> Gesprek en volgende actie</h4>' +
-        (o ? '<div class="bu-r" style="background:#fff;border:1px solid #d6e0ee"><input type="checkbox" data-bu-act="af" title="Afgewerkt"><span><b>' + esc(o.tekst) + '</b><br><span class="m">' + (o.voor ? '→ ' + esc(o.voor.naam || o.voor.email) + ' · ' : '') + (o.datum ? 'tegen ' + esc(o.datum.split('-').reverse().join('/')) + ' · ' : '') + esc(o.door || '') + '</span></span></div>' : '<div class="m" style="font-size:12px">Nog geen actie.</div>');
-      h += '<textarea rows="3" data-bu-in="gesprek" placeholder="Wat werd er gezegd? (komt in het logboek)" style="width:100%;box-sizing:border-box;margin-top:5px"></textarea>' +
-        '<input type="text" data-bu-in="actie" placeholder="Volgende actie (bv. terugbellen, offerte, bezoek)…" style="width:100%;box-sizing:border-box;margin-top:4px">' +
+      var h = '<div class="ff-s"><h4><span class="nr">4</span> Gesprek en volgende actie</h4>' +
+        (o ? '<div class="bu-r" style="background:#fff;border:1px solid #d6e0ee"><input type="checkbox" data-bu-act="af" title="Afgewerkt"><span><b>' + esc(o.tekst) + '</b><br><span class="m">' + (o.voor ? '→ ' + esc(o.voor.naam || o.voor.email) + ' · ' : '') + (o.datum ? (o.afspraak ? '📅 ' : 'tegen ') + esc(o.datum.split('-').reverse().join('/')) + (o.uur ? ' om ' + esc(o.uur) : '') + ' · ' : '') + (o.afspraak && o.afspraak.mails ? 'bevestigd' + (o.afspraak.mails.klant === 'review' ? ' (klantmail ter controle)' : o.afspraak.mails.klant === 'ja' ? ' + klant' : '') + ' · ' : '') + esc(o.door || '') + '</span></span></div>' : '<div class="m" style="font-size:12px">Nog geen actie.</div>');
+      var GS = B.gs || {};
+      h += '<textarea rows="3" data-bu-in="gesprek" placeholder="Wat werd er gezegd? (komt in het logboek)" style="width:100%;box-sizing:border-box;margin-top:5px">' + esc(GS.gesprek || '') + '</textarea>' +
+        '<input type="text" data-bu-in="actie" value="' + esc(GS.actie || '') + '" placeholder="' + ((B.af || {}).aan ? 'Op bezoek gaan' : 'Volgende actie (bv. terugbellen, offerte, bezoek)…') + '" style="width:100%;box-sizing:border-box;margin-top:4px">' +
         '<div style="margin-top:4px;display:flex;gap:5px;flex-wrap:wrap;align-items:center"><select data-bu-in="voor"><option value="">voor … (niemand)</option>' +
-          (BU_PERS || []).map(function(p){ return '<option value="' + esc(p.email) + '">' + esc(p.naam) + (p.bedrijf ? ' · ' + esc(p.bedrijf) : '') + '</option>'; }).join('') + '</select>' +
-          '<input type="date" data-bu-in="datum"><button class="bt2 g" data-bu-act="actie">💾 Bewaar gesprek en actie</button></div>' +
+          (BU_PERS || []).map(function(p){ return '<option value="' + esc(p.email) + '"' + (GS.voor === p.email ? ' selected' : '') + '>' + esc(p.naam) + (p.bedrijf ? ' · ' + esc(p.bedrijf) : '') + '</option>'; }).join('') + '</select>' +
+          '<input type="date" data-bu-in="datum" value="' + esc(GS.datum || '') + '"></div>' + ffAfHtml(s, B, P) +
+        '<button class="bt2 g" data-bu-act="actie" style="margin-top:5px">' + ((B.af || {}).aan ? '📅 Bevestig de afspraak' : '💾 Bewaar gesprek en actie') + '</button>' +
         '<div class="m" style="font-size:10.5px">Wie de actie krijgt, krijgt een mail en ziet ze in Projecten.</div>';
       var arch = A.archief || [];
       if (arch.length) h += '<details style="margin-top:5px"><summary style="font-size:12px;cursor:pointer">📜 Logboek (' + arch.length + ')</summary>' + arch.slice(0, 15).map(function(x){
@@ -1600,7 +1614,7 @@
       if (s._cab) info.push('⚡ cabine op ' + nf(s._cabM) + ' m');
       if (LP_GELADEN && s._lp) info.push('🔌 ' + s._lpPt + ' laadpunt' + (s._lpPt === 1 ? '' : 'en') + ' ≤' + LP_STRAAL + ' m');
       return '<div class="gk-pop ff" data-id="' + esc(s._id) + '"><b class="t">' + esc(s.n || 'Plek') + '</b><br><span class="m">' + esc(s.adhoc ? 'eigen gekozen locatie' : typeLbl(s.t)) + (info.length ? ' · ' + info.join(' · ') : '') + '</span>' +
-        '<div class="bu" data-bu-site="' + esc(s._id) + '">' + ffStap1(s) + ffStap2(s) + ffStap3(s) + ffStap4(s) + ffStap5(s) + '</div>' +
+        '<div class="bu" data-bu-site="' + esc(s._id) + '">' + ffStap1(s) + ffStap2(s) + ffStap4(s) + ffStap5(s) + '</div>' +
         '<details class="ff-meer" data-k="meer"' + (B.meerOpen ? ' open' : '') + '><summary>➕ Meer (lead noteren, laadpleinstudie, zonnestudie, Street View, bellijst)</summary>' + popHtml(s, true) + '</details></div>';
     }
     function buKaart(s){
@@ -1640,7 +1654,12 @@
       var i = e.target.closest && e.target.closest('[data-bu-in]');
       if (i && (s = buSite(i))){ var B2 = buSt(s), k = i.getAttribute('data-bu-in');
         if (k === 'kwp'){ B2.kwp = i.value; herteken(s); } else if (k === 'ms'){ B2.ms = i.value; herteken(s); } else if (k === 'pk'){ B2.pkMan = i.value; herteken(s); }
-        else if (k === 'ev'){ B2.ev = i.value; herteken(s); } else if (k === 'notitie') B2.notitie = i.value; }
+        else if (k === 'ev'){ B2.ev = i.value; herteken(s); } else if (k === 'notitie') B2.notitie = i.value;
+        else if (k.indexOf('ct-') === 0){ var P2 = B2.prospect || {}; B2.ct = ffCt(B2, P2.gegevens); B2.ct[k.slice(3)] = i.value.trim(); if (k === 'ct-mail' && (B2.af || {}).aan) herteken(s); }   // v1.26.0
+        else if (k.indexOf('af-') === 0){ B2.af = B2.af || {}; var f2 = k.slice(3);
+          if (f2 === 'aan'){ B2.af.aan = i.checked; B2.gs = B2.gs || {}; if (i.checked && !B2.gs.voor && (BU_PERS || []).some(function(p){ return p.email === FF_JAN; })) B2.gs.voor = FF_JAN; herteken(s); }
+          else if (f2 === 'klant') B2.af.klant = i.checked; else B2.af[f2] = i.value; }
+        else if (['gesprek', 'actie', 'voor', 'datum'].indexOf(k) >= 0){ B2.gs = B2.gs || {}; B2.gs[k] = i.value; } }
     });
     document.addEventListener('toggle', function(e){   // «Meer» open laten na hertekenen
       var d = e.target; if (!d || !d.classList || !d.classList.contains('ff-meer')) return;
@@ -1707,8 +1726,9 @@
       if (a === 'fiche'){ var el = b.closest('.bu'), tel = el && el.querySelector('[data-bu-in=tel]');
         var keepT = (B.prospect.telefoons || []).map(function(t){ return t.d; }).filter(function(d){ return !(B.telUit && B.telUit[d]); });
         var keepM = (B.prospect.mails || []).filter(function(m){ return !(B.mailUit && B.mailUit[m]); });
-        b.disabled = true; buApi('/api/leadgen/prospect/fiche', { project_id: pid, fiche: buFiche(s), telefoon: tel ? tel.value : '', telefoons_keep: keepT, mails_keep: keepM })
-          .then(function(j){ if (j && j.ok){ B.prospect = Object.assign(j, { _nieuw: B.prospect._nieuw }); B.telUit = {}; B.mailUit = {}; status('💾 Fiche bewaard op ' + pid, 2500); } else alert('Bewaren lukte niet: ' + ((j && j.error) || '')); herteken(s); }); return; }
+        var ctB = ffCt(B, B.prospect.gegevens); if (ctB.mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ctB.mail)){ alert('Het e-mailadres van de contactpersoon klopt niet.'); return; }
+        b.disabled = true; buApi('/api/leadgen/prospect/fiche', { project_id: pid, fiche: buFiche(s), telefoon: tel ? tel.value : '', telefoons_keep: keepT, mails_keep: keepM, contact: ctB })
+          .then(function(j){ if (j && j.ok){ B.prospect = Object.assign(j, { _nieuw: B.prospect._nieuw }); B.telUit = {}; B.mailUit = {}; B.ct = null; status('💾 Fiche bewaard op ' + pid, 2500); } else alert('Bewaren lukte niet: ' + ((j && j.error) || '')); herteken(s); }); return; }
       if (a === 'st-bezoek' || a === 'st-company'){ var w = window.open('', '_blank');
         buApi('/api/leadgen/prospect/status', { project_id: pid, status: a === 'st-bezoek' ? 'bezoek' : 'company' }).then(function(j){
           if (j && j.ok && j.link){ if (w) w.location = j.link; else window.open(j.link, '_blank'); B.prospect = Object.assign(j, { _nieuw: B.prospect._nieuw }); herteken(s); }
@@ -1719,15 +1739,28 @@
         var gesprek = q('gesprek'), tekst = q('actie'), voor = q('voor'), datum = q('datum');
         var hadOpen = !!(B.prospect.acties && B.prospect.acties.open), keten = Promise.resolve();
         var post = function(body){ return buApi('/api/ek/actie', Object.assign({ token: tk }, body)).then(function(j){ if (!j || !j.ok) throw new Error((j && j.error) || 'fout'); B.prospect.acties = { open: j.open, archief: j.archief }; return j; }); };
+        var AF = a === 'actie' && B.af && B.af.aan ? B.af : null, afBody = null, laatste = null;   // v1.26.0: afspraak met agenda-uitnodiging
+        if (AF){ var uur = q('af-uur') || AF.uur || '10:00';
+          if (!datum){ alert('Kies de datum van de afspraak.'); return; } if (!voor){ alert('Kies wie op bezoek gaat (voor …).'); return; }
+          if (!tekst) tekst = 'Op bezoek gaan';
+          var klC = root.querySelector('[data-bu-in=af-klant]');
+          afBody = { datum: datum, uur: uur, duur: +(q('af-duur') || AF.duur || 60), adres: q('af-adres'), klant: !!(klC && klC.checked && !klC.disabled) }; }
+        var postL = function(body){ return post(body).then(function(j){ laatste = j; return j; }); };
         if (a === 'af'){ keten = post({ op: 'af' }); }
         else {
           if (!gesprek && !tekst){ alert('Vul in wat er gezegd werd en/of een volgende actie.'); return; }
+          if (B.ct) keten = keten.then(function(){ return buApi('/api/leadgen/prospect/fiche', { project_id: pid, fiche: buFiche(s), contact: B.ct }).then(function(j){ if (j && j.ok){ B.prospect = Object.assign(j, { _nieuw: B.prospect._nieuw }); B.ct = null; } }); });   // contact eerst bewaren
           if (gesprek) keten = keten.then(function(){ return hadOpen ? post({ op: 'af' }) : null; }).then(function(){ return post({ op: 'zet', tekst: '📞 ' + gesprek }); }).then(function(){ return post({ op: 'af' }); });
           var viaAf = hadOpen && !gesprek;
-          if (tekst) keten = keten.then(function(){ return viaAf ? post({ op: 'af', nieuw: tekst, voor: voor, datum: datum }) : post({ op: 'zet', tekst: tekst, voor: voor, datum: datum }); });
+          if (tekst) keten = keten.then(function(){ var x = viaAf ? { op: 'af', nieuw: tekst, voor: voor, datum: datum } : { op: 'zet', tekst: tekst, voor: voor, datum: datum }; if (afBody) x.afspraak = afBody; return postL(x); });
         }
         b.disabled = true;
-        keten.then(function(){ status('📝 Bewaard' + (voor ? ' — mail naar ' + voor : ''), 3000); }, function(err){ alert('Bewaren lukte niet: ' + err.message); }).then(function(){ herteken(s); });
+        keten.then(function(){ var m = laatste && laatste.afspraak_mail;
+          if (m){ status('📅 Afspraak bevestigd — ' + (m.voor ? (m.voor.sent ? 'mail + agenda naar ' + m.voor.aan : '✗ mail naar ' + m.voor.aan + ' lukte niet') : 'geen mail naar u zelf') +
+            (m.klant ? (m.klant.verstuurd === 'ja' ? ' · klant ' + m.klant.aan : m.klant.verstuurd === 'review' ? ' · klantmail ter controle bij Johan (template nog niet goedgekeurd)' : m.klant.verstuurd === 'geen_mail' ? ' · klant: geen e-mail' : ' · ✗ klantmail lukte niet') : ''), 7000);
+            B.af = null; }
+          else status('📝 Bewaard' + (voor ? ' — mail naar ' + voor : ''), 3000);
+          B.gs = null; }, function(err){ alert('Bewaren lukte niet: ' + err.message); }).then(function(){ herteken(s); });
       }
     });
     function buProspectKies(s){
