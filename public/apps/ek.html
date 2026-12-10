@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
 <!-- ek.html v0.205.0 (2026-11-16): V&A-PDF — knop «📄 V&A-PDF» naast de doelgroep in de tab Adviseur: klantrapport ?mode=vena&dg=<doelgroep> als server-PDF (/api/ek/doc-pdf, server ≥ 15.427.0, klantrapport ≥ 0.112.0), bestandsnaam …_Vraag-en-antwoord.pdf. -->
+<!-- ek.html v0.263.0 (2026-12-10, Johan): A4 — D.verdien = verdienmodellen van de besparing (zelfconsumptie, netkosten, arbitrage, generator) uit het rapport van die cel (nul/opt/geen), voor de taartgrafiek; onbalans apart.
 <!-- ek.html v0.262.4 (2026-12-10, Johan): rooster — «Kost per MWh, alle verbruik (€/MWh excl. btw)»; particulier: incl. btw (zoals de berekening).
 <!-- ek.html v0.262.3 (2026-12-08, Johan): Bedrijf & contact → «Je gegevens»: klantnaam, BTW, installatie-adres, e-mail en telefoon uit het dossier vullen nu ook de lege velden in het factuurluik (i-klant/i-btw/i-adres/i-mail/i-tel) bij het openen van een (nieuw) dossier, en bij typen ook vóór er een projectnummer is. -->
 <!-- ek.html v0.262.2 (2026-12-07, Johan): tab ECS — link naar het dashboard «Ontwerplogica C&I» (/apps/ontwerplogica.html). -->
@@ -3299,8 +3300,19 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
       if(fN.saldo!=null && fO.saldo!=null && isFinite(+fN.saldo) && isFinite(+fO.saldo)){
         var bs=Math.round((+fN.saldo)-(+fO.saldo)), bn=(fN.netkosten!=null&&fO.netkosten!=null)?Math.round((+fN.netkosten||0)-(+fO.netkosten||0)):null;
         var M=_ekRapBespMap(); if(M){ var LP=j.laadplein||null, km=(LP&&+LP.gevraagde_km>0&&LP.meerkost_na!=null)?{ na:(+LP.meerkost_na)/(+LP.gevraagde_km)*100, voor:(LP.meerkost_voor!=null?(+LP.meerkost_voor)/(+LP.gevraagde_km)*100:null) }:null;
-          M[_ekRapBespKey(body.pv_kwp,body.batt_kw,body.batt_kwh,(String(body.vgl_laden||'')==='verzwaring'),_eig)]={ besp:bs, net:bn, onb:!!fN.onbeheerst, km100:km, diesel100:(+j.diesel_eur_100km>0?+j.diesel_eur_100km:null), ts:Date.now() }; window._EK_RAPV=(window._EK_RAPV||0)+1; } } }catch(eRb){}
+          M[_ekRapBespKey(body.pv_kwp,body.batt_kw,body.batt_kwh,(String(body.vgl_laden||'')==='verzwaring'),_eig)]={ besp:bs, net:bn, onb:!!fN.onbeheerst, km100:km, diesel100:(+j.diesel_eur_100km>0?+j.diesel_eur_100km:null), verd:_ekVerdien(j,body,bs,bn), ts:Date.now() }; window._EK_RAPV=(window._EK_RAPV||0)+1; } } }catch(eRb){}
     if(x==null||!isFinite(x)) return; m[_ekOnbKey(body.pv_kwp,body.batt_kw,body.batt_kwh)+(_eig?'|o':'')]={ extra:Math.max(0,Math.round(x)) }; _ekOnbSig=''; };
+  // v0.263.0 (Johan 10-12): VERDIENMODELLEN van de besparing (zoals «Besparing op je factuur» in het energierapport): zonnestroom zelf gebruiken,
+  //   lagere netkosten, arbitrage op de spotmarkt (+ dieselgenerator). nul = niets doen, opt = met installatie, geen = zelfde installatie zonder spotsturing.
+  //   Onbalans zit er NIET in (die staat apart). Voor de taartgrafiek op de A4 (enkel verhoudingen).
+  function _ekVerdien(j,body,bs,bn){ try{ var F=(j&&j.factuur)||{}, N=F.nul||{}, O=F.opt||{}, G=F.geen||null, pv=(+body.pv_kwp||0)>0, bt=(+body.batt_kwh||0)>0, P=[];
+      var net=(bn!=null)?bn:((+N.netkosten||0)-(+O.netkosten||0));
+      if(G && G.saldo!=null){ var eN=(+N.energie||0)+(+N.heffingen||0), eG=(+G.energie||0)+(+G.heffingen||0), zc=eN-eG, arb=bs-net-zc;
+        if(!pv){ arb+=zc; zc=0; } if(!bt){ zc+=arb; arb=0; }
+        if(zc) P.push({ k:'zc', v:Math.round(zc) }); if(net) P.push({ k:'net', v:Math.round(net) }); if(arb) P.push({ k:'arb', v:Math.round(arb) }); }
+      else { if(bs-net) P.push({ k:(pv&&bt?'zcarb':(pv?'zc':'arb')), v:Math.round(bs-net) }); if(net) P.push({ k:'net', v:Math.round(net) }); }
+      var gn=j&&j.generator&&+j.generator.netto_eur_jaar; if(gn) P.push({ k:'gen', v:Math.round(gn) });
+      return P.length?P:null; }catch(eV){ return null; } }
   // v0.192.0 (Johan 06-11): onbalans-extra per cel — een offerte (eigen prijzen/parameters) heeft haar eigen onbalans (Schreurs: 10.171 ↔ 8.477)
   function _ekOnbKc(a){ return a ? (_ekOnbKey(Math.round(_anchorKwp(a)||0),a.battKw,a.battKwh)+((a._offerte||a._offId)?'|o':'')) : ''; }
   window._ekOnbKc=_ekOnbKc;
@@ -3581,7 +3593,7 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
     var titel=wat.slice(0,-1).join(', ')+(wat.length>1?' en ':'')+wat[wat.length-1]; titel=titel.charAt(0).toUpperCase()+titel.slice(1)+' voor '+wie+(evT?' met '+evT:'');
     return { v:1, lang:(window.EC_LANG||'nl'), datum:maand[nu.getMonth()]+' '+nu.getFullYear(), titel:titel, klanttype:(_ekIsPart()?'particulier':'bedrijf'),
       invoer:{ factuur:!!window.STATE_HEEFT_FACTUUR, verbruik_mwh:nv('i-afname'), aansluiting_kw:nv('i-toegang'), kost_eur:nv('i-kost'), best_pv_kwp:nv('i-best-pv'), best_inj_mwh:nv('i-best-inj'), profiel:prof, gemeten:exact, spanning:sp },
-      voertuigen:V, rooster:R, keuze:K, sturing:St, bank:B, aftrek:A,
+      voertuigen:V, rooster:R, keuze:K, sturing:St, bank:B, aftrek:A, verdien:(function(){ try{ var r=_ekRapBesp(c); return (r&&r.verd)?{ posten:r.verd, onb_extra:(St&&St.met)?St.met.extra:null }:null; }catch(eVd){ return null; } })(),   // v0.263.0
       kern:{ pv_kwp:Math.round(+c.pvKwp||0), batt_kwh:Math.round(+c.battKwh||0), batt_kw:Math.round(+c.battKw||0), besp_eur:(bespN!=null?Math.round(bespN):null), tvt:(tvtN!=null&&tvtN<99?Math.round(tvtN*10)/10:null),
         ev_tekst:evT, binnen:K.binnen, aansluiting_kw:tg||null, n:(R&&R.n)||null, onb_extra:(St&&St.met)?St.met.extra:null, modus:(S&&S.modus)||'advies' },
       meta:(function(){ var P=null, db=null; try{ P=window._ekPalen?window._ekPalen(c):null; }catch(e){} try{ db=window._ekDcBuf?window._ekDcBuf(c,S):null; }catch(e){}   // v0.168.0: enkel voor de kop van de mail aan de adviseur
