@@ -789,6 +789,8 @@ window.EC_FR_SEG = {
 "Kost per MWh, alle verbruik (€/MWh excl. btw)": "Coût par MWh, toute la consommation (€/MWh HTVA)",
 "Kost per MWh, alle verbruik (€/MWh incl. btw)": "Coût par MWh, toute la consommation (€/MWh TVAC)",
 "Waar de besparing vandaan komt": "D’où vient l’économie",
+"💶 Kost per MWh, all-in, excl. btw: € {#} nu → € {#} met de installatie": "💶 Coût par MWh, tout compris, HTVA : € {#} aujourd’hui → € {#} avec l’installation",
+"💶 Kost per MWh, all-in, incl. btw: € {#} nu → € {#} met de installatie": "💶 Coût par MWh, tout compris, TVAC : € {#} aujourd’hui → € {#} avec l’installation",
 "Zonnestroom zelf gebruiken": "Utiliser votre propre électricité solaire",
 "Lagere netkosten (piek en capaciteit)": "Coûts de réseau réduits (pointe et capacité)",
 "Slim kopen en verkopen op de spotmarkt": "Achat et vente intelligents sur le marché spot",

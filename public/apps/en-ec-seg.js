@@ -1029,6 +1029,8 @@ window.EC_EN_SEG = {
 "Kost per MWh, alle verbruik (€/MWh excl. btw)": "Cost per MWh, all consumption (€/MWh excl. VAT)",
 "Kost per MWh, alle verbruik (€/MWh incl. btw)": "Cost per MWh, all consumption (€/MWh incl. VAT)",
 "Waar de besparing vandaan komt": "Where the savings come from",
+"💶 Kost per MWh, all-in, excl. btw: € {#} nu → € {#} met de installatie": "💶 Cost per MWh, all-in, excl. VAT: € {#} now → € {#} with the installation",
+"💶 Kost per MWh, all-in, incl. btw: € {#} nu → € {#} met de installatie": "💶 Cost per MWh, all-in, incl. VAT: € {#} now → € {#} with the installation",
 "Zonnestroom zelf gebruiken": "Using your own solar power",
 "Lagere netkosten (piek en capaciteit)": "Lower grid costs (peak and capacity)",
 "Slim kopen en verkopen op de spotmarkt": "Smart buying and selling on the spot market",
