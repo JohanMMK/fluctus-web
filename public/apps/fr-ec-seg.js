@@ -786,6 +786,8 @@ window.EC_FR_SEG = {
 "{#} kVA": "{#} kVA",
 "Loadfactor (%)": "Facteur de charge (%)",
 "Kost per MWh, alle verbruik (€/MWh)": "Coût par MWh, toute la consommation (€/MWh)",
+"Kost per MWh, alle verbruik (€/MWh excl. btw)": "Coût par MWh, toute la consommation (€/MWh HTVA)",
+"Kost per MWh, alle verbruik (€/MWh incl. btw)": "Coût par MWh, toute la consommation (€/MWh TVAC)",
 "Max. zonnepanelen op het dak (kWp)": "Max. panneaux solaires sur le toit (kWc)",
 "Het rooster loopt tot deze PV.": "La grille va jusqu’à cette puissance PV.",
 "Je energie, onder je controle": "Votre énergie, sous votre contrôle",

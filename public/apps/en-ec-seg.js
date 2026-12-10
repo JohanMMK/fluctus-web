@@ -1026,6 +1026,8 @@ window.EC_EN_SEG = {
 "{#} kVA": "{#} kVA",
 "Loadfactor (%)": "Load factor (%)",
 "Kost per MWh, alle verbruik (€/MWh)": "Cost per MWh, all consumption (€/MWh)",
+"Kost per MWh, alle verbruik (€/MWh excl. btw)": "Cost per MWh, all consumption (€/MWh excl. VAT)",
+"Kost per MWh, alle verbruik (€/MWh incl. btw)": "Cost per MWh, all consumption (€/MWh incl. VAT)",
 "Max. zonnepanelen op het dak (kWp)": "Max. solar panels on the roof (kWp)",
 "Het rooster loopt tot deze PV.": "The grid runs up to this PV.",
 "Je energie, onder je controle": "Your energy, under your control",
