@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
 <!-- ek.html v0.205.0 (2026-11-16): V&A-PDF — knop «📄 V&A-PDF» naast de doelgroep in de tab Adviseur: klantrapport ?mode=vena&dg=<doelgroep> als server-PDF (/api/ek/doc-pdf, server ≥ 15.427.0, klantrapport ≥ 0.112.0), bestandsnaam …_Vraag-en-antwoord.pdf. -->
+<!-- ek.html v0.272.0 (2026-12-10, Johan, Vangheluwe): BETALEND LAADPLEIN — (1) de reservepaal laadt nooit tegelijk op vol vermogen: elk betalend plein krijgt «gelijktijdig_max» = de palen die echt tegelijk nodig zijn (zonder de +1 reserve); de simulatie (≥ 1.31.0) begrenst de gelijktijdige sessies daarop, dus ook de piek en de verzwaring; (2) staat er een vast aantal DC-palen in de invoer (PALEN_DC) en is er één betalend DC-plein, dan is dat het aantal palen van dat plein; (3) verzwaring binnen laagspanning (≤ 80 kVA) kost niets meer (ook in het vangnet _vzPiekKost); enkel het deel boven 80 kVA + de MS-stap. Server ≥ 15.542.0. -->
 <!-- ek.html v0.271.0 (2026-12-10, Johan): tab ECS — DC-laadpaal kiezen: Raedian Galaxy-V 80 kW (standaard) of VAPEL geïntegreerde DC-laadpaal 60 / 120 / 180 / 240 / 300 / 360 kW (200–1.000 V DC, 1 of 2 kabels, IP54); kabelsectie volgt het gekozen vermogen; prijs VAPEL op te vragen (of de DC-prijs van het dossier); offerte: lijn + component VAPEL. Let op: de VAPEL-datasheet noemt GB/T-normen — CCS2 en CE/EN IEC 61851 voor Europa te bevestigen. -->
 <!-- ek.html v0.270.0 (2026-12-10, Johan): tab ECS — PRODUCTCATALOGUS: (1) batterij kiezen per product (automatisch Uhome volgens de kWh, Uhome CIS 60 / 120 / 240 kWh, Uhome 261 kWh kast of rack, Enershare EnerBrick DC / 4.0); (2) hybride en stringomvormer kiezen per type (Solis S6-EH3P 15–125K, Solis GC 25–150K; leeg = automatisch); (3) panelen ERA Black 500 Wp en ERA Pro 580 Wp erbij; (4) per product de datasheet (/datasheets/…), ook als bijlage in de offerte; (5) aankoopprijzen Uhome (prijslijst 22/10/2026, ex magazijn Tsjechië: CIS 120 € 12.100, CIS 240 € 17.500, 261 kast € 18.500, 261 rack € 16.500) als KOSTPRIJS in «Detail per post» en in de aankoop van ③; (6) Bebat volgens de datasheets: CIS 60 = 12 × 56 kg, CIS 120 = 6 × 145 kg, CIS 240 = 12 × 145 kg (was 8 en 16 modules), × € 2,89/kg; (7) fix: dubbele batNaam/batBlok overschreven de kast van 120 kWh. -->
 <!-- ek.html v0.269.1 (2026-12-10): onbalans extra voor de taart via het bestaande window._ekOnbExtra(c).x (de eigen helper van 0.269.0 botste met die naam en werd overschreven).
@@ -1927,7 +1928,9 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
     if(!c || !lp) return 0; var t=(typeof CTX!=='undefined'&&CTX&&+CTX.toegangKw)||(+(($('i-toegang')||{}).value)||0), p=+c.jaarpiek||0;
     if(!(t>0 && p>t*1.02)) return 0; var v=Math.round(p-t);
     var NC=(typeof NET_CFG!=='undefined'&&NET_CFG)||{}, nz=function(x,d){ return (x===null||x===undefined||x===''||!isFinite(+x))?d:Math.max(0,+x); };
-    var k=v*nz(NC.verzwaring_eur_kva,150), sp=(typeof STATE_SPANNING!=='undefined'&&STATE_SPANNING)||(t>80?'MS':'LS');
+    var sp=(typeof STATE_SPANNING!=='undefined'&&STATE_SPANNING)||(t>80?'MS':'LS');
+    var vB=(sp==='LS')?Math.max(0,(t+v)-Math.max(80,t)):v;   // v0.272.0: verhoging binnen laagspanning (≤ 80 kVA) = geen verzwaringskost
+    var k=vB*nz(NC.verzwaring_eur_kva,150);
     if(sp==='LS' && (t+v)>80) k+=nz(NC.ms_stap_eur,120000);   // v0.120.0: MS-stap = nieuwe cabine € 120.000, grens 80 kVA
     return Math.round(k);
   }catch(e){ return 0; } }
@@ -2381,9 +2384,13 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
       var bm=_evMom(r)||EV_MOMENT.h24, vUren=(bm.ve>bm.vs)?(bm.ve-bm.vs):(24-bm.vs+bm.ve);
       var gelijk=(perDag/Math.max(1,vUren))*(duurMin/60);       // gem. gelijktijdige sessies in het venster
       var palen=Math.max(1,Math.min(perDag, Math.ceil(gelijk*2.2)+1, Math.ceil(gelijk+2.33*Math.sqrt(gelijk))+1));   // marge 2,2× (weinig) / √ (veel) + 1 reserve
+      // v0.272.0 (Johan 10-12, Vangheluwe): de reservepaal laadt nooit tegelijk op vol vermogen → gelijktijdig = zonder de +1 reserve
+      var gelijkMax=Math.max(1,Math.min(perDag, Math.ceil(gelijk*2.2), Math.ceil(gelijk+2.33*Math.sqrt(gelijk))));
+      try{ if(PALEN_DC>0 && paalKw>=50 && EV_ROWS.filter(function(x){ return x&&x.betalend&&((+x.paal_kw||150)>=50)&&(+x.aantal||0)>0; }).length===1) palen=PALEN_DC; }catch(ePd){}   // vast aantal DC-palen uit de invoer
+      gelijkMax=Math.min(gelijkMax, palen);
       var verk=(+r.verkoop>0)?+r.verkoop:0.55;
       return Object.assign({ naam:t0.label+' (betalend)', type_plein:'bezoekers', betalend:true, paaltype:(paalKw>=600?'DC600':(paalKw>=50?'DC160':'AC22')),
-        type:t.key, voertuig:vLabel, paal_kw:paalKw, aantal_palen:palen, duur_min:duurMin,
+        type:t.key, voertuig:vLabel, paal_kw:paalKw, aantal_palen:palen, gelijktijdig_max:gelijkMax, duur_min:duurMin,
         opbrengst_eur_mwh:Math.round(verk*1000), sessies_paal_dag:Math.round(perDag/palen*10)/10,
         kwh_per_km:t.kwhkm, vensters:[{start:bm.vs,eind:bm.ve,sessies:perDag}] }, vInfo);
     }
