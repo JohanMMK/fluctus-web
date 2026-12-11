@@ -1,3 +1,4 @@
+// mijnec.js v1.23.0 — 2026-12-11 — tegel «📒 Logboek» (/apps/logboek.html) in de laag Adviseurs, standaard voor erkende adviseurs (server ≥ 15.545.0).
 // mijnec.js v1.22.0 — 2026-12-07 — tegel «🧩 Ontwerplogica C&I» (/apps/ontwerplogica.html) enkel voor oekene@gmail.com en jan.de.poorter@ecs-power.be (alleenVoor; server ≥ 15.528.0).
 // mijnec.js v1.21.0 — 2026-11-24 — tegel «🔎 EV-scouting» (/apps/scouting.html, managers; server ≥ 15.469.0).
 // mijnec.js v1.20.0 — 2026-11-09 — tegel «Campagne RESCert» (✉️ /apps/campagne-rescert.html, managers; server ≥ 15.415.0), naast «Campagne LinkedIn».
@@ -47,6 +48,7 @@ const APP_CATALOG = [
   { id: 'academy',      naam: 'Academy',          ico: '🎓', beschrijving: 'Opleiding, modules en certificaten.', url: '/apps/academy.html' }   /* v1.8.0: niet meer automatisch — per gebruiker toe te kennen */,
   { id: 'energiemarkt', naam: 'Energiemarkt',     ico: '📈', beschrijving: 'Marktdata (spot & onbalans) — werkt de simulatiedata bij.', url: '/apps/energiemarkt.html' },
   { id: 'gemeenteplan', naam: 'Lead Generator',     ico: '🎯', beschrijving: 'Kies een gemeente → kaart met bedrijfsparkings en middenspanningscabines om nieuwe leads te vinden.', url: '/apps/gemeenteplan.html' },
+  { id: 'logboek',      naam: 'Logboek',          ico: '📒', beschrijving: 'Alle acties van je collega\'s: wat gedaan is, wat gepland staat (afspraken) en de hulpvragen — als lijst of kalender, met filter per persoon.', url: '/apps/logboek.html' },   // v1.23.0 (Johan 11-12)
   { id: 'kamino',       naam: 'Kamino',           ico: '🧭', beschrijving: '4 vragen → antwoord + rapport. Je pad naar maximale elektrificatie.', url: '/apps/kamino.html' },
   { id: 'simulator',    naam: 'Simulator',        ico: '⚡', beschrijving: 'Factuur → ontwerp → offerte + rapport.', url: '/apps/simulator.html', managerOnly: true },   // v1.11.0: beheer (David + Johan)
   { id: 'betaalplein',  naam: 'Laadplein',        ico: '🔌', beschrijving: 'Bestaande aansluiting → laadplein: schat de laadsessies in, zie rendement + klantrapport.', url: '/apps/simulator.html?flow=betaalplein' },
@@ -75,6 +77,7 @@ const TEGEL_TR = {
   energiekompas: { fr: ['Parcours énergie', 'Votre conseil énergétique en un parcours : particulier ou entreprise → économies, rendement et conseil.'], en: ['Energy journey', 'Your energy advice in one journey: household or company → savings, return and advice.'] },
   academy:       { fr: ['Academy', 'Formation, modules et certificats.'], en: ['Academy', 'Training, modules and certificates.'] },
   energiemarkt:  { fr: ['Marché de l’énergie', 'Données de marché (spot et déséquilibre) — met à jour les données de simulation.'], en: ['Energy market', 'Market data (spot and imbalance) — updates the simulation data.'] },
+  logboek:       { fr: ['Journal', 'Toutes les actions de vos collègues : ce qui est fait, ce qui est prévu (rendez-vous) et les demandes d’aide — en liste ou en calendrier, filtrable par personne.'], en: ['Logbook', 'All actions of your colleagues: done, planned (appointments) and help requests — as a list or calendar, filterable by person.'] },
   gemeenteplan:  { fr: ['Lead Generator', 'Choisissez une commune → carte des parkings d’entreprise et des cabines moyenne tension pour trouver de nouveaux leads.'], en: ['Lead Generator', 'Choose a municipality → map of company car parks and medium-voltage substations to find new leads.'] },
   kamino:        { fr: ['Kamino', '4 questions → réponse + rapport. Votre chemin vers une électrification maximale.'], en: ['Kamino', '4 questions → answer + report. Your path to maximum electrification.'] },
   simulator:     { fr: ['Simulateur', 'Facture → conception → offre + rapport.'], en: ['Simulator', 'Bill → design → quote + report.'] },
@@ -102,7 +105,7 @@ function tegelTekst(a) { const L = _FR ? 'fr' : (_EN ? 'en' : null), x = L && TE
 //   laag 2 = erkende adviseurs (profiel in Gebruikers / contract-domein) + managers: Lead Generator, Energie-Compas;
 //   laag 3 = beheer, enkel managers (David + Johan): Simulator, Gebruikers, Mandaten, Profiel-import, Demo, Hulpvragen,
 //            Lead Generator — opvolging (+ Contracten enkel oekene). Daaronder ongewijzigd: «Minder gebruikt».
-const LAAG = { energiemarkt: 1, projecten: 1, gemeenteplan: 2, ek: 2, simulator: 3, gebruikers: 3, mandaten: 3, 'profiel-import': 3, demo: 3, hulp: 3, contracten: 3, 'leadgen-log': 3 };
+const LAAG = { energiemarkt: 1, projecten: 1, gemeenteplan: 2, ek: 2, logboek: 2, simulator: 3, gebruikers: 3, mandaten: 3, 'profiel-import': 3, demo: 3, hulp: 3, contracten: 3, 'leadgen-log': 3 };
 const LAAG_LABEL = { 2: _t('Adviseurs', 'Conseillers', 'Advisers'), 3: _t('Beheer', 'Gestion', 'Management'), 4: _t('Minder gebruikt', 'Moins utilisé', 'Less used') };
 function laagVan(a) { return LAAG[a.id] || (NIET_ACTIEF.has(a.id) ? 4 : 3); }
 
