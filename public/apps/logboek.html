@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — LOGBOEK  v1.0.0 (2026-12-11, Johan)
+     ENERGIE-COMPAS — LOGBOEK  v1.1.0 (2026-12-11, Johan): schakelaars per soort project (🎯 Prospect · 🏠 Bezoek · 🧭 Compas) met aantallen;
+       een adviseur ziet enkel projecten waarvan de adviseur van zijn bedrijf is (server ≥ 15.545.1).
+     v1.0.0 (2026-12-11, Johan)
      public/apps/logboek.html — tegel «📒 Logboek» in MijnEC (app_id 'logboek', standaard voor erkende adviseurs).
      Toont voor alle collega's van hetzelfde bedrijf: voorbije acties (gedaan / geschrapt, incl. gespreksnotities),
      geplande acties en afspraken, en hulpvragen. Managers en oekene zien alles.
@@ -133,6 +135,7 @@
       <button class="knop" id="ref" type="button">↻</button>
       <span class="m" id="upd"></span>
     </div>
+    <div class="bar" id="proj-bar"></div>
     <div class="bar" id="soort-bar"></div>
     <div class="pers" id="pers"></div>
     <div id="inhoud"></div>
@@ -157,11 +160,12 @@
       geschrapt: { lbl:'✕ Geschrapt', kort:'Geschrapt' },
       hulpvraag: { lbl:'🙋 Hulpvraag', kort:'Hulpvraag' }
     };
+    var PSOORT = { prospect:{ lbl:'🎯 Prospect', kl:'#C0392B' }, bezoek:{ lbl:'🏠 Bezoek', kl:'#0E8C8C' }, compas:{ lbl:'🧭 Compas', kl:'#1F3864' } };   // v1.1.0
     var KLEUREN = ['#1F3864','#05B050','#2F6FD1','#D9822B','#7A4FD0','#C0392B','#0E8C8C','#A0527A','#6B8E23','#B8860B','#4B6584','#E05297'];
     var ITEMS = [], PERS = [], IK = '', ALLE = false, KL = {};
-    var ST = { v:'lijst', k:'maand', d:vandaagStr(), q:'', uit:{}, soortUit:{} };
-    try { var o = JSON.parse(localStorage.getItem('ec_logboek_st') || 'null'); if (o && typeof o === 'object'){ ST.v = o.v || ST.v; ST.k = o.k || ST.k; ST.uit = o.uit || {}; ST.soortUit = o.soortUit || {}; } } catch (e) {}
-    function bewaar(){ try { localStorage.setItem('ec_logboek_st', JSON.stringify({ v:ST.v, k:ST.k, uit:ST.uit, soortUit:ST.soortUit })); } catch (e) {} }
+    var ST = { v:'lijst', k:'maand', d:vandaagStr(), q:'', uit:{}, soortUit:{}, projUit:{} };
+    try { var o = JSON.parse(localStorage.getItem('ec_logboek_st') || 'null'); if (o && typeof o === 'object'){ ST.v = o.v || ST.v; ST.k = o.k || ST.k; ST.uit = o.uit || {}; ST.soortUit = o.soortUit || {}; ST.projUit = o.projUit || {}; } } catch (e) {}
+    function bewaar(){ try { localStorage.setItem('ec_logboek_st', JSON.stringify({ v:ST.v, k:ST.k, uit:ST.uit, soortUit:ST.soortUit, projUit:ST.projUit })); } catch (e) {} }
 
     function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
     function pad(n){ return (n < 10 ? '0' : '') + n; }
@@ -181,11 +185,12 @@
       var q = ST.q.trim().toLowerCase(), qs = q ? q.split(/\s+/) : [];
       return ITEMS.filter(function(it){
         if (ST.soortUit[it.soort]) return false;
+        if (ST.projUit[it.psoort || 'compas']) return false;
         var mails = [it.door, it.voor, it.af_door, it.adviseur].map(function(p){ return p && p.email; }).filter(Boolean);
         var bekend = mails.filter(function(m){ return KL[m]; });
         if (bekend.length && !bekend.some(function(m){ return !ST.uit[m]; })) return false;
         if (!qs.length) return true;
-        var hooi = it._hooi || (it._hooi = [it.tekst, it.dossier, it.pid, it.status, SOORT[it.soort] && SOORT[it.soort].kort, it.datum, it.uur, it.laatste,
+        var hooi = it._hooi || (it._hooi = [it.tekst, it.dossier, it.pid, it.status, SOORT[it.soort] && SOORT[it.soort].kort, it.psoort, it.datum, it.uur, it.laatste,
           it.afspraak && it.afspraak.adres].concat([it.door, it.voor, it.af_door, it.adviseur].map(function(p){ return p ? (p.naam || '') + ' ' + (p.email || '') : ''; })).join(' ').toLowerCase());
         return qs.every(function(w){ return hooi.indexOf(w) >= 0; });
       });
@@ -214,7 +219,10 @@
       Array.prototype.forEach.call($('v-seg').children, function(b){ b.classList.toggle('on', b.getAttribute('data-v') === ST.v); });
       Array.prototype.forEach.call($('k-seg').children, function(b){ b.classList.toggle('on', b.getAttribute('data-k') === ST.k); });
       $('k-seg').style.display = ST.v === 'kal' ? '' : 'none';
-      var tel = {}; ITEMS.forEach(function(it){ tel[it.soort] = (tel[it.soort] || 0) + 1; });
+      var tel = {}, telP = {}; ITEMS.forEach(function(it){ tel[it.soort] = (tel[it.soort] || 0) + 1; var ps = it.psoort || 'compas'; telP[ps] = (telP[ps] || 0) + 1; });
+      $('proj-bar').innerHTML = '<span class="klein">Project:</span>' + Object.keys(PSOORT).map(function(k){
+        return '<span class="sw' + (ST.projUit[k] ? '' : ' on') + '" data-proj="' + k + '" style="--kl:' + PSOORT[k].kl + '"><span class="tg"></span>' + PSOORT[k].lbl + ' <span class="klein">' + (telP[k] || 0) + '</span></span>'; }).join('') +
+        '<span class="klein" style="margin-left:6px">' + (ALLE ? 'alle bedrijven' : 'enkel projecten met een adviseur van uw bedrijf') + '</span>';
       $('soort-bar').innerHTML = '<span class="klein">Soort:</span>' + Object.keys(SOORT).map(function(k){
         return '<span class="sw' + (ST.soortUit[k] ? '' : ' on') + '" data-soort="' + k + '" style="--kl:' + ({afspraak:'#7A4FD0',gepland:'#2F6FD1',gedaan:'#05B050',geschrapt:'#9AA6B8',hulpvraag:'#D9822B'})[k] + '"><span class="tg"></span>' + SOORT[k].lbl + ' <span class="klein">' + (tel[k] || 0) + '</span></span>'; }).join('');
       $('pers').innerHTML = '<span class="lbl">Personen:</span>' + (PERS.length ? PERS.map(function(p){
@@ -226,7 +234,7 @@
     // ── weergaven
     function itemMeta(it){
       var m = [];
-      if (it.dossier) m.push('<b>' + esc(it.dossier) + '</b>' + (it.pid ? ' · ' + esc(it.pid) : ''));
+      if (it.dossier) m.push((PSOORT[it.psoort] ? PSOORT[it.psoort].lbl.split(' ')[0] + ' ' : '') + '<b>' + esc(it.dossier) + '</b>' + (it.pid ? ' · ' + esc(it.pid) : ''));
       if (it.soort === 'hulpvraag'){ if (it.door && it.door.email) m.push('gevraagd door ' + persHtml(it.door)); else m.push('van de klant'); if (it.berichten) m.push(it.berichten + ' bericht' + (it.berichten > 1 ? 'en' : '')); }
       else {
         if (it.voor) m.push('voor ' + persHtml(it.voor));
@@ -306,7 +314,7 @@
       var it = ITEMS.filter(function(x){ return x.id === id; })[0]; if (!it) return;
       var r = function(k, v){ return v ? '<tr><td>' + k + '</td><td>' + v + '</td></tr>' : ''; };
       $('dlg-box').innerHTML = '<h3>' + esc(SOORT[it.soort] ? SOORT[it.soort].lbl : it.soort) + (vervallen(it) ? ' <span class="rood">· vervallen</span>' : '') + '</h3><table>' +
-        r('Tekst', esc(it.tekst)) + r('Dossier', esc(it.dossier) + (it.pid ? ' · ' + esc(it.pid) : '')) +
+        r('Tekst', esc(it.tekst)) + r('Dossier', (PSOORT[it.psoort] ? PSOORT[it.psoort].lbl + ' · ' : '') + esc(it.dossier) + (it.pid ? ' · ' + esc(it.pid) : '')) +
         r(it.soort === 'gedaan' || it.soort === 'geschrapt' ? 'Afgevinkt op' : (it.soort === 'hulpvraag' ? 'Gevraagd op' : 'Gepland op'), it.datum ? esc(fmtDag(it.datum)) + (it.uur ? ' om ' + esc(it.uur) : '') : '') +
         (it.gepland && it.soort !== 'gepland' && it.soort !== 'afspraak' ? r('Was gepland op', esc(fmtDag(it.gepland))) : '') +
         (it.afspraak ? r('Afspraak', esc(fmtDag(it.afspraak.datum)) + ' · ' + esc(it.afspraak.uur || '') + (it.afspraak.duur ? ' · ' + esc(it.afspraak.duur) + ' min' : '') + (it.afspraak.adres ? '<br>📍 ' + esc(it.afspraak.adres) : '')) : '') +
@@ -325,6 +333,7 @@
     $('k-seg').addEventListener('click', function(e){ var b = e.target.closest('[data-k]'); if (!b) return; ST.k = b.getAttribute('data-k'); bewaar(); tekenBalk(); teken(); });
     var zt = null; $('zoek').addEventListener('input', function(){ clearTimeout(zt); var v = this.value; zt = setTimeout(function(){ ST.q = v; teken(); }, 150); });
     $('ref').addEventListener('click', laden);
+    $('proj-bar').addEventListener('click', function(e){ var s = e.target.closest('[data-proj]'); if (!s) return; var k = s.getAttribute('data-proj'); if (ST.projUit[k]) delete ST.projUit[k]; else ST.projUit[k] = 1; bewaar(); tekenBalk(); teken(); });
     $('soort-bar').addEventListener('click', function(e){ var s = e.target.closest('[data-soort]'); if (!s) return; var k = s.getAttribute('data-soort'); if (ST.soortUit[k]) delete ST.soortUit[k]; else ST.soortUit[k] = 1; bewaar(); tekenBalk(); teken(); });
     $('pers').addEventListener('click', function(e){
       var a = e.target.closest('[data-alle]');
