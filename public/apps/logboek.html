@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — LOGBOEK  v1.2.0 (2026-12-11, Johan): AANPASSEN IN DE FICHE — geplande actie of afspraak: tekst, voor, datum (afspraak: uur, duur,
+     ENERGIE-COMPAS — LOGBOEK  v1.3.0 (2026-12-11, Johan): opvolgingen van het systeem (EME +3 d, profieltoegang/mandaat +3 d, profieldata ophalen)
+       verschijnen als «gepland» met ⏰ en zijn in de fiche aan te passen, af te vinken of te schrappen (server ≥ 15.547.0).
+     v1.2.0 (2026-12-11, Johan): AANPASSEN IN DE FICHE — geplande actie of afspraak: tekst, voor, datum (afspraak: uur, duur,
        adres → bijgewerkte agenda-uitnodiging), afvinken (+ meteen een volgende actie), schrappen; bij een voorbije actie of hulpvraag: nieuwe actie
        plannen als het dossier er nog geen heeft (POST /api/ek/actie, server ≥ 15.546.0).
      v1.1.0 (2026-12-11, Johan): schakelaars per soort project (🎯 Prospect · 🏠 Bezoek · 🧭 Compas) met aantallen;
@@ -252,7 +254,7 @@
       var vv = vervallen(it);
       return '<div class="it s-' + it.soort + (vv ? ' s-vervallen' : '') + '" data-id="' + esc(it.id) + '">' +
         '<div class="uur">' + esc(metDatum ? fmtDag(it.datum, { day:'2-digit', month:'2-digit' }) + ' ' : '') + esc(it.uur || '') + '</div>' +
-        '<div class="tx">' + esc(it.tekst) + '</div>' +
+        '<div class="tx">' + (it.opvolg_id ? '⏰ ' : '') + esc(it.tekst) + '</div>' +
         '<div><span class="tag">' + esc(SOORT[it.soort] ? SOORT[it.soort].kort : it.soort) + '</span>' + (vv ? ' <span class="tag" style="background:#FBE3E0;color:#C0392B">vervallen</span>' : '') + (it.soort === 'hulpvraag' && it.status ? ' <span class="klein">' + esc(it.status) + '</span>' : '') + '</div>' +
         '<div class="meta">' + itemMeta(it) + '</div></div>';
     }
@@ -337,7 +339,7 @@
     // ── v1.2.0: AANPASSEN vanuit de fiche (POST /api/ek/actie, server ≥ 15.546.0) — geplande actie/afspraak wijzigen, afvinken (+ volgende), schrappen; of een nieuwe actie plannen
     var APERS = null;
     function personenLaden(){ if (APERS) return Promise.resolve(APERS); return token().then(function(t){ return fetch(PROXY_BASE + '/api/ek/actie-personen', { headers:{ Authorization:'Bearer ' + t } }); }).then(function(r){ return r.json(); }).then(function(j){ APERS = (j && j.personen) || []; return APERS; }, function(){ APERS = []; return APERS; }); }
-    function openVan(tk){ return ITEMS.filter(function(x){ return x.tk === tk && (x.soort === 'gepland' || x.soort === 'afspraak'); })[0] || null; }
+    function openVan(tk){ return ITEMS.filter(function(x){ return x.tk === tk && !x.opvolg_id && (x.soort === 'gepland' || x.soort === 'afspraak'); })[0] || null; }
     function inp(id, type, val, extra){ return '<input id="' + id + '" type="' + type + '" value="' + esc(val == null ? '' : val) + '" ' + (extra || '') + ' style="font:inherit;font-size:13px;padding:6px 8px;border:1px solid #C9D6EC;border-radius:7px;' + (type === 'text' ? 'width:100%' : '') + '">'; }
     function bewerkHtml(it){
       if (!it.tk) return '';
@@ -352,7 +354,8 @@
           '</div>' + (af ? '<div class="m" style="margin-top:5px">Een ander uur, datum of adres stuurt een bijgewerkte agenda-uitnodiging naar wie op bezoek gaat.</div>' : '') +
           '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:9px"><button class="knop" data-bw="zet" style="background:var(--navy);color:#fff;border-color:var(--navy)">💾 Bewaar</button>' +
           '<button class="knop" data-bw="af">✓ Afvinken</button><button class="knop" data-bw="wis" style="color:#C0392B">✕ Schrappen</button></div>' +
-          '<div style="margin-top:8px"><span class="m">Bij afvinken meteen een volgende actie (optioneel):</span> ' + inp('bw-nieuw', 'text', '', 'placeholder="bv. offerte opvolgen"') + '</div>';
+          (it.opvolg_id ? '<div class="m" style="margin-top:6px">⏰ Opvolging van het systeem — sluit vanzelf als voldaan (offerte ontvangen, toegang gegeven, mandaat actief).</div>'
+            : '<div style="margin-top:8px"><span class="m">Bij afvinken meteen een volgende actie (optioneel):</span> ' + inp('bw-nieuw', 'text', '', 'placeholder="bv. offerte opvolgen"') + '</div>');
       } else {
         var o = openVan(it.tk);
         if (o) h += '<span class="m">Op dit dossier staat al een geplande actie:</span> <a href="#" data-open="' + esc(o.id) + '">' + esc(o.tekst) + (o.datum ? ' · ' + esc(fmtDag(o.datum, { day:'2-digit', month:'2-digit' })) : '') + '</a> — pas ze daar aan.';
@@ -375,6 +378,14 @@
       var id = ($('dlg-box').getAttribute('data-id') || ''), it = ITEMS.filter(function(x){ return x.id === id; })[0]; if (!it || !it.tk) return;
       var op = b.getAttribute('data-bw'), tekst = bwVal('bw-tekst'), voor = bwVal('bw-voor'), datum = bwVal('bw-datum'), body = { token: it.tk };
       if (voor === 'laden…') voor = (it.voor && it.voor.email) || '';
+      if (it.opvolg_id && (op === 'zet' || op === 'af' || op === 'wis')){   // v1.3.0: opvolging van het systeem
+        if (op === 'zet' && !tekst){ $('bw-msg').textContent = 'De actie mag niet leeg zijn.'; return; }
+        if (op === 'wis' && !window.confirm('Deze opvolging schrappen?')) return;
+        body.op = 'opvolg'; body.id = it.opvolg_id; body.actie = op; if (op === 'zet'){ body.tekst = tekst; body.voor = voor; body.datum = datum; }
+        b.disabled = true; $('bw-msg').textContent = 'bewaren…';
+        bwPost(body).then(function(){ $('dlg').style.display = 'none'; $('upd').textContent = '✓ ' + (op === 'af' ? 'Opvolging afgevinkt' : op === 'wis' ? 'Opvolging geschrapt' : 'Bewaard'); laden(); },
+          function(err){ b.disabled = false; $('bw-msg').innerHTML = '<span class="rood">' + esc(err.message) + '</span>'; });
+        return; }
       if (op === 'zet'){
         if (!tekst){ $('bw-msg').textContent = 'De actie mag niet leeg zijn.'; return; }
         body.op = 'zet'; body.tekst = tekst; body.voor = voor; body.datum = datum;
