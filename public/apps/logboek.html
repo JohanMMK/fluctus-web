@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — LOGBOEK  v1.1.0 (2026-12-11, Johan): schakelaars per soort project (🎯 Prospect · 🏠 Bezoek · 🧭 Compas) met aantallen;
+     ENERGIE-COMPAS — LOGBOEK  v1.2.0 (2026-12-11, Johan): AANPASSEN IN DE FICHE — geplande actie of afspraak: tekst, voor, datum (afspraak: uur, duur,
+       adres → bijgewerkte agenda-uitnodiging), afvinken (+ meteen een volgende actie), schrappen; bij een voorbije actie of hulpvraag: nieuwe actie
+       plannen als het dossier er nog geen heeft (POST /api/ek/actie, server ≥ 15.546.0).
+     v1.1.0 (2026-12-11, Johan): schakelaars per soort project (🎯 Prospect · 🏠 Bezoek · 🧭 Compas) met aantallen;
        een adviseur ziet enkel projecten waarvan de adviseur van zijn bedrijf is (server ≥ 15.545.1).
      v1.0.0 (2026-12-11, Johan)
      public/apps/logboek.html — tegel «📒 Logboek» in MijnEC (app_id 'logboek', standaard voor erkende adviseurs).
@@ -313,6 +316,7 @@
     function detail(id){
       var it = ITEMS.filter(function(x){ return x.id === id; })[0]; if (!it) return;
       var r = function(k, v){ return v ? '<tr><td>' + k + '</td><td>' + v + '</td></tr>' : ''; };
+      $('dlg-box').setAttribute('data-id', it.id);
       $('dlg-box').innerHTML = '<h3>' + esc(SOORT[it.soort] ? SOORT[it.soort].lbl : it.soort) + (vervallen(it) ? ' <span class="rood">· vervallen</span>' : '') + '</h3><table>' +
         r('Tekst', esc(it.tekst)) + r('Dossier', (PSOORT[it.psoort] ? PSOORT[it.psoort].lbl + ' · ' : '') + esc(it.dossier) + (it.pid ? ' · ' + esc(it.pid) : '')) +
         r(it.soort === 'gedaan' || it.soort === 'geschrapt' ? 'Afgevinkt op' : (it.soort === 'hulpvraag' ? 'Gevraagd op' : 'Gepland op'), it.datum ? esc(fmtDag(it.datum)) + (it.uur ? ' om ' + esc(it.uur) : '') : '') +
@@ -322,9 +326,73 @@
         r(it.soort === 'geschrapt' ? 'Geschrapt door' : 'Afgevinkt door', it.soort === 'gedaan' || it.soort === 'geschrapt' ? persHtml(it.af_door) : '') +
         r('Adviseur dossier', persHtml(it.adviseur)) + r('Status', it.soort === 'hulpvraag' ? esc(it.status) + (it.intern ? ' · 🔒 intern' : '') : '') +
         r('Laatste bericht', it.laatste ? esc(it.laatste) : '') + '</table>' +
+        bewerkHtml(it) +
         '<div class="acties"><button class="knop" id="dlg-x">Sluiten</button>' + (it.link ? '<a class="knop" href="' + esc(it.link) + '" target="_blank" rel="noopener" style="background:var(--navy);color:#fff;border-color:var(--navy)">Open het dossier ↗</a>' : '') + '</div>';
       $('dlg').style.display = 'flex';
+      if ($('bw-voor')) personenLaden().then(function(L){ var s = $('bw-voor'); if (!s) return; var cur = s.getAttribute('data-cur') || '';
+        s.innerHTML = '<option value="">niemand</option>' + L.map(function(p){ return '<option value="' + esc(p.email) + '"' + (p.email === cur ? ' selected' : '') + '>' + esc(p.naam) + (p.bedrijf ? ' · ' + esc(p.bedrijf) : '') + '</option>'; }).join('') +
+          (cur && !L.some(function(p){ return p.email === cur; }) ? '<option value="' + esc(cur) + '" selected>' + esc(cur) + '</option>' : ''); });
     }
+
+    // ── v1.2.0: AANPASSEN vanuit de fiche (POST /api/ek/actie, server ≥ 15.546.0) — geplande actie/afspraak wijzigen, afvinken (+ volgende), schrappen; of een nieuwe actie plannen
+    var APERS = null;
+    function personenLaden(){ if (APERS) return Promise.resolve(APERS); return token().then(function(t){ return fetch(PROXY_BASE + '/api/ek/actie-personen', { headers:{ Authorization:'Bearer ' + t } }); }).then(function(r){ return r.json(); }).then(function(j){ APERS = (j && j.personen) || []; return APERS; }, function(){ APERS = []; return APERS; }); }
+    function openVan(tk){ return ITEMS.filter(function(x){ return x.tk === tk && (x.soort === 'gepland' || x.soort === 'afspraak'); })[0] || null; }
+    function inp(id, type, val, extra){ return '<input id="' + id + '" type="' + type + '" value="' + esc(val == null ? '' : val) + '" ' + (extra || '') + ' style="font:inherit;font-size:13px;padding:6px 8px;border:1px solid #C9D6EC;border-radius:7px;' + (type === 'text' ? 'width:100%' : '') + '">'; }
+    function bewerkHtml(it){
+      if (!it.tk) return '';
+      var open = (it.soort === 'gepland' || it.soort === 'afspraak'), h = '<div id="bw" style="margin-top:12px;padding:10px 12px;background:#F4F7FB;border:1px solid var(--lijn);border-radius:10px;font-size:13px">';
+      if (open){
+        var af = it.afspraak || null;
+        h += '<b>✏️ Aanpassen</b><div style="display:grid;grid-template-columns:90px 1fr;gap:6px 8px;align-items:center;margin-top:8px">' +
+          '<span class="m">Actie</span>' + inp('bw-tekst', 'text', it.tekst) +
+          '<span class="m">Voor</span><select id="bw-voor" data-cur="' + esc((it.voor && it.voor.email) || '') + '" style="font:inherit;font-size:13px;padding:6px;border:1px solid #C9D6EC;border-radius:7px"><option>laden…</option></select>' +
+          '<span class="m">' + (af ? 'Datum bezoek' : 'Tegen') + '</span><div>' + inp('bw-datum', 'date', it.gepland || (af && af.datum) || '') + (af ? ' ' + inp('bw-uur', 'time', af.uur || '') + ' <select id="bw-duur" style="font:inherit;font-size:13px;padding:6px;border:1px solid #C9D6EC;border-radius:7px">' + [30,60,90,120].map(function(d){ return '<option value="' + d + '"' + (+af.duur === d ? ' selected' : '') + '>' + d + ' min</option>'; }).join('') + '</select>' : '') + '</div>' +
+          (af ? '<span class="m">Adres</span>' + inp('bw-adres', 'text', af.adres || '') : '') +
+          '</div>' + (af ? '<div class="m" style="margin-top:5px">Een ander uur, datum of adres stuurt een bijgewerkte agenda-uitnodiging naar wie op bezoek gaat.</div>' : '') +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:9px"><button class="knop" data-bw="zet" style="background:var(--navy);color:#fff;border-color:var(--navy)">💾 Bewaar</button>' +
+          '<button class="knop" data-bw="af">✓ Afvinken</button><button class="knop" data-bw="wis" style="color:#C0392B">✕ Schrappen</button></div>' +
+          '<div style="margin-top:8px"><span class="m">Bij afvinken meteen een volgende actie (optioneel):</span> ' + inp('bw-nieuw', 'text', '', 'placeholder="bv. offerte opvolgen"') + '</div>';
+      } else {
+        var o = openVan(it.tk);
+        if (o) h += '<span class="m">Op dit dossier staat al een geplande actie:</span> <a href="#" data-open="' + esc(o.id) + '">' + esc(o.tekst) + (o.datum ? ' · ' + esc(fmtDag(o.datum, { day:'2-digit', month:'2-digit' })) : '') + '</a> — pas ze daar aan.';
+        else h += '<b>➕ Nieuwe actie op dit dossier</b><div style="display:grid;grid-template-columns:90px 1fr;gap:6px 8px;align-items:center;margin-top:8px">' +
+          '<span class="m">Actie</span>' + inp('bw-tekst', 'text', '', 'placeholder="bv. terugbellen, offerte opvolgen"') +
+          '<span class="m">Voor</span><select id="bw-voor" data-cur="" style="font:inherit;font-size:13px;padding:6px;border:1px solid #C9D6EC;border-radius:7px"><option>laden…</option></select>' +
+          '<span class="m">Tegen</span><div>' + inp('bw-datum', 'date', '') + '</div></div>' +
+          '<div style="margin-top:9px"><button class="knop" data-bw="nieuw" style="background:var(--navy);color:#fff;border-color:var(--navy)">💾 Plan de actie</button></div>';
+      }
+      return h + '<div id="bw-msg" class="m" style="margin-top:6px"></div></div>';
+    }
+    function bwVal(id){ var x = $(id); return x ? String(x.value || '').trim() : ''; }
+    function bwPost(body){
+      return token().then(function(t){ return fetch(PROXY_BASE + '/api/ek/actie', { method:'POST', headers:{ Authorization:'Bearer ' + t, 'Content-Type':'application/json' }, body:JSON.stringify(body) }); })
+        .then(function(r){ return r.json().then(function(j){ if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || ('HTTP ' + r.status)); return j; }); });
+    }
+    $('dlg').addEventListener('click', function(e){
+      var oa = e.target.closest('[data-open]'); if (oa){ e.preventDefault(); detail(oa.getAttribute('data-open')); return; }
+      var b = e.target.closest('[data-bw]'); if (!b) return;
+      var id = ($('dlg-box').getAttribute('data-id') || ''), it = ITEMS.filter(function(x){ return x.id === id; })[0]; if (!it || !it.tk) return;
+      var op = b.getAttribute('data-bw'), tekst = bwVal('bw-tekst'), voor = bwVal('bw-voor'), datum = bwVal('bw-datum'), body = { token: it.tk };
+      if (voor === 'laden…') voor = (it.voor && it.voor.email) || '';
+      if (op === 'zet'){
+        if (!tekst){ $('bw-msg').textContent = 'De actie mag niet leeg zijn.'; return; }
+        body.op = 'zet'; body.tekst = tekst; body.voor = voor; body.datum = datum;
+        if (it.afspraak){ var uur = bwVal('bw-uur'), duur = +bwVal('bw-duur') || 60, adres = bwVal('bw-adres'), a = it.afspraak;
+          if (datum !== a.datum || uur !== (a.uur || '') || duur !== (+a.duur || 60) || adres !== (a.adres || '')){
+            if (!datum || !uur){ $('bw-msg').textContent = 'Een afspraak heeft een datum en een uur nodig.'; return; }
+            body.afspraak = { datum: datum, uur: uur, duur: duur, adres: adres, klant: false }; } }
+      } else if (op === 'af'){ body.op = 'af'; var nw = bwVal('bw-nieuw'); if (nw){ body.nieuw = nw; if (voor) body.voor = voor; } }
+      else if (op === 'wis'){ if (!window.confirm('Deze actie schrappen?')) return; body.op = 'wis'; }
+      else if (op === 'nieuw'){ if (!tekst){ $('bw-msg').textContent = 'Vul de actie in.'; return; } body.op = 'zet'; body.tekst = tekst; body.voor = voor; body.datum = datum; }
+      b.disabled = true; $('bw-msg').textContent = 'bewaren…';
+      bwPost(body).then(function(j){
+        var m = op === 'af' ? 'Afgevinkt' + (body.nieuw ? ' · volgende actie gepland' : '') : (op === 'wis' ? 'Geschrapt' : 'Bewaard');
+        if (j.adviseur_nieuw) m += ' · ' + (j.adviseur_nieuw.naam || j.adviseur_nieuw.email) + ' is nu de adviseur';
+        if (j.afspraak_mail && j.afspraak_mail.voor) m += j.afspraak_mail.voor.sent ? ' · agenda bijgewerkt bij ' + j.afspraak_mail.voor.aan : ' · ⚠ mail naar ' + j.afspraak_mail.voor.aan + ' lukte niet';
+        $('dlg').style.display = 'none'; $('upd').textContent = '✓ ' + m; laden();
+      }, function(err){ b.disabled = false; $('bw-msg').innerHTML = '<span class="rood">' + esc(err.message === 'geen toegang' ? 'Geen toegang: enkel collega\'s van de adviseur van dit dossier kunnen dit aanpassen.' : err.message) + '</span>'; });
+    });
     $('dlg').addEventListener('click', function(e){ if (e.target.id === 'dlg' || e.target.id === 'dlg-x') $('dlg').style.display = 'none'; });
     document.addEventListener('keydown', function(e){ if (e.key === 'Escape') $('dlg').style.display = 'none'; });
 
