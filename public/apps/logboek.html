@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — LOGBOEK  v1.3.0 (2026-12-11, Johan): opvolgingen van het systeem (EME +3 d, profieltoegang/mandaat +3 d, profieldata ophalen)
+     ENERGIE-COMPAS — LOGBOEK  v1.4.0 (2026-12-11, Johan): «✉ Stuur dit item naar een collega» in elke fiche (mail met mededeling + link
+       logboek.html?item=…, server ≥ 15.548.0) — de automatische mails over handelingen zijn uit; ?item= opent meteen de fiche.
+     v1.3.0 (2026-12-11, Johan): opvolgingen van het systeem (EME +3 d, profieltoegang/mandaat +3 d, profieldata ophalen)
        verschijnen als «gepland» met ⏰ en zijn in de fiche aan te passen, af te vinken of te schrappen (server ≥ 15.547.0).
      v1.2.0 (2026-12-11, Johan): AANPASSEN IN DE FICHE — geplande actie of afspraak: tekst, voor, datum (afspraak: uur, duur,
        adres → bijgewerkte agenda-uitnodiging), afvinken (+ meteen een volgende actie), schrappen; bij een voorbije actie of hulpvraag: nieuwe actie
@@ -215,6 +217,7 @@
           $('gate').style.display = 'none'; $('main').style.display = 'block';
           $('upd').textContent = ITEMS.length + ' regels · ' + new Date().toLocaleTimeString('nl-BE', { hour:'2-digit', minute:'2-digit' }) + (ALLE ? ' · alle bedrijven' : '') + (x.j.volledig === false ? ' · ⚠ server laadt nog dossiers, ververs zo dadelijk' : '');
           tekenBalk(); teken();
+          if (OPEN_ITEM){ var oi = OPEN_ITEM; OPEN_ITEM = ''; if (ITEMS.some(function(x){ return x.id === oi; })) detail(oi); else $('upd').textContent += ' · ⚠ het gevraagde item is niet (meer) zichtbaar voor u'; }   // v1.4.0
         });
       }).catch(function(e){ $('upd').textContent = '⚠ ' + e.message; });
     }
@@ -331,6 +334,8 @@
         bewerkHtml(it) +
         '<div class="acties"><button class="knop" id="dlg-x">Sluiten</button>' + (it.link ? '<a class="knop" href="' + esc(it.link) + '" target="_blank" rel="noopener" style="background:var(--navy);color:#fff;border-color:var(--navy)">Open het dossier ↗</a>' : '') + '</div>';
       $('dlg').style.display = 'flex';
+      if ($('st-aan')) personenLaden().then(function(L){ var s = $('st-aan'); if (!s) return; var cur = s.getAttribute('data-cur') || '';
+        s.innerHTML = '<option value="">— kies —</option>' + L.filter(function(p){ return p.email !== IK; }).map(function(p){ return '<option value="' + esc(p.email) + '"' + (p.email === cur ? ' selected' : '') + '>' + esc(p.naam) + (p.bedrijf ? ' · ' + esc(p.bedrijf) : '') + '</option>'; }).join(''); });
       if ($('bw-voor')) personenLaden().then(function(L){ var s = $('bw-voor'); if (!s) return; var cur = s.getAttribute('data-cur') || '';
         s.innerHTML = '<option value="">niemand</option>' + L.map(function(p){ return '<option value="' + esc(p.email) + '"' + (p.email === cur ? ' selected' : '') + '>' + esc(p.naam) + (p.bedrijf ? ' · ' + esc(p.bedrijf) : '') + '</option>'; }).join('') +
           (cur && !L.some(function(p){ return p.email === cur; }) ? '<option value="' + esc(cur) + '" selected>' + esc(cur) + '</option>' : ''); });
@@ -365,7 +370,14 @@
           '<span class="m">Tegen</span><div>' + inp('bw-datum', 'date', '') + '</div></div>' +
           '<div style="margin-top:9px"><button class="knop" data-bw="nieuw" style="background:var(--navy);color:#fff;border-color:var(--navy)">💾 Plan de actie</button></div>';
       }
-      return h + '<div id="bw-msg" class="m" style="margin-top:6px"></div></div>';
+      h += '<div id="bw-msg" class="m" style="margin-top:6px"></div></div>';
+      // v1.4.0: «✉ Stuur naar een collega» — de enige mail over een handeling (server ≥ 15.548.0)
+      var dflt = (it.adviseur && it.adviseur.email !== IK) ? it.adviseur.email : ((it.voor && it.voor.email !== IK) ? it.voor.email : '');
+      h += '<div style="margin-top:10px;padding:10px 12px;background:#FFF8EE;border:1px solid #F2DFC2;border-radius:10px;font-size:13px"><b>✉ Stuur dit item naar een collega</b> <span class="m">— mail met uw mededeling en een link naar dit logboek-item</span>' +
+        '<div style="display:grid;grid-template-columns:90px 1fr;gap:6px 8px;align-items:center;margin-top:8px"><span class="m">Naar</span><select id="st-aan" data-cur="' + esc(dflt) + '" style="font:inherit;font-size:13px;padding:6px;border:1px solid #C9D6EC;border-radius:7px"><option>laden…</option></select>' +
+        '<span class="m">Mededeling</span><textarea id="st-ber" rows="3" placeholder="Wat moet er gebeuren?" style="font:inherit;font-size:13px;padding:6px 8px;border:1px solid #C9D6EC;border-radius:7px;width:100%;box-sizing:border-box"></textarea></div>' +
+        '<div style="margin-top:8px"><button class="knop" data-stuur="1" style="background:#D9822B;color:#fff;border-color:#D9822B">✉ Stuur</button> <span id="st-msg" class="m"></span></div></div>';
+      return h;
     }
     function bwVal(id){ var x = $(id); return x ? String(x.value || '').trim() : ''; }
     function bwPost(body){
@@ -374,6 +386,14 @@
     }
     $('dlg').addEventListener('click', function(e){
       var oa = e.target.closest('[data-open]'); if (oa){ e.preventDefault(); detail(oa.getAttribute('data-open')); return; }
+      var sb = e.target.closest('[data-stuur]');
+      if (sb){ var sid = ($('dlg-box').getAttribute('data-id') || ''), si = ITEMS.filter(function(x){ return x.id === sid; })[0]; if (!si || !si.tk) return;
+        var aan = bwVal('st-aan'); if (!aan || aan === 'laden…'){ $('st-msg').textContent = 'Kies naar wie.'; return; }
+        sb.disabled = true; $('st-msg').textContent = 'versturen…';
+        token().then(function(t){ return fetch(PROXY_BASE + '/api/logboek/stuur', { method:'POST', headers:{ Authorization:'Bearer ' + t, 'Content-Type':'application/json' }, body:JSON.stringify({ tk: si.tk, item: si.id, aan: aan, bericht: bwVal('st-ber'), tekst: si.tekst, dossier: si.dossier }) }); })
+          .then(function(r){ return r.json().then(function(j){ if (!r.ok || !j.ok) throw new Error((j && j.error) || ('HTTP ' + r.status)); return j; }); })
+          .then(function(j){ $('st-msg').innerHTML = '<span style="color:#048443">✓ Verstuurd naar ' + esc(j.naam || j.aan) + '</span>'; setTimeout(laden, 800); }, function(err){ sb.disabled = false; $('st-msg').innerHTML = '<span class="rood">' + esc(err.message) + '</span>'; });
+        return; }
       var b = e.target.closest('[data-bw]'); if (!b) return;
       var id = ($('dlg-box').getAttribute('data-id') || ''), it = ITEMS.filter(function(x){ return x.id === id; })[0]; if (!it || !it.tk) return;
       var op = b.getAttribute('data-bw'), tekst = bwVal('bw-tekst'), voor = bwVal('bw-voor'), datum = bwVal('bw-datum'), body = { token: it.tk };
@@ -431,6 +451,7 @@
       var m = e.target.closest('[data-maand]'); if (m){ ST.d = m.getAttribute('data-maand'); ST.k = 'maand'; bewaar(); tekenBalk(); teken(); return; }
       var dg = e.target.closest('[data-dag]'); if (dg){ ST.d = dg.getAttribute('data-dag'); ST.k = 'dag'; bewaar(); tekenBalk(); teken(); }
     });
+    var OPEN_ITEM = ''; try { OPEN_ITEM = new URLSearchParams(location.search).get('item') || ''; } catch (e) {}
     try { var qp = new URLSearchParams(location.search); if (qp.get('q')){ ST.q = qp.get('q'); $('zoek').value = ST.q; } if (qp.get('v') === 'kal') ST.v = 'kal'; } catch (e) {}
     laden();
     setInterval(function(){ if (!document.hidden && $('dlg').style.display !== 'flex') laden(); }, 120000);
