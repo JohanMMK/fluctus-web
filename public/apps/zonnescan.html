@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.29.2  (12-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.29.3  (12-12-2026, Johan)
+     v3.29.3 (12-12-2026, Johan): vergrendeld legplan ook herkend aan de panelenkopie (pan), aan slot zonder eigen-lijst, en aan een vergrendeld plan
+       in deze browser op deze plek → nooit «Daken ernaast zoeken» of voorlopige Google-panelen bij een vergrendeld plan.
      v3.29.2 (12-12-2026, Johan): KPI's UIT ENERGIE-COMPAS — Conclusie en Flex tonen de cijfers en de echte batterij van de gekozen cel
        (server ≥ 15.560.0 ek_kpi, ek v0.286.0) i.p.v. de standaardberekening met fictieve batterij; vergrendeld legplan: melding meteen bij openen,
        boodschappen vermelden de schaduwberekening.
@@ -1007,7 +1009,7 @@
         if (!st.vloot && !(j.zonnescan && j.zonnescan.vloot) && j.ek_vloot){ st.vloot = j.ek_vloot.vloot; st.venster = j.ek_vloot.venster; if (j.ek_vloot.overig) setTimeout(function(){ status(nf(j.ek_vloot.overig) + ' wagen(s) van een ander type in Energie-Compas niet overgenomen', 4000); }, 2500); }   // v3.1.0: wagens uit EC
         if (st.vloot) OPEN._vloot = { n: st.vloot, v: st.venster || null, lg: st.logistiek };
         koppelToon();
-        if (st.slot && Array.isArray(st.eigen) && st.eigen.length && loc) status('⏳ 🔒 Vergrendeld legplan — gebouwen opzoeken…');   // v3.29.2: meteen bij het openen
+        if ((st.slot || (st.pan && Array.isArray(st.pan.p) && st.pan.p.length)) && loc) status('⏳ 🔒 Vergrendeld legplan — gebouwen opzoeken…');   // v3.29.2: meteen bij het openen
         if (loc){
           toonTab('b-loc'); map.invalidateSize();
           var z = 19; if (st.zicht){ try { z = map.getBoundsZoom(L.latLngBounds([st.zicht.s, st.zicht.w], [st.zicht.n, st.zicht.e])); } catch (e) {} } if (!(z >= 15)) z = 19;
@@ -1015,7 +1017,7 @@
           setTimeout(function(){ bevestigLocatie(); if (st.terrein && st.terrein.length >= 3 && LOC){ LOC.terrein = st.terrein; LOC.zicht = terreinZicht(st.terrein); terreinTeken(); }   // v3.24.0
             if (st.vloot){ VLOOT.n = st.vloot; if (st.venster) VLOOT.v = st.venster; if (st.logistiek != null) VLOOT.logistiek = st.logistiek; } else if (j.zonnescan && j.zonnescan.vloot){ VLOOT.n = j.zonnescan.vloot; if (j.zonnescan.venster) VLOOT.v = j.zonnescan.venster; }
             if (somVloot() > 0){ vlootBewaar(); renderLaden(); planLaden(); } if (st.scan || (j.zonnescan && j.zonnescan.kwp)) $('pv-st').textContent = 'eerder gescand: tik «Bereken het dak»'; if (Array.isArray(st.eigen) && st.eigen.length){ $('pv-go').textContent = st.slot ? '☀️ Legplan openen (🔒 vergrendeld)' : '☀️ Legplan openen'; $('pv-st').textContent = 'bewaard legplan — het wordt geladen zoals u het achterliet'; }
-            if (st.slot && Array.isArray(st.eigen) && st.eigen.length && LOC && !R && !$('pv-go').disabled){ $('pv-st').textContent = '🔒 vergrendeld legplan wordt geladen…'; studie(LOC.lat, LOC.lng); } }, 450);   // v3.27.2: vergrendeld legplan automatisch openen, in welke tab ook ·   // v3.17.0: geen automatische zonnescan bij openen
+            if ((st.slot || (st.pan && Array.isArray(st.pan.p) && st.pan.p.length) || vastLokaal()) && LOC && !R && !$('pv-go').disabled){ $('pv-st').textContent = '🔒 vergrendeld legplan wordt geladen…'; studie(LOC.lat, LOC.lng); } }, 450);   // v3.27.2: vergrendeld legplan automatisch openen, in welke tab ook ·   // v3.17.0: geen automatische zonnescan bij openen
         } else if (ADRES){
           fetch('https://nominatim.openstreetmap.org/search?format=json&countrycodes=be&limit=1&q=' + encodeURIComponent(ADRES), { headers:{ 'Accept-Language': (window.EB_LANG || 'nl') } }).then(function(r){ return r.json(); }).then(function(Lr){
             toonTab('b-loc'); if (Lr && Lr[0]) map.setView([+Lr[0].lat, +Lr[0].lon], 19);
@@ -1053,7 +1055,17 @@
     var R = null, KEUZE = 0, VIS = { flux:null, rgb:null, mask:null, maand:null }, LAATST = null, WQ = null, dakLaag = null;
     // v3.28.1: VAST = vergrendeld legplan bij het openen → geen daken ernaast zoeken, geen voorlopige Google-panelen (de kopie blijft staan tot het legplan klaar is)
     var VAST = false;
-    function vastBij(){ var os = OPEN && OPEN.staat; return !!((EV_MEM && EV_MEM.slot) || (!EV_MEM && os && os.slot && Array.isArray(os.eigen) && os.eigen.length)); }
+    // v3.29.3 (Johan 12-12: «ik zag nog Google-panelen»): vergrendeld = (a) in deze sessie vergrendeld, of (b) de staat op de server zegt slot
+    //   (ook zonder eigen-lijst) of heeft de panelenkopie van het vergrendelde plan (pan), of (c) deze browser bewaarde op deze plek een vergrendeld plan.
+    function vastLokaal(){ if (!LOC) return false; var best = null;
+      try { for (var i = 0; i < localStorage.length; i++){ var k = localStorage.key(i); if (!k || k.indexOf('zscan_eigen_') !== 0) continue;
+        var c = k.slice(12).split('_').map(Number); if (c.length !== 4 || c.some(function(x){ return !isFinite(x); })) continue;
+        var s0 = Math.min(c[0], c[2]) - 0.0002, n0 = Math.max(c[0], c[2]) + 0.0002, w0 = Math.min(c[1], c[3]) - 0.0003, e0 = Math.max(c[1], c[3]) + 0.0003;
+        if (LOC.lat < s0 || LOC.lat > n0 || LOC.lng < w0 || LOC.lng > e0) continue;
+        var o = JSON.parse(localStorage.getItem(k) || 'null'); if (o && !Array.isArray(o) && (!best || (+o.ts || 0) > (+best.ts || 0))) best = o; } } catch (e) {}
+      var os = OPEN && OPEN.staat; if (!best || (os && +os.ts > +best.ts)) return false; return !!best.slot; }
+    function vastBij(){ if (EV_MEM) return !!EV_MEM.slot; var os = OPEN && OPEN.staat;
+      return !!((os && (os.slot || (os.pan && Array.isArray(os.pan.p) && os.pan.p.length))) || vastLokaal()); }
     function studie(lat, lng){
       LAATST = [lat, lng]; VAST = vastBij();
       var res = $('res');
