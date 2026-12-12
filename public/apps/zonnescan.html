@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.27.0  (12-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.27.1  (12-12-2026, Johan)
+     v3.27.1 (12-12-2026, Johan): tracé — een punt op/in een gebouw schuift naar de dichtste gevel en volgt dan de gevels (niet meer dwars door het
+       gebouw of via de verste hoek); tracé zelf tekenen per paal/batterij (✏️, knikpunten, ↶, ↺ automatisch), bewaard als p.tr.
      v3.27.0 (12-12-2026, Johan): (1) panelen van het vergrendelde legplan zichtbaar zonder «Bereken het dak» (compacte kopie «pan» in de staat bij vergrendelen);
        (2) tab Flex: zelfde luchtfoto met «🔋 Plaats van de batterij» + aansluitpunt, laadpalen zichtbaar; (3) kabeltracés langs de gebouwen
        (dakvlakken + 0,5 m, zichtbaarheidsgraaf + Dijkstra) van het aansluitpunt naar elke paal en batterij, lengte = tracé + 10 % + 2 m.
@@ -1630,18 +1632,29 @@
       if (!vl.length) return { pts: [a, b], m: lpAfst(a, b), recht: true };
       var sig = JSON.stringify(vl.map(function(v){ return v.pts; }));
       if (RT.sig !== sig || !RT.F){ var c = evMidden(vl[0].pts); RT.F = evFrame(c[0], c[1]); var g = rtGraaf(RT.F, vl); RT.OB = g.OB; RT.N = g.N; RT.G = g.G; RT.sig = sig; }
-      var F = RT.F, A = F.xy(a[0], a[1]), B = F.xy(b[0], b[1]), OB = RT.OB, N = RT.N, skip = {};
-      OB.forEach(function(O, i){ if (evIn(O.P, A[0], A[1]) || evIn(O.P, B[0], B[1])) skip[i] = 1; });
-      if (rtVrij(A, B, OB, skip)) return { pts: [a, b], m: Math.hypot(A[0] - B[0], A[1] - B[1]) };
+      var F = RT.F, A0 = F.xy(a[0], a[1]), B0 = F.xy(b[0], b[1]), OB = RT.OB, N = RT.N, skip = null;
+      // v3.27.1: een punt op/in een gebouw schuift eerst naar de dichtste gevel (rand + 0,5 m), vandaar volgt het tracé de gevels
+      var A = rtUit(A0, OB), B = rtUit(B0, OB), lA = Math.hypot(A[0] - A0[0], A[1] - A0[1]), lB = Math.hypot(B[0] - B0[0], B[1] - B0[1]);
+      var naLL = function(p){ var ll = F.ll(p[0], p[1]); return [ll[0], ll[1]]; };
+      if (rtVrij(A, B, OB)) return { pts: [a].concat(lA > 0.01 ? [naLL(A)] : []).concat(lB > 0.01 ? [naLL(B)] : []).concat([b]), m: lA + Math.hypot(A[0] - B[0], A[1] - B[1]) + lB };
       var n = N.length, S = n, E = n + 1, dist = new Float64Array(n + 2).fill(Infinity), van = new Int32Array(n + 2).fill(-1), klaar = new Uint8Array(n + 2);
       var buren = function(i){ if (i === S){ var r = []; for (var k = 0; k < n; k++) if (rtVrij(A, N[k], OB, skip)) r.push([k, Math.hypot(A[0] - N[k][0], A[1] - N[k][1])]); return r; }
         var L2 = RT.G[i].slice(); if (rtVrij(N[i], B, OB, skip)) L2.push([E, Math.hypot(N[i][0] - B[0], N[i][1] - B[1])]); return L2; };
-      dist[S] = 0;
+      skip = null; dist[S] = 0;
       for (;;){ var u = -1, du = Infinity; for (var k = 0; k < n + 2; k++) if (!klaar[k] && dist[k] < du){ du = dist[k]; u = k; } if (u < 0 || u === E) break; klaar[u] = 1;
         buren(u).forEach(function(e){ var w = du + e[1]; if (w < dist[e[0]]){ dist[e[0]] = w; van[e[0]] = u; } }); }
       if (!isFinite(dist[E])) return { pts: [a, b], m: lpAfst(a, b), recht: true };
       var pad = [], x = E; while (x >= 0){ pad.unshift(x === S ? A : x === E ? B : N[x]); x = van[x]; }
-      return { pts: pad.map(function(p){ var ll = F.ll(p[0], p[1]); return [ll[0], ll[1]]; }), m: dist[E] }; }
+      if (lA > 0.01) pad.unshift(A0); if (lB > 0.01) pad.push(B0);
+      return { pts: pad.map(naLL), m: dist[E] + lA + lB }; }
+    function rtUit(p, OB){   // dichtste punt buiten alle gebouwen (op een gevel), of p zelf als het al buiten ligt
+      if (!OB.some(function(O){ return evIn(O.P, p[0], p[1]); })) return p;
+      var best = null, bd = Infinity;
+      OB.forEach(function(O){ var P = O.P; for (var i = 0, j = P.length - 1; i < P.length; j = i++){ var ax = P[j][0], ay = P[j][1], dx = P[i][0] - ax, dy = P[i][1] - ay, L2 = dx * dx + dy * dy; if (!L2) continue;
+        var t = Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - ay) * dy) / L2)), q = [ax + t * dx, ay + t * dy], d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d >= bd) continue;
+        var ux = q[0] - p[0], uy = q[1] - p[1], ul = Math.hypot(ux, uy) || 1, q2 = [q[0] + ux / ul * 0.05, q[1] + uy / ul * 0.05];
+        if (!OB.some(function(O2){ return evIn(O2.P, q2[0], q2[1]); })){ bd = d; best = q2; } } });
+      return best || p; }
     function lpBron(){ return LP_BRON[LP.bron] || LP_BRON.bord; }
     function lpSoorten(){
       var jr = LP.jaar != null ? LP.jaar : (function(){ for (var y = 3; y >= 0; y--) if (TYPES.some(function(t){ return VLOOT.n[t[0]][y] > 0; })) return y; return 0; })();
@@ -1656,7 +1669,7 @@
     function lpAfst(a, b){ var k = 111320 * Math.cos(a[0] * D2R); return Math.hypot((a[0] - b[0]) * 111320, (a[1] - b[1]) * k); }
     function lpToon(aan){
       if (!LP) return;
-      LP.kies = null;   // v3.27.0: keuze geldt enkel binnen de tab
+      LP.kies = null; LP.trek = null;   // v3.27.0: keuze geldt enkel binnen de tab
       try { map.getContainer().classList.toggle('lp-aan', !!aan); } catch (e) {}
       if (aan){ if (!map.hasLayer(lpLaag)) lpLaag.addTo(map); lpTeken(); lpHtml(); } else { if (map.hasLayer(lpLaag)) map.removeLayer(lpLaag); LP.kies = null; }
     }
@@ -1664,25 +1677,34 @@
     function lpTeken(){
       lpLaag.clearLayers();
       LP.r = {};
-      if (LP.bord){ LP.p.concat(LP.bat).forEach(function(p){ var w; try { w = rtWeg(LP.bord, [p.la, p.lo]); } catch (eR) { w = { pts: [LP.bord, [p.la, p.lo]], m: lpAfst(LP.bord, [p.la, p.lo]) }; } LP.r[p.id] = w.m;
-          L.polyline(w.pts, { color: p.b ? '#7C3AED' : '#1F3864', weight: 2, opacity: 0.8, interactive: false }).addTo(lpLaag); });   // v3.27.0: tracé langs de gebouwen
+      if (LP.bord){ LP.p.concat(LP.bat).forEach(function(p){ var w;
+          if (p.tr && p.tr.length){ var pts = [LP.bord].concat(p.tr).concat([[p.la, p.lo]]), m = 0; for (var i = 1; i < pts.length; i++) m += lpAfst(pts[i - 1], pts[i]); w = { pts: pts, m: m, hand: true }; }   // v3.27.1: zelf getekend
+          else { try { w = rtWeg(LP.bord, [p.la, p.lo]); } catch (eR) { w = { pts: [LP.bord, [p.la, p.lo]], m: lpAfst(LP.bord, [p.la, p.lo]) }; } }
+          LP.r[p.id] = w.m; if (LP.trek && LP.trek.p === p) return;
+          L.polyline(w.pts, { color: w.hand ? '#0E7490' : (p.b ? '#7C3AED' : '#1F3864'), weight: w.hand ? 3 : 2, opacity: 0.85, interactive: false }).addTo(lpLaag); });   // v3.27.0: tracé langs de gebouwen
+        if (LP.trek){ var tp = [LP.bord].concat(LP.trek.pts); L.polyline(tp.concat([[LP.trek.p.la, LP.trek.p.lo]]), { color: '#0E7490', weight: 3, opacity: 0.5, interactive: false }).addTo(lpLaag); L.polyline(tp, { color: '#0E7490', weight: 3, opacity: 1, interactive: false }).addTo(lpLaag);
+          LP.trek.pts.forEach(function(q){ L.circleMarker(q, { radius: 5, color: '#fff', weight: 2, fillColor: '#0E7490', fillOpacity: 1, interactive: false }).addTo(lpLaag); }); }
         var bm = L.marker(LP.bord, { draggable: true, zIndexOffset: 2500, icon: L.divIcon({ className: '', iconSize: [28, 28], iconAnchor: [14, 14], html: '<div style="width:26px;height:26px;border-radius:6px;background:' + lpBron().kl + ';color:' + lpBron().tk + ';border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4);font:bold ' + (LP.bron === 'voetpad' ? 10 : 14) + 'px/22px system-ui;text-align:center">' + lpBron().i + '</div>' }) }).addTo(lpLaag);
         bm.on('dragend', function(){ var ll = bm.getLatLng(); LP.bord = [ll.lat, ll.lng]; lpBewaar(); });
         bm.on('click', function(){ lpPop(bm.getLatLng(), 'Aansluitpunt: ' + lpBron().n, function(){ LP.bord = null; lpBewaar(); }); }); }
       LP.bat.forEach(function(p, i){   // v3.27.0: batterij
         var mk = L.marker([p.la, p.lo], { draggable: true, zIndexOffset: 2100, icon: L.divIcon({ className: '', iconSize: [34, 26], iconAnchor: [17, 13], html: '<div style="width:32px;height:24px;border-radius:5px;background:#7C3AED;color:#fff;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4);font:bold 13px/20px system-ui;text-align:center">🔋' + (LP.bat.length > 1 ? (i + 1) : '') + '</div>' }) }).addTo(lpLaag);
         mk.on('dragend', function(){ var ll = mk.getLatLng(); p.la = Math.round(ll.lat * 1e7) / 1e7; p.lo = Math.round(ll.lng * 1e7) / 1e7; lpBewaar(); });
-        mk.on('click', function(){ lpPop(mk.getLatLng(), 'Batterij' + (LP.bat.length > 1 ? ' ' + (i + 1) : '') + (LP.r[p.id] ? ' · kabel ± ' + nf(lpKabel(LP.r[p.id])) + ' m' : ''), function(){ LP.bat = LP.bat.filter(function(x){ return x !== p; }); lpBewaar(); }); }); });
+        mk.on('click', function(){ lpPop(mk.getLatLng(), 'Batterij' + (LP.bat.length > 1 ? ' ' + (i + 1) : '') + (LP.r[p.id] ? ' · kabel ± ' + nf(lpKabel(LP.r[p.id])) + ' m' : ''), function(){ LP.bat = LP.bat.filter(function(x){ return x !== p; }); lpBewaar(); }, p); }); });
       var nr = {}; LP.p.forEach(function(p){ var sk = p.t.slice(0, 2); nr[sk] = (nr[sk] || 0) + 1; var nn = nr[sk];   // v3.26.2: AC1…, DC1… doorlopend
         var dc = p.t.indexOf('dc') === 0, mk = L.marker([p.la, p.lo], { draggable: true, zIndexOffset: 2000, icon: L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 15], html: '<div style="width:28px;height:28px;border-radius:50%;background:' + lpKleur(p.t) + ';color:#fff;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4);font:bold 9px/24px system-ui;text-align:center">' + (dc ? 'DC' : 'AC') + nn + '</div>' }) }).addTo(lpLaag);
         mk.on('dragend', function(){ var ll = mk.getLatLng(); p.la = Math.round(ll.lat * 1e7) / 1e7; p.lo = Math.round(ll.lng * 1e7) / 1e7; lpBewaar(); });
-        mk.on('click', function(){ lpPop(mk.getLatLng(), (dc ? 'DC ' : 'AC ') + p.t.replace(/^\D+/, '') + ' kW · paal ' + (dc ? 'DC' : 'AC') + nn + (dc ? '' : ' (2 laadpunten)') + (LP.r[p.id] ? ' · kabel ± ' + nf(lpKabel(LP.r[p.id])) + ' m' : ''), function(){ LP.p = LP.p.filter(function(x){ return x !== p; }); lpBewaar(); }); }); });
+        mk.on('click', function(){ lpPop(mk.getLatLng(), (dc ? 'DC ' : 'AC ') + p.t.replace(/^\D+/, '') + ' kW · paal ' + (dc ? 'DC' : 'AC') + nn + (dc ? '' : ' (2 laadpunten)') + (LP.r[p.id] ? ' · kabel ± ' + nf(lpKabel(LP.r[p.id])) + ' m' : ''), function(){ LP.p = LP.p.filter(function(x){ return x !== p; }); lpBewaar(); }, p); }); });
     }
-    function lpPop(ll, titel, weg){
+    function lpPop(ll, titel, weg, p){
       var div = L.DomUtil.create('div'); div.style.cssText = 'display:flex;flex-direction:column;gap:6px;min-width:170px;font-size:13px';
-      div.innerHTML = '<b>' + esc(titel) + '</b><div class="sub">Slepen om te verplaatsen.</div><button type="button" class="knop" style="padding:7px;color:#B91C1C">🗑 Weg</button>';
+      div.innerHTML = '<b>' + esc(titel) + '</b><div class="sub">Slepen om te verplaatsen.</div>' +
+        (p && LP.bord ? '<button type="button" class="knop" data-pp="tr" style="padding:7px">✏️ Tracé zelf tekenen</button>' + (p.tr && p.tr.length ? '<button type="button" class="knop" data-pp="auto" style="padding:7px">↺ Automatisch tracé</button>' : '') : '') +
+        '<button type="button" class="knop" data-pp="weg" style="padding:7px;color:#B91C1C">🗑 Weg</button>';
       L.DomEvent.disableClickPropagation(div); var pop = L.popup({ closeButton: true }).setLatLng(ll).setContent(div).openOn(map);
-      div.querySelector('button').onclick = function(){ map.closePopup(pop); weg(); };
+      div.querySelector('[data-pp="weg"]').onclick = function(){ map.closePopup(pop); weg(); };
+      var bt = div.querySelector('[data-pp="tr"]'); if (bt) bt.onclick = function(){ map.closePopup(pop); LP.kies = null; LP.trek = { p: p, pts: [] }; lpTeken(); lpHtml(); status('✏️ Tik de knikpunten van het aansluitpunt naar de paal', 3000); };
+      var ba = div.querySelector('[data-pp="auto"]'); if (ba) ba.onclick = function(){ map.closePopup(pop); delete p.tr; lpBewaar(); };
     }
     function lpHtmlFlex(){
       var el = $('lpf-inh'), vt = $('lpf-voet'); if (!el) return; if (!LOC){ el.innerHTML = ''; vt.innerHTML = ''; return; }
@@ -1705,7 +1727,16 @@
         else if (!LP.bord) LP.kies = 'bord';
         lpBewaar(); }; });
     }
+    function lpTrekBalk(el){   // v3.27.1: tracé zelf tekenen
+      if (!LP.trek) return false;
+      el.innerHTML = '<div class="lp-chip act" style="flex-wrap:wrap"><b>✏️ Tracé tekenen<br><small class="sub">Tik op de luchtfoto de knikpunten, van het aansluitpunt naar de ' + (LP.trek.p.b ? 'batterij' : 'paal') + ' (' + nf(LP.trek.pts.length) + ' punt' + (LP.trek.pts.length === 1 ? '' : 'en') + ').</small></b>' +
+        '<div class="netk" style="width:100%;margin:6px 0 0"><button type="button" data-tr="ok" class="act">✓ Klaar</button><button type="button" data-tr="terug">↶ Punt terug</button><button type="button" data-tr="x">✕ Annuleren</button></div></div>';
+      el.querySelector('[data-tr="ok"]').onclick = function(){ var p = LP.trek.p; if (LP.trek.pts.length) p.tr = LP.trek.pts; LP.trek = null; lpBewaar(); };
+      el.querySelector('[data-tr="terug"]').onclick = function(){ LP.trek.pts.pop(); lpTeken(); lpHtml(); };
+      el.querySelector('[data-tr="x"]').onclick = function(){ LP.trek = null; lpTeken(); lpHtml(); };
+      return true; }
     function lpHtml(){
+      if (lpTrekBalk(TAB === 'b-flex' ? $('lpf-inh') : $('lp-inh'))) return;
       if (TAB === 'b-flex') return lpHtmlFlex();   // v3.27.0
       var el = $('lp-inh'), vt = $('lp-voet'); if (!el) return;
       if (!LOC){ el.innerHTML = ''; vt.innerHTML = ''; return; }
@@ -1739,7 +1770,9 @@
       Array.prototype.forEach.call(el.querySelectorAll('[data-lpj]'), function(b){ b.onclick = function(){ LP.jaar = +b.getAttribute('data-lpj'); lpBewaar(); }; });
     }
     map.on('click', function(e){
-      if ((TAB !== 'b-laden' && TAB !== 'b-flex') || !LP.kies || TK.actief) return;
+      if ((TAB !== 'b-laden' && TAB !== 'b-flex') || TK.actief) return;
+      if (LP.trek){ LP.trek.pts.push([Math.round(e.latlng.lat * 1e7) / 1e7, Math.round(e.latlng.lng * 1e7) / 1e7]); lpTeken(); lpHtml(); return; }   // v3.27.1
+      if (!LP.kies) return;
       var ll = [Math.round(e.latlng.lat * 1e7) / 1e7, Math.round(e.latlng.lng * 1e7) / 1e7];
       if (LP.kies === 'bord'){ LP.bord = ll; LP.kies = null; lpBewaar(); return; }
       if (LP.kies === 'bat'){ LP.bat.push({ id: ++LP.n, b: 1, la: ll[0], lo: ll[1] }); LP.kies = null; lpBewaar(); return; }   // v3.27.0
