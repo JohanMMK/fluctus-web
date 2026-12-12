@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.24.5  (12-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.24.6  (12-12-2026, Johan)
+     v3.24.6 (12-12-2026, Johan): hoeken aanpassen — hoekpunten liggen boven de ＋; ＋ enkel op randen ≥ 56 px op het scherm (kleiner);
+       hoeken < 0,3 m uit elkaar en hoeken op een rechte rand worden automatisch opgeruimd (ook bij openen van bestaande vlakken).
      v3.24.5 (12-12-2026, Johan): lichte dunne voeg tussen panelen i.p.v. donkere streepjes; een automatisch vlak op hetzelfde dakvlak als
        een getekend vlak volgt exact hetzelfde raster (kolommen en rijen lopen door, geen verspringing); panelen
        getekend zonder pixelafronding (Leaflet rondde elke hoek af → randen kantelden 1–2°).
@@ -2584,18 +2586,30 @@
       else status('Obstakel weggelaten — ' + nf(R.max.kwp, 0) + ' kWp in totaal', 2500);
     }
     // ---- hoeken aanpassen: hoeken verslepen, ＋ in het midden van een rand = extra hoek, tik op een hoek = weg
+    // v3.24.6: hoeken die (bijna) samenvallen (< 0,3 m) worden één hoek; een hoek op een rechte rand (< 5 cm ernaast) verdwijnt
+    function evOpkuis(v){
+      if (!v || !v.pts || v.pts.length <= 3) return 0; var n0 = v.pts.length, c = evMidden(v.pts), Fr = evFrame(c[0], c[1]), P = v.pts.slice();
+      var xy = function(p){ return Fr.xy(p[0], p[1]); }, d = function(a, b){ var A = xy(a), B = xy(b); return Math.hypot(A[0] - B[0], A[1] - B[1]); };
+      for (var k = 0; k < 2 * n0 && P.length > 3; k++){ var w = false;
+        for (var i = 0; i < P.length && P.length > 3; i++){ var j = (i + 1) % P.length; if (d(P[i], P[j]) < 0.3){ P.splice(j, 1); w = true; break; } }
+        if (!w) for (var i2 = 0; i2 < P.length && P.length > 3; i2++){ var a = P[(i2 + P.length - 1) % P.length], b = P[(i2 + 1) % P.length];
+          if (evRandAfst([xy(a), xy(b)], xy(P[i2])[0], xy(P[i2])[1]) < 0.05){ P.splice(i2, 1); w = true; break; } }
+        if (!w) break; }
+      v.pts = P; return n0 - P.length; }
     function evBewerk(id){
       var v = TEK.filter(function(x){ return x.id === id; })[0]; if (!v) return; map.closePopup();
+      var weg = evOpkuis(v); if (weg){ evHerreken(); evBewaar(); }
       TK = { actief: true, soort: v.k, pts: [], bewerk: id }; tkBalk(); evTeken(); tkTeken();
       try { map.fitBounds(L.latLngBounds(v.pts), { paddingTopLeft: [28, 28], paddingBottomRight: [28, 64], maxZoom: 21, animate: false }); } catch (eF) {}   // alle hoeken in beeld
       try { $('kaart').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+      if (weg) status(weg + ' overbodige hoek' + (weg > 1 ? 'en' : '') + ' opgeruimd', 3000);
     }
     function evBewerkTeken(){
       tkLaag.clearLayers(); var v = TEK.filter(function(x){ return x.id === TK.bewerk; })[0]; if (!v) return;
       var omtrek = L.polygon(v.pts, { color: '#FFD400', weight: 3, fill: false, interactive: false }).addTo(tkLaag);
-      var na = function(){ evHerreken(); evBewaar(); tkTeken(); };
+      var na = function(){ evOpkuis(v); evHerreken(); evBewaar(); tkTeken(); };
       v.pts.forEach(function(q, i){
-        var mk = L.marker(q, { draggable: true, icon: L.divIcon({ className: '', iconSize: [22, 22], iconAnchor: [11, 11], html: '<div style="width:18px;height:18px;border-radius:50%;background:#FFD400;border:2px solid #1F3864;box-shadow:0 0 0 2px #fff"></div>' }) }).addTo(tkLaag);
+        var mk = L.marker(q, { draggable: true, zIndexOffset: 500, icon: L.divIcon({ className: '', iconSize: [22, 22], iconAnchor: [11, 11], html: '<div style="width:18px;height:18px;border-radius:50%;background:#FFD400;border:2px solid #1F3864;box-shadow:0 0 0 2px #fff"></div>' }) }).addTo(tkLaag);
         mk.on('drag', function(){ var ll = mk.getLatLng(); v.pts[i] = [ll.lat, ll.lng]; omtrek.setLatLngs(v.pts); });
         mk.on('dragend', function(){ var s = tkSnap(mk.getLatLng()); if (TEK.some(function(x){ return x !== v && x.pts.some(function(p2){ return p2[0] === s[0] && p2[1] === s[1]; }); })) v.pts[i] = s; na(); });
         mk.on('click', function(){ if (v.pts.length <= 3){ status('Minstens 3 hoeken', 2000); return; }
@@ -2608,9 +2622,13 @@
       mv.on('dragstart', function(){ st = { ll: mv.getLatLng(), pts: v.pts.map(function(p){ return p.slice(); }) }; });
       mv.on('drag', function(){ if (!st) return; var ll = mv.getLatLng(), dla = ll.lat - st.ll.lat, dlo = ll.lng - st.ll.lng; v.pts = st.pts.map(function(p){ return [p[0] + dla, p[1] + dlo]; }); omtrek.setLatLngs(v.pts); });
       mv.on('dragend', function(){ st = null; na(); });
+      // v3.24.6: ＋ enkel op een rand die op het scherm lang genoeg is (≥ 56 px), kleiner en onder de hoekpunten → een tik op een hoek is nooit een ＋
+      var verborgen = 0;
       v.pts.forEach(function(q, i){ var r = v.pts[(i + 1) % v.pts.length], m = [(q[0] + r[0]) / 2, (q[1] + r[1]) / 2];
-        var mk = L.marker(m, { icon: L.divIcon({ className: '', iconSize: [20, 20], iconAnchor: [10, 10], html: '<div style="width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,.9);border:1.5px solid #1F3864;color:#1F3864;font:bold 14px/16px system-ui;text-align:center">+</div>' }) }).addTo(tkLaag);
+        if (map.latLngToContainerPoint(q).distanceTo(map.latLngToContainerPoint(r)) < 56){ verborgen++; return; }
+        var mk = L.marker(m, { zIndexOffset: -500, icon: L.divIcon({ className: '', iconSize: [16, 16], iconAnchor: [8, 8], html: '<div style="width:14px;height:14px;border-radius:50%;background:rgba(255,255,255,.75);border:1.5px solid #1F3864;color:#1F3864;font:bold 12px/12px system-ui;text-align:center">+</div>' }) }).addTo(tkLaag);
         mk.on('click', function(){ v.pts.splice(i + 1, 0, m); na(); }); });
+      if (verborgen) status('Korte randen: zoom in voor ＋', 1800);
     }
     // ---- v3.23.0 AUTOMATISCHE DAKVLAKKEN — elk dakvlak van Google wordt een eigen vlak (zelfde opvulling en tools als getekend)
     //   Het dakmasker van Google wordt verdeeld over de dakvlakken: vanuit elk Google-paneel en het midden van elk Google-dakvlak groeit
@@ -2746,7 +2764,7 @@
       try { $('kaart').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
     }
     function evPaneelNa(){ evHerreken(); evBewaar(); tkTeken(); tkBalk(); }
-    map.on('zoomend', function(){ if (TK.actief && TK.paneel != null){ tkTeken(); tkBalk(); } });
+    map.on('zoomend', function(){ if (TK.actief && TK.paneel != null){ tkTeken(); tkBalk(); } else if (TK.actief && TK.bewerk != null) tkTeken(); });   // v3.24.6: ＋ volgt de zoom
     function evWissel(v, s){ if (v.bij[s]) delete v.bij[s]; else if (v.uit[s]) delete v.uit[s]; else v.uit[s] = 1; }
     function evPaneelTeken(){
       tkLaag.clearLayers(); var v = evZoek(TK.paneel); if (!v) return;
