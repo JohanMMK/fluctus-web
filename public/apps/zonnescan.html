@@ -1,6 +1,11 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.21.0  (12-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.22.0  (12-12-2026, Johan)
+     v3.22.0 (12-12-2026, Johan): PANELEN AANPASSEN + VAST RASTER — «▦ Panelen aanpassen» per eigen vlak: tik op een paneel (paar) = weg
+       of terug, ＋ naast een rij = erbij (schaalt met de zoom), «✂ Lijn» = alles wat de lijn raakt weg (bv. een lichtstraat), ↺ = herstel.
+       Het raster van een vlak ligt vast (anker bewaard): een obstakel of aanpassing verschuift niets meer. Obstakels: echte
+       overlaptest (dunne lichtstraten glipten tussen de controlepunten door). Bewaard: anker/uit/bij per vlak; browser ↔ server:
+       de jongste versie wint.
      v3.21.0 (12-12-2026, Johan): OBSTAKEL KIEZEN EN VERZETTEN — rond ▭-label op elk obstakel (tik = menu); «✥ Verplaatsen / vorm aanpassen»
        met een greep ✥ in het midden die het hele obstakel (of vlak) verschuift; «⧉ Kopie ernaast» voor de volgende koepel.
      v3.20.1 (12-12-2026, Johan): «staand» in de naam van elk hellend dakvlak en op de knop «Hellend (staand)».
@@ -2383,14 +2388,20 @@
     function evUV(h){ var s = Math.sin(h), c = Math.cos(h);   // u langs koers h, v langs koers h + 90°
       return { uv: function(x, y){ return [x * s + y * c, x * c - y * s]; }, xy: function(u, v){ return [u * s + v * c, u * c - v * s]; } }; }
     function evGrenzen(Q){ var b = { u0: Infinity, u1: -Infinity, v0: Infinity, v1: -Infinity }; Q.forEach(function(q){ b.u0 = Math.min(b.u0, q[0]); b.u1 = Math.max(b.u1, q[0]); b.v0 = Math.min(b.v0, q[1]); b.v1 = Math.max(b.v1, q[1]); }); return b; }
+    function evSnij(a, b, c, d){   // snijden de lijnstukken ab en cd?
+      var o = function(p, q, r){ return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); };
+      var d1 = o(c, d, a), d2 = o(c, d, b), d3 = o(a, b, c), d4 = o(a, b, d); return ((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0)); }
+    function evRaakt(P, Q){   // overlappen twee polygonen (een hoek erin, of randen die elkaar kruisen)? — v3.22.0: ook dunne obstakels
+      for (var i = 0; i < P.length; i++) if (evIn(Q, P[i][0], P[i][1])) return true;
+      for (var j = 0; j < Q.length; j++) if (evIn(P, Q[j][0], Q[j][1])) return true;
+      for (var i2 = 0; i2 < P.length; i2++){ var a = P[i2], b = P[(i2 + 1) % P.length]; for (var j2 = 0; j2 < Q.length; j2++) if (evSnij(a, b, Q[j2], Q[(j2 + 1) % Q.length])) return true; }
+      return false; }
     // past een rechthoek (midden u,v; halve maten a langs u, b langs v) in het vlak Q, met rand, buiten de obstakels OB (alles in u,v)?
     function evPast(Q, OB, u, v, a, b, rand, marge){
       var R9 = [[-a, -b], [a, -b], [a, b], [-a, b], [0, -b], [0, b], [-a, 0], [a, 0], [0, 0]];
       for (var i = 0; i < 9; i++){ var x = u + R9[i][0], y = v + R9[i][1]; if (!evIn(Q, x, y) || (i < 8 && evRandAfst(Q, x, y) < rand - 1e-6)) return false; }
-      var A = a + marge, B = b + marge;
-      for (var k = 0; k < OB.length; k++){ var O = OB[k];
-        for (var i2 = 0; i2 < 9; i2++){ var fx = R9[i2][0] ? (R9[i2][0] > 0 ? A : -A) : 0, fy = R9[i2][1] ? (R9[i2][1] > 0 ? B : -B) : 0; if (evIn(O, u + fx, v + fy)) return false; }
-        for (var j = 0; j < O.length; j++) if (Math.abs(O[j][0] - u) <= A && Math.abs(O[j][1] - v) <= B) return false; }
+      var A = a + marge, B = b + marge, Rt = [[u - A, v - B], [u + A, v - B], [u + A, v + B], [u - A, v + B]];
+      for (var k = 0; k < OB.length; k++) if (evRaakt(Rt, OB[k])) return false;
       return true; }
     function evMed(A, d){ if (!A.length) return d; var B = A.slice().sort(function(x, y){ return x - y; }); return B[Math.floor(B.length / 2)]; }
     // relatieve jaaropbrengst t.o.v. zuid 35° (BE), enkel als raming buiten het dakbeeld van Google
@@ -2399,49 +2410,66 @@
       for (var u = b.u0 + st / 2; u < b.u1; u += st) for (var v = b.v0 + st / 2; v < b.v1; v += st){ if (!evIn(Q, u, v)) continue; var xy = T.xy(u, v), f = cx.flux(xy[0], xy[1]); if (f > 0) F.push(f); }
       return F.length >= 4 ? evMed(F, 0) : 0; }
     // ---- plat dak: oost-west 10°, liggend, volle paren; rijen langs de dakas die het dichtst bij noord-zuid ligt
-    //   cx = { paneel_h, paneel_b, rand, flux(x, y) → kWh/kW of −1, minRij }. Geeft { rho, a, hb, T, paren: [[u, vW, vO], …] }.
+    //   cx = { paneel_h, paneel_b, rand, flux(x, y) → kWh/kW of −1, minRij, anker, uit, bij }.
+    //   v3.22.0: VAST RASTER — het anker (starthoek + min. rij) wordt één keer gekozen en daarna bewaard, zodat een obstakel of
+    //   een paneel weg/erbij het raster niet meer verschuift. Elk paar heeft een sleutel «rij_kolom»; uit = weg, bij = erbij (geforceerd).
+    //   Geeft { rho, a, hb, T, paren: [[u, vW, vO, sleutel], …], geest: [[u, vW, vO, sleutel], …] (lege plekken naast een paar), anker }.
     function evLegPlat(Pxy, OBxy, cx){
       var q = Math.PI / 2, rho = ((evAs(Pxy) % q) + q) % q; if (rho > q / 2) rho -= q;
       var T = evUV(rho), Q = Pxy.map(function(p){ return T.uv(p[0], p[1]); }), OB = OBxy.map(function(O){ return O.map(function(p){ return T.uv(p[0], p[1]); }); }), b = evGrenzen(Q);
       var a = cx.paneel_h / 2, bp = cx.paneel_b * Math.cos(OW.tilt * D2R), hb = bp / 2, stapU = cx.paneel_h + OW.langs, paarB = 2 * bp + OW.rug, rij = paarB + OW.paar, rand = cx.rand;
-      var fMed = evFluxMed(Q, T, cx), memo = {};
+      var fMed = evFluxMed(Q, T, cx), memo = {}, uit = cx.uit || {}, bij = cx.bij || {};
       var ok = function(u, v){ var key = Math.round(u * 100) + '_' + Math.round(v * 100); if (memo[key] != null) return memo[key];
         var r = evPast(Q, OB, u, v, a, hb, rand, EV.obstMarge);
         if (r && fMed > 0){ var xy = T.xy(u, v), f = cx.flux(xy[0], xy[1]); if (f >= 0 && f < EV.schaduw * fMed) r = false; }
         return (memo[key] = r); };
-      var leg = function(su, sv, minRij){
-        var L = [], vS = sv > 0 ? b.v0 + rand : b.v1 - rand - paarB, uS = su > 0 ? b.u0 + rand + a : b.u1 - rand - a;
+      var combos = [[1, 1], [-1, 1], [1, -1], [-1, -1]];
+      var raster = function(ci, minRij){
+        var c = combos[ci], su = c[0], sv = c[1], C = [], vS = sv > 0 ? b.v0 + rand : b.v1 - rand - paarB, uS = su > 0 ? b.u0 + rand + a : b.u1 - rand - a;
         for (var k = 0; k < 2000; k++){
           var v = vS + sv * (k * rij + Math.floor(k / OW.padNa) * OW.pad); if (v > b.v1 || v + paarB < b.v0) break;
-          var vw = v + hb, ve = v + bp + OW.rug + hb, run = [];
-          for (var m = 0; m < 5000; m++){ var u = uS + su * m * stapU; if (u > b.u1 || u < b.u0) break;
-            if (ok(u, vw) && ok(u, ve)) run.push(u); else { if (run.length >= minRij) run.forEach(function(uu){ L.push([uu, vw, ve]); }); run = []; } }
-          if (run.length >= minRij) run.forEach(function(uu){ L.push([uu, vw, ve]); });
-        }
-        return L; };
-      var best = [], combos = [[1, 1], [-1, 1], [1, -1], [-1, -1]];
-      [cx.minRij || OW.minRij, 1].some(function(mr){ combos.forEach(function(c){ var L = leg(c[0], c[1], mr); if (L.length > best.length) best = L; }); return best.length > 0; });
-      return { rho: rho, a: a, hb: hb, T: T, paren: best, fMed: fMed };
+          var vw = v + hb, ve = v + bp + OW.rug + hb, rijC = [];
+          for (var m = -1; m < 5000; m++){ var u = uS + su * m * stapU; if (m >= 0 && (u > b.u1 || u < b.u0)) break;
+            rijC.push({ k: k, m: m, u: u, vw: vw, ve: ve, ok: m >= 0 && ok(u, vw) && ok(u, ve), in: evIn(Q, u, (vw + ve) / 2) }); }
+          rijC.push({ k: k, m: m, u: uS + su * m * stapU, vw: vw, ve: ve, ok: false, in: evIn(Q, uS + su * m * stapU, (vw + ve) / 2) });
+          var run = []; rijC.forEach(function(x){ if (x.ok) run.push(x); else { if (run.length < minRij) run.forEach(function(y){ y.ok = false; }); run = []; } });
+          if (run.length < minRij) run.forEach(function(y){ y.ok = false; });
+          C = C.concat(rijC); }
+        return C; };
+      var tel = function(C){ var n = 0; C.forEach(function(x){ if (x.ok) n++; }); return n; };
+      var an = cx.anker && cx.anker.c != null ? cx.anker : null, C = null;
+      if (an) C = raster(an.c, an.mr);
+      else { var bn = -1; [cx.minRij || OW.minRij, 1].some(function(mr){ for (var i = 0; i < 4; i++){ var Ci = raster(i, mr), n = tel(Ci); if (n > bn){ bn = n; C = Ci; an = { c: i, mr: mr }; } } return bn > 0; }); }
+      var sl = function(x){ return x.k + '_' + x.m; }, paren = [], geest = [], hier = {};
+      C.forEach(function(x){ var s = sl(x); if ((x.ok && !uit[s]) || bij[s]){ paren.push([x.u, x.vw, x.ve, s]); hier[s] = 1; } });
+      C.forEach(function(x){ var s = sl(x); if (hier[s] || (!x.in && !uit[s])) return; if (uit[s] || hier[x.k + '_' + (x.m - 1)] || hier[x.k + '_' + (x.m + 1)] || hier[(x.k - 1) + '_' + x.m] || hier[(x.k + 1) + '_' + x.m]) geest.push([x.u, x.vw, x.ve, s]); });
+      return { rho: rho, a: a, hb: hb, T: T, paren: paren, geest: geest, anker: an, fMed: fMed };
     }
-    // ---- hellend dak: raster langs de goot (evenwijdig met de dakrand), altijd staand (portret)
-    //   az = richting (Google-conventie, 180 = zuid), helling in graden. Geeft { delta, staand, T, cel: [[u, v], …] }.
+    // ---- hellend dak: raster langs de goot (evenwijdig met de dakrand), altijd staand (portret); vast raster zoals plat
+    //   az = richting (Google-conventie, 180 = zuid), helling in graden. Geeft { delta, staand, T, cel: [[u, v, sleutel], …], geest, anker }.
     function evLegHellend(Pxy, OBxy, az, helling, cx){
       var gH = ((+az || 180) + 90) * D2R, q = Math.PI / 2, phi = evAs(Pxy), kand = phi + Math.round((gH - phi) / q) * q;
       var h0 = Math.abs(kand - gH) < 20 * D2R ? kand : gH, T = evUV(h0), ct = Math.cos((+helling || 0) * D2R);
       var Q = Pxy.map(function(p){ return T.uv(p[0], p[1]); }), OB = OBxy.map(function(O){ return O.map(function(p){ return T.uv(p[0], p[1]); }); }), b = evGrenzen(Q), rand = cx.rand;
-      var fMed = evFluxMed(Q, T, cx), best = null;
-      [1].forEach(function(staand){   // Johan 12-12: hellend altijd staand (portret)
-        var du = staand ? cx.paneel_b : cx.paneel_h, dv = (staand ? cx.paneel_h : cx.paneel_b) * ct, su0 = du + EV.hoek, sv0 = dv + EV.hoek;
-        [[1, 1], [-1, 1], [1, -1], [-1, -1]].forEach(function(c){
-          var cel = [], uS = c[0] > 0 ? b.u0 + rand + du / 2 : b.u1 - rand - du / 2, vS = c[1] > 0 ? b.v0 + rand + dv / 2 : b.v1 - rand - dv / 2;
-          for (var k = 0; k < 2000; k++){ var v = vS + c[1] * k * sv0; if (v > b.v1 || v < b.v0) break;
-            for (var m = 0; m < 2000; m++){ var u = uS + c[0] * m * su0; if (u > b.u1 || u < b.u0) break;
-              if (!evPast(Q, OB, u, v, du / 2, dv / 2, rand, EV.obstMarge)) continue;
-              if (fMed > 0){ var xy = T.xy(u, v), f = cx.flux(xy[0], xy[1]); if (f >= 0 && f < EV.schaduw * fMed) continue; }
-              cel.push([u, v]); } }
-          if (!best || cel.length > best.cel.length) best = { staand: staand, cel: cel }; }); });
+      var fMed = evFluxMed(Q, T, cx), uit = cx.uit || {}, bij = cx.bij || {};
+      var du = cx.paneel_b, dv = cx.paneel_h * ct, su0 = du + EV.hoek, sv0 = dv + EV.hoek, combos = [[1, 1], [-1, 1], [1, -1], [-1, -1]];   // Johan 12-12: altijd staand (portret)
+      var raster = function(ci){
+        var c = combos[ci], C = [], uS = c[0] > 0 ? b.u0 + rand + du / 2 : b.u1 - rand - du / 2, vS = c[1] > 0 ? b.v0 + rand + dv / 2 : b.v1 - rand - dv / 2;
+        for (var k = -1; k < 2000; k++){ var v = vS + c[1] * k * sv0; if (k >= 0 && (v > b.v1 || v < b.v0)) break;
+          for (var m = -1; m < 2000; m++){ var u = uS + c[0] * m * su0; if (m >= 0 && (u > b.u1 || u < b.u0)) { C.push({ k: k, m: m, u: u, v: v, ok: false, in: evIn(Q, u, v) }); break; }
+            var okc = k >= 0 && m >= 0 && evPast(Q, OB, u, v, du / 2, dv / 2, rand, EV.obstMarge);
+            if (okc && fMed > 0){ var xy = T.xy(u, v), f = cx.flux(xy[0], xy[1]); if (f >= 0 && f < EV.schaduw * fMed) okc = false; }
+            C.push({ k: k, m: m, u: u, v: v, ok: okc, in: evIn(Q, u, v) }); } }
+        var vL = vS + c[1] * k * sv0; for (var m2 = -1; m2 < 2000; m2++){ var u2 = uS + c[0] * m2 * su0; if (m2 >= 0 && (u2 > b.u1 || u2 < b.u0)) break; C.push({ k: k, m: m2, u: u2, v: vL, ok: false, in: evIn(Q, u2, vL) }); }
+        return C; };
+      var an = cx.anker && cx.anker.c != null ? cx.anker : null, C = null;
+      if (an) C = raster(an.c);
+      else { var bn = -1; for (var i = 0; i < 4; i++){ var Ci = raster(i), n = Ci.filter(function(x){ return x.ok; }).length; if (n > bn){ bn = n; C = Ci; an = { c: i }; } } }
+      var sl = function(x){ return x.k + '_' + x.m; }, cel = [], geest = [], hier = {};
+      C.forEach(function(x){ var s = sl(x); if ((x.ok && !uit[s]) || bij[s]){ cel.push([x.u, x.v, s]); hier[s] = 1; } });
+      C.forEach(function(x){ var s = sl(x); if (hier[s] || (!x.in && !uit[s])) return; if (uit[s] || hier[x.k + '_' + (x.m - 1)] || hier[x.k + '_' + (x.m + 1)] || hier[(x.k - 1) + '_' + x.m] || hier[(x.k + 1) + '_' + x.m]) geest.push([x.u, x.v, s]); });
       var delta = h0 - gH; delta = Math.atan2(Math.sin(delta), Math.cos(delta));
-      return { delta: delta, staand: best ? best.staand : 1, T: T, cel: best ? best.cel : [], fMed: fMed };
+      return { delta: delta, staand: 1, T: T, cel: cel, geest: geest, anker: an, fMed: fMed };
     }
     // ---- context van de site: ijkfactoren en raming uit de Google-panelen
     function evCtx(){
@@ -2468,20 +2496,24 @@
         v.n = 0; v.kwh = 0; v.geschat = false; if (!v.pts || v.pts.length < 3) return;
         var c = evMidden(v.pts), Fr = evFrame(c[0], c[1]), Pxy = v.pts.map(function(q){ return Fr.xy(q[0], q[1]); });
         var OBxy = ob.map(function(o){ return o.pts.map(function(q){ return Fr.xy(q[0], q[1]); }); });
-        var opt = { paneel_h: cx.paneel_h, paneel_b: cx.paneel_b, rand: v.t === 'plat' ? EV.randPlat : EV.randHellend, flux: VIS.flux ? function(x, y){ var ll = Fr.ll(x, y); return cx.fluxLL(ll[0], ll[1]); } : null };
+        var opt = { paneel_h: cx.paneel_h, paneel_b: cx.paneel_b, rand: v.t === 'plat' ? EV.randPlat : EV.randHellend, flux: VIS.flux ? function(x, y){ var ll = Fr.ll(x, y); return cx.fluxLL(ll[0], ll[1]); } : null,
+          anker: v.anker || null, uit: v.uit || {}, bij: v.bij || {} };   // v3.22.0
+        var llR = function(xy){ var ll = Fr.ll(xy[0], xy[1]); return [Math.round(ll[0] * 1e7) / 1e7, Math.round(ll[1] * 1e7) / 1e7]; };
         if (v.t === 'plat'){
-          var r = evLegPlat(Pxy, OBxy, opt), basis = 10000000 + v.id * 100000;
+          var r = evLegPlat(Pxy, OBxy, opt), basis = 10000000 + v.id * 100000; v.anker = r.anker;
+          v.geest = r.geest.slice(0, 400).map(function(g){ return llR(r.T.xy(g[0], (g[1] + g[2]) / 2)).concat([g[3]]); });
           r.paren.forEach(function(pr, k){
             var w = r.T.xy(pr[0], pr[1]), o = r.T.xy(pr[0], pr[2]), fw = opt.flux ? opt.flux(w[0], w[1]) : -1, fo = opt.flux ? opt.flux(o[0], o[1]) : -1, kwh;
             if (fw > 0 && fo > 0) kwh = (fw + fo) / 2 * cx.kW * cx.calP * OW.factor; else { kwh = cx.specPlat * cx.kW * OW.factor; v.geschat = true; }
             kwh = Math.round(kwh * 10) / 10;
-            [w, o].forEach(function(xy, s){ var ll = Fr.ll(xy[0], xy[1]); uit.push([Math.round(ll[0] * 1e7) / 1e7, Math.round(ll[1] * 1e7) / 1e7, 0, 'ow', kwh, r.rho, r.a, r.hb, basis + k, 'e' + v.id, s ? 'O' : 'W', null, v.id]); v.n++; v.kwh += kwh; }); });
+            [w, o].forEach(function(xy, s){ var ll = Fr.ll(xy[0], xy[1]); uit.push([Math.round(ll[0] * 1e7) / 1e7, Math.round(ll[1] * 1e7) / 1e7, 0, 'ow', kwh, r.rho, r.a, r.hb, basis + k, 'e' + v.id, s ? 'O' : 'W', null, v.id, pr[3]]); v.n++; v.kwh += kwh; }); });
         } else {
-          var h = evLegHellend(Pxy, OBxy, v.az, v.h, opt), si = evSeg(v);
+          var h = evLegHellend(Pxy, OBxy, v.az, v.h, opt), si = evSeg(v); v.anker = h.anker;
+          v.geest = h.geest.slice(0, 400).map(function(g){ return llR(h.T.xy(g[0], g[1])).concat([g[2]]); });
           h.cel.forEach(function(ce){ var xy = h.T.xy(ce[0], ce[1]), ll = Fr.ll(xy[0], xy[1]), f = opt.flux ? opt.flux(xy[0], xy[1]) : -1, kwh;
             if (f > 0) kwh = f * cx.kW * cx.calH; else { kwh = cx.base * evRel(v.az, v.h) * cx.kW; v.geschat = true; }
             kwh = Math.round(kwh * 10) / 10;
-            uit.push([Math.round(ll[0] * 1e7) / 1e7, Math.round(ll[1] * 1e7) / 1e7, h.staand, si, kwh, Math.round(h.delta * 1e5) / 1e5, 0, 0, null, null, null, null, v.id]); v.n++; v.kwh += kwh; });
+            uit.push([Math.round(ll[0] * 1e7) / 1e7, Math.round(ll[1] * 1e7) / 1e7, h.staand, si, kwh, Math.round(h.delta * 1e5) / 1e5, 0, 0, null, null, null, null, v.id, ce[2]]); v.n++; v.kwh += kwh; });
         }
       });
       return uit;
@@ -2496,8 +2528,9 @@
         var H = paneelHoeken(p).map(xy), M = xy(p), pts = H.concat([M]);
         for (var i = 0; i < V.length; i++) for (var j = 0; j < pts.length; j++) if (evIn(V[i], pts[j][0], pts[j][1])) return false;
         for (var k = 0; k < O.length; k++){
-          for (var j2 = 0; j2 < pts.length; j2++) if (evIn(O[k], pts[j2][0], pts[j2][1]) || evRandAfst(O[k], pts[j2][0], pts[j2][1]) < EV.obstMarge) return false;
-          for (var m = 0; m < O[k].length; m++) if (evIn(H, O[k][m][0], O[k][m][1])) return false; }
+          if (evRaakt(H, O[k])) return false;
+          for (var j2 = 0; j2 < pts.length; j2++) if (evRandAfst(O[k], pts[j2][0], pts[j2][1]) < EV.obstMarge) return false;
+          for (var m = 0; m < O[k].length; m++){ var q = O[k][m], dm = Infinity; for (var h2 = 0; h2 < 4; h2++){ var e1 = H[h2], e2 = H[(h2 + 1) % 4]; dm = Math.min(dm, evRandAfst([e1, e2], q[0], q[1])); } if (dm < EV.obstMarge) return false; } }
         return true; });
     }
     // ---- richtingen die een hellend vlak kan hebben: de buitennormalen van de randen (langste randen eerst)
@@ -2531,15 +2564,20 @@
     // ---- bewaren: per gebouw in deze browser + in de staat van het bezoek (server)
     function evSleutel(){ var c = R && R.gebouw && R.gebouw.kader; return c ? 'zscan_eigen_' + [c[0][0], c[0][1], c[1][0], c[1][1]].map(function(x){ return (+x).toFixed(5); }).join('_') : null; }
     function evSer(){ return TEK.map(function(v){ var o = { id: v.id, k: v.k, pts: v.pts.map(function(q){ return [Math.round(q[0] * 1e7) / 1e7, Math.round(q[1] * 1e7) / 1e7]; }) };
-      if (evIsVlak(v)){ o.t = v.t; o.az = v.az; o.h = v.h; } return o; }); }
-    function evBewaar(){ var k = evSleutel(); try { if (k){ if (TEK.length) localStorage.setItem(k, JSON.stringify(evSer())); else localStorage.removeItem(k); } } catch (e) {} staatLater(); }
+      if (evIsVlak(v)){ o.t = v.t; o.az = v.az; o.h = v.h; if (v.anker) o.anker = v.anker; var U = Object.keys(v.uit || {}), B = Object.keys(v.bij || {}); if (U.length) o.uit = U; if (B.length) o.bij = B; } return o; }); }
+    function evBewaar(){ var k = evSleutel(); try { if (k) localStorage.setItem(k, JSON.stringify({ ts: Date.now(), l: evSer() })); } catch (e) {} staatLater(); }   // v3.22.0: met tijdstip
     function evLaden(){
       TEK = []; TEK_N = 0; var L2 = null, k = evSleutel();
-      try { if (k) L2 = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { L2 = null; }
-      if (!Array.isArray(L2) && OPEN && OPEN.staat && Array.isArray(OPEN.staat.eigen)) L2 = OPEN.staat.eigen;
+      // v3.22.0: deze browser én de server (staat van het bezoek) → de jongste versie wint (werken op meerdere toestellen)
+      var lok = null, lts = 0; try { if (k) lok = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { lok = null; }
+      if (Array.isArray(lok)) { L2 = lok; lts = 1; } else if (lok && Array.isArray(lok.l)) { L2 = lok.l; lts = +lok.ts || 1; }
+      var os = OPEN && OPEN.staat, sts = os && Array.isArray(os.eigen) ? (+os.ts || 2) : 0;
+      if (sts && sts > lts) L2 = os.eigen;
       (L2 || []).forEach(function(o){ if (!o || !Array.isArray(o.pts) || o.pts.length < 3 || (o.k !== 'vlak' && o.k !== 'obst')) return;
         var v = { id: +o.id || (TEK_N + 1), k: o.k, pts: o.pts.map(function(q){ return [+q[0], +q[1]]; }) };
-        if (v.k === 'vlak'){ v.t = o.t === 'hellend' ? 'hellend' : 'plat'; v.az = +o.az || 180; v.h = Math.max(5, Math.min(70, +o.h || 30)); }
+        if (v.k === 'vlak'){ v.t = o.t === 'hellend' ? 'hellend' : 'plat'; v.az = +o.az || 180; v.h = Math.max(5, Math.min(70, +o.h || 30));
+          if (o.anker && o.anker.c != null) v.anker = { c: +o.anker.c, mr: o.anker.mr != null ? +o.anker.mr : undefined }; v.uit = {}; v.bij = {};
+          (o.uit || []).forEach(function(k){ v.uit[k] = 1; }); (o.bij || []).forEach(function(k){ v.bij[k] = 1; }); }
         TEK.push(v); TEK_N = Math.max(TEK_N, v.id); });
     }
     // ---- herrekenen en tonen
@@ -2579,17 +2617,22 @@
     function tkBalk(){
       if (!TK.actief){ tkBar.style.display = 'none'; tkBar.innerHTML = ''; return; }
       var n = TK.pts.length, min = TK.soort === 'obst' ? 2 : 3, h;
-      if (TK.bewerk != null) h = '<span>✥ = verplaatsen · sleep een hoek · ＋ = hoek erbij</span><button type="button" class="ok" data-tk="ok">✓ Klaar</button>';
+      if (TK.paneel != null) h = TK.lijn ? '<span>✂ Tik begin en einde van de lijn · <b>' + TK.pts.length + '</b>/2</span><button type="button" data-tk="lijnstop">✕</button>'
+        : '<span>' + (TK.klein ? 'Zoom in voor ＋ · tik paneel = weg' : 'Tik paneel = weg · ＋ = erbij') + '</span><button type="button" data-tk="lijn">✂ Lijn</button><button type="button" data-tk="herstel" title="Alle aanpassingen ongedaan">↺</button><button type="button" class="ok" data-tk="ok">✓ Klaar</button>';
+      else if (TK.bewerk != null) h = '<span>✥ = verplaatsen · sleep een hoek · ＋ = hoek erbij</span><button type="button" class="ok" data-tk="ok">✓ Klaar</button>';
       else h = '<span>' + (TK.soort === 'obst' ? 'Obstakel: 2 hoeken of meer' : 'Tik de hoeken rondom') + ' · <b>' + n + '</b></span>' +
         (n ? '<button type="button" data-tk="terug">↶</button>' : '') + '<button type="button" class="ok" data-tk="ok"' + (n >= min ? '' : ' disabled') + '>✓ Klaar</button><button type="button" data-tk="stop">✕</button>';
       tkBar.innerHTML = h; tkBar.style.display = 'flex';
     }
     tkBar.addEventListener('click', function(e){ e.stopPropagation();   // de knop verdwijnt meteen uit de balk → Leaflet zou de klik anders als kaartklik zien
       var b = e.target.closest ? e.target.closest('[data-tk]') : null; if (!b || b.disabled) return; var k = b.getAttribute('data-tk');
-      if (k === 'terug'){ TK.pts.pop(); tkTeken(); tkBalk(); } else if (k === 'ok') tkKlaar(); else if (k === 'stop') tkStop(); });
+      if (k === 'terug'){ TK.pts.pop(); tkTeken(); tkBalk(); } else if (k === 'ok') tkKlaar(); else if (k === 'stop') tkStop();
+      else if (k === 'lijn'){ TK.lijn = true; TK.pts = []; tkTeken(); tkBalk(); } else if (k === 'lijnstop'){ TK.lijn = false; TK.pts = []; tkTeken(); tkBalk(); }
+      else if (k === 'herstel'){ var v = evZoek(TK.paneel); if (v){ v.uit = {}; v.bij = {}; evPaneelNa(); status('Alle aanpassingen van dit vlak ongedaan', 2000); } } });
     function tkTeken(){
       tkLaag.clearLayers(); if (!TK.actief) return;
       if (TK.bewerk != null){ evBewerkTeken(); return; }
+      if (TK.paneel != null){ evPaneelTeken(); return; }
       var P = TK.pts; if (!P.length) return;
       var kl = TK.soort === 'obst' ? '#E11D48' : '#FFD400';
       if (TK.soort === 'obst' && P.length === 2) L.polygon(evRechthoek(P[0], P[1]), { color: kl, weight: 2, dashArray: '4 3', fillOpacity: 0.2, interactive: false }).addTo(tkLaag);
@@ -2609,13 +2652,14 @@
       return best ? [best[0], best[1]] : [ll.lat, ll.lng];
     }
     map.on('click', function(e){
+      if (TK.actief && TK.paneel != null){ evPaneelKlik(e); return; }   // v3.22.0
       if (!TK.actief || TK.bewerk != null) return;
       var P = TK.pts;
       if (P.length >= 3){ var f = map.latLngToContainerPoint(P[0]), c = e.containerPoint; if (Math.sqrt((f.x - c.x) * (f.x - c.x) + (f.y - c.y) * (f.y - c.y)) < EV.snapPx){ tkKlaar(); return; } }
       P.push(tkSnap(e.latlng)); tkTeken(); tkBalk();
     });
     function tkKlaar(){
-      if (TK.bewerk != null){ tkStop(true); var y = window.scrollY; toon(); window.scrollTo(0, y); return; }
+      if (TK.bewerk != null || TK.paneel != null){ tkStop(true); var y = window.scrollY; toon(); window.scrollTo(0, y); return; }
       var n = TK.pts.length, min = TK.soort === 'obst' ? 2 : 3; if (n < min){ status('Nog ' + (min - n) + ' hoek' + (min - n > 1 ? 'en' : '') + ' nodig', 2000); return; }
       var pts = TK.pts.slice(); if (TK.soort === 'obst' && n === 2) pts = evRechthoek(pts[0], pts[1]);
       var v = { id: ++TEK_N, k: TK.soort === 'obst' ? 'obst' : 'vlak', pts: pts };
@@ -2653,6 +2697,46 @@
         var mk = L.marker(m, { icon: L.divIcon({ className: '', iconSize: [20, 20], iconAnchor: [10, 10], html: '<div style="width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,.9);border:1.5px solid #1F3864;color:#1F3864;font:bold 14px/16px system-ui;text-align:center">+</div>' }) }).addTo(tkLaag);
         mk.on('click', function(){ v.pts.splice(i + 1, 0, m); na(); }); });
     }
+    // ---- v3.22.0 PANELEN AANPASSEN — tik op een paneel (paar) = weg / terug, ＋ naast een rij = erbij, ✂ lijn = alles wat ze raakt weg
+    function evZoek(id){ return TEK.filter(function(x){ return x.id === id; })[0] || null; }
+    function evRasterNieuw(v){ v.anker = null; v.uit = {}; v.bij = {}; }   // ander type / richting / helling → ander raster
+    function evPaneel(id){
+      var v = evZoek(id); if (!v) return; map.closePopup(); v.uit = v.uit || {}; v.bij = v.bij || {};
+      TK = { actief: true, soort: 'vlak', pts: [], bewerk: null, paneel: id, lijn: false }; tkBalk(); evTeken(); tkTeken();
+      try { map.fitBounds(L.latLngBounds(v.pts), { paddingTopLeft: [20, 20], paddingBottomRight: [20, 60], maxZoom: 22, animate: false }); } catch (eF) {}
+      try { $('kaart').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+    }
+    function evPaneelNa(){ evHerreken(); evBewaar(); tkTeken(); tkBalk(); }
+    map.on('zoomend', function(){ if (TK.actief && TK.paneel != null){ tkTeken(); tkBalk(); } });
+    function evWissel(v, s){ if (v.bij[s]) delete v.bij[s]; else if (v.uit[s]) delete v.uit[s]; else v.uit[s] = 1; }
+    function evPaneelTeken(){
+      tkLaag.clearLayers(); var v = evZoek(TK.paneel); if (!v) return;
+      L.polygon(v.pts, { color: '#FFD400', weight: 2, fill: false, dashArray: '6 4', interactive: false }).addTo(tkLaag);
+      // panelen van dit vlak met een rand, zodat je ziet wat je kan aantikken; weggehaalde als stippellijn
+      R.panelen.forEach(function(p){ if (p[12] === v.id) L.polygon(paneelHoeken(p), { color: '#FFD400', weight: 1, fill: false, interactive: false }).addTo(tkLaag); });
+      var c0 = map.getCenter(), p1 = map.latLngToContainerPoint(c0), p2 = map.latLngToContainerPoint([c0.lat, c0.lng + 1 / (111320 * Math.cos(c0.lat * D2R))]), pxm = Math.abs(p2.x - p1.x);   // pixels per meter
+      var gr = Math.round(Math.min(22, Math.max(0, pxm * 0.85))); TK.klein = gr < 10;
+      if (!TK.lijn && !TK.klein) (v.geest || []).forEach(function(g){
+        var mk = L.marker([g[0], g[1]], { icon: L.divIcon({ className: '', iconSize: [gr, gr], iconAnchor: [gr / 2, gr / 2], html: '<div style="width:' + gr + 'px;height:' + gr + 'px;box-sizing:border-box;border-radius:50%;background:rgba(255,255,255,.9);border:1.5px solid #1F3864;color:#1F3864;font:bold ' + Math.round(gr * 0.75) + 'px/' + (gr - 3) + 'px system-ui;text-align:center">+</div>' }) }).addTo(tkLaag);
+        mk.on('click', function(e){ L.DomEvent.stopPropagation(e); if (v.uit[g[2]]) delete v.uit[g[2]]; else v.bij[g[2]] = 1; evPaneelNa(); }); });
+      TK.pts.forEach(function(q){ L.circleMarker(q, { radius: 6, color: '#1F3864', weight: 2, fillColor: '#E11D48', fillOpacity: 1, interactive: false }).addTo(tkLaag); });
+    }
+    function evPaneelKlik(e){
+      var v = evZoek(TK.paneel); if (!v) return;
+      var Fr = evFrame(e.latlng.lat, e.latlng.lng);
+      if (TK.lijn){ TK.pts.push([e.latlng.lat, e.latlng.lng]); if (TK.pts.length < 2){ tkTeken(); tkBalk(); return; }
+        var A = Fr.xy(TK.pts[0][0], TK.pts[0][1]), B = Fr.xy(TK.pts[1][0], TK.pts[1][1]), len = Math.hypot(B[0] - A[0], B[1] - A[1]), n = Math.max(2, Math.ceil(len / 0.1)), weg = {};
+        R.panelen.forEach(function(p){ if (p[12] !== v.id || p[13] == null || weg[p[13]]) return; var H = paneelHoeken(p).map(function(q){ return Fr.xy(q[0], q[1]); });
+          for (var i = 0; i <= n; i++){ var t = i / n; if (evIn(H, A[0] + t * (B[0] - A[0]), A[1] + t * (B[1] - A[1]))){ weg[p[13]] = 1; break; } } });
+        var nW = Object.keys(weg).length; Object.keys(weg).forEach(function(s){ if (v.bij[s]) delete v.bij[s]; else v.uit[s] = 1; });
+        TK.lijn = false; TK.pts = []; evPaneelNa(); status(nW ? (v.t === 'plat' ? nW + ' paren' : nW + ' panelen') + ' weggehaald langs de lijn' : 'De lijn raakt geen panelen', 2500); return; }
+      var hit = null;
+      R.panelen.forEach(function(p){ if (hit || p[12] !== v.id || p[13] == null) return; var H = paneelHoeken(p).map(function(q){ return Fr.xy(q[0], q[1]); }); if (evIn(H, 0, 0)) hit = p[13]; });
+      if (!hit){   // een weggehaald paneel terugzetten: tik waar het lag
+        var best = null, bd = 1.2; (v.weg || []).forEach(function(w){ var q = Fr.xy(w[0], w[1]), d = Math.hypot(q[0], q[1]); if (d < bd){ bd = d; best = w[2]; } });
+        if (best){ delete v.uit[best]; evPaneelNa(); } return; }
+      evWissel(v, hit); evPaneelNa();
+    }
     // ---- menu van een eigen vlak / obstakel
     function evMenu(id, ll){
       var v = TEK.filter(function(x){ return x.id === id; })[0]; if (!v || !R) return;
@@ -2665,7 +2749,9 @@
         if (v.t === 'hellend'){ var R2 = evRichtingen(v); if (R2.indexOf(v.az) < 0) R2.unshift(v.az);
           h += '<label style="display:flex;gap:6px;align-items:center">Richting <select data-m="az" style="flex:1;padding:5px">' + R2.map(function(a){ return '<option value="' + a + '"' + (a === v.az ? ' selected' : '') + '>' + evWind(a) + ' · ' + a + '°</option>'; }).join('') + '</select></label>' +
             '<label style="display:flex;gap:6px;align-items:center">Helling <input data-m="h" type="number" min="5" max="70" step="1" value="' + v.h + '" style="width:70px;padding:5px"> °</label>'; }
-        h += '<button type="button" class="knop" data-m="hoeken" style="padding:7px">✥ Verplaatsen / vorm aanpassen</button>' +
+        var na_ = Object.keys(v.uit || {}).length + Object.keys(v.bij || {}).length;
+        h += '<button type="button" class="knop n" data-m="panelen" style="padding:7px">▦ Panelen aanpassen' + (na_ ? ' (' + na_ + ')' : '') + '</button>' +
+          '<button type="button" class="knop" data-m="hoeken" style="padding:7px">✥ Verplaatsen / vorm aanpassen</button>' +
           (vl || weg ? '<button type="button" class="knop" data-m="weg" style="padding:7px">' + (weg ? '✓ Terug meetellen' : '✕ Even weglaten') + '</button>' : '') +
           '<button type="button" class="knop" data-m="wis" style="padding:7px;color:#B91C1C">🗑 Vlak verwijderen</button>';
       } else h += '<div>Hier komen geen panelen (+ ' + nf(EV.obstMarge, 1) + ' m marge).</div><button type="button" class="knop" data-m="hoeken" style="padding:7px">✥ Verplaatsen / vorm aanpassen</button><button type="button" class="knop" data-m="kopie" style="padding:7px">⧉ Kopie ernaast (bv. volgende koepel)</button><button type="button" class="knop" data-m="wis" style="padding:7px;color:#B91C1C">🗑 Obstakel verwijderen</button>';
@@ -2673,14 +2759,15 @@
       var pop = L.popup({ closeButton: true, autoPan: true, maxWidth: 280 }).setLatLng(ll || evMidden(v.pts)).setContent(div).openOn(map);
       var opnieuw = function(){ evHerreken(); evBewaar(); evMenu(id, pop.getLatLng()); };
       Array.prototype.forEach.call(div.querySelectorAll('button[data-m]'), function(b){ b.onclick = function(){ var m = b.getAttribute('data-m');
-        if (m === 'plat' || m === 'hellend'){ if (v.t === m) return; v.t = m; if (m === 'hellend' && !(v.h > 10)) v.h = 30; opnieuw(); }
+        if (m === 'plat' || m === 'hellend'){ if (v.t === m) return; v.t = m; if (m === 'hellend' && !(v.h > 10)) v.h = 30; evRasterNieuw(v); opnieuw(); }
+        else if (m === 'panelen') evPaneel(id);
         else if (m === 'hoeken') evBewerk(id);
         else if (m === 'kopie'){ map.closePopup(pop); var c = evMidden(v.pts), Fr = evFrame(c[0], c[1]), P = v.pts.map(function(q){ return Fr.xy(q[0], q[1]); }), h0 = evAs(P), T = evUV(h0), bg = evGrenzen(P.map(function(p){ return T.uv(p[0], p[1]); })), d = (bg.u1 - bg.u0) + 1.5, dx = T.xy(d, 0);
           var nw = { id: ++TEK_N, k: 'obst', pts: P.map(function(p){ return Fr.ll(p[0] + dx[0], p[1] + dx[1]); }) }; TEK.push(nw); evHerreken(); evBewaar(); evBewerk(nw.id); status('Kopie geplaatst — sleep ✥ naar de juiste plek', 3000); }
         else if (m === 'weg'){ map.closePopup(pop); wisselVlak('e' + v.id); }
         else if (m === 'wis'){ map.closePopup(pop); TEK = TEK.filter(function(x){ return x !== v; }); delete WEG['e' + v.id]; wegBewaar(); evHerreken(); evBewaar(); status(evIsVlak(v) ? 'Vlak verwijderd' : 'Obstakel verwijderd', 2000); } }; });
-      var sa = div.querySelector('select[data-m="az"]'); if (sa) sa.onchange = function(){ v.az = +sa.value; opnieuw(); };
-      var ih = div.querySelector('input[data-m="h"]'); if (ih) ih.onchange = function(){ var x = Math.round(+ih.value); if (!(x >= 5 && x <= 70)) { ih.value = v.h; return; } v.h = x; opnieuw(); };
+      var sa = div.querySelector('select[data-m="az"]'); if (sa) sa.onchange = function(){ v.az = +sa.value; evRasterNieuw(v); opnieuw(); };
+      var ih = div.querySelector('input[data-m="h"]'); if (ih) ih.onchange = function(){ var x = Math.round(+ih.value); if (!(x >= 5 && x <= 70)) { ih.value = v.h; return; } v.h = x; evRasterNieuw(v); opnieuw(); };
       try { $('kaart').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
     }
     document.addEventListener('click', function(e){
