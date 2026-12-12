@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.29.3  (12-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.29.4  (12-12-2026, Johan)
+     v3.29.4 (12-12-2026, Johan): het legplan volgt de cel in het rooster van Energie-Compas ook zonder slot en ook uit de KPI-samenvatting
+       (advies of keuze); de keuze wordt bij elke berekening vers opgehaald.
      v3.29.3 (12-12-2026, Johan): vergrendeld legplan ook herkend aan de panelenkopie (pan), aan slot zonder eigen-lijst, en aan een vergrendeld plan
        in deze browser op deze plek → nooit «Daken ernaast zoeken» of voorlopige Google-panelen bij een vergrendeld plan.
      v3.29.2 (12-12-2026, Johan): KPI's UIT ENERGIE-COMPAS — Conclusie en Flex tonen de cijfers en de echte batterij van de gekozen cel
@@ -1067,7 +1069,7 @@
     function vastBij(){ if (EV_MEM) return !!EV_MEM.slot; var os = OPEN && OPEN.staat;
       return !!((os && (os.slot || (os.pan && Array.isArray(os.pan.p) && os.pan.p.length))) || vastLokaal()); }
     function studie(lat, lng){
-      LAATST = [lat, lng]; VAST = vastBij();
+      LAATST = [lat, lng]; VAST = vastBij(); EKK_T = 0; try { ekKpiVers(); } catch (eV) {}   // v3.29.4: de keuze in Energie-Compas vers ophalen
       var res = $('res');
       res.innerHTML = '<div class="kaartje"><div class="sub">⏳ ' + (VAST ? '🔒 Vergrendeld legplan — gebouwen opzoeken… (± 5–10 s)' : 'Dak zoeken en berekenen… (± 5–10 s)') + '</div></div>'; if (VAST) status('⏳ 🔒 Vergrendeld legplan — gebouwen opzoeken…');   // v3.29.1
       VIS = { flux:null, rgb:null, mask:null, maand:null }; AANV = null; LEEG = []; TEK = []; TEK_N = 0; EV_KEY = null; tkStop(true); SCH = {}; INS.prep = null; INS.mc = {}; INS.bezig = {}; INS.fout = {}; INS.off = null; INS.panPx = null; stopSpel();
@@ -1588,7 +1590,7 @@
       return (+k.pv_kwp > 0 || +k.batt_kwh > 0 || k.besparing != null || k.kost_mwh != null) ? k : null; }
     function ekKpiVers(){ var pid = pidNu(); if (!pid || !OPEN || Date.now() - EKK_T < 20000) return; EKK_T = Date.now();
       api('/api/solar/project/' + encodeURIComponent(pid)).then(function(j){ if (!j || !j.ok || pidNu() !== pid) return; var oud = JSON.stringify(OPEN.ek_kpi || null) + JSON.stringify(OPEN.ek_keuze || null);
-        OPEN.ek_kpi = j.ek_kpi || null; OPEN.ek_keuze = j.ek_keuze || null; if (oud !== JSON.stringify(OPEN.ek_kpi || null) + JSON.stringify(OPEN.ek_keuze || null)){ if (TAB === 'b-concl') renderConclusie(); if (TAB === 'b-flex') renderFlex(); } }).catch(function(){}); }
+        OPEN.ek_kpi = j.ek_kpi || null; OPEN.ek_keuze = j.ek_keuze || null; if (oud !== JSON.stringify(OPEN.ek_kpi || null) + JSON.stringify(OPEN.ek_keuze || null)){ if (TAB === 'b-concl') renderConclusie(); if (TAB === 'b-flex') renderFlex(); if (R && !VAST && !(TK && TK.actief)){ try { combineer(); var y = window.scrollY; toon(); window.scrollTo(0, y); if (EK_KEUZE_ACTIEF) status('Keuze in Energie-Compas: ' + nf(keuze().kwp, 0) + ' kWp — de beste ' + nf(keuze().n) + ' van ' + nf(R.max.panelen) + ' panelen', 4000); } catch (eK) {} } } }).catch(function(){}); }
     function ekKpiKop(k){ var md = k.modus === 'offerte' ? 'de gekozen offerte' : (k.modus === 'keuze' ? 'de gekozen cel' : 'het advies');
       var bt = +k.batt_kwh > 0 ? nf(k.batt_kwh) + ' kWh / ' + nf(k.batt_kw) + ' kW batterij' : 'geen batterij';
       return '<div class="aanv" style="font-size:14px;margin:0 0 10px">📊 <b>Uit Energie-Compas</b> — ' + md + ': ' + nf(k.pv_kwp || 0) + ' kWp zon · ' + bt + (k.toegang_kw ? ' · toegang ' + nf(k.toegang_kw) + ' kVA' : '') + '.' +
@@ -3318,7 +3320,7 @@
     }
     function pasToe(){
       var B = R.basis; if (!B) return;
-      if (!Object.keys(WEG).some(function(k){ return WEG[k]; })){ R.panelen = B.panelen; R.configs = B.configs; R.max = B.max; R.legplan = B.legplan; KEUZE = R.configs.length ? R.configs.length - 1 : -1; return; }
+      if (!Object.keys(WEG).some(function(k){ return WEG[k]; })){ R.panelen = B.panelen; R.configs = B.configs; R.max = B.max; R.legplan = B.legplan; KEUZE = R.configs.length ? R.configs.length - 1 : -1; ekKeuzeZet(); return; }
       var P = B.panelen.filter(function(p){ return !WEG[vlakVan(p)]; });
       zetPanelen(P, B.legplan); R.legplan = B.legplan;
       if (!P.length){ R.configs = []; R.max = { panelen: 0, kwp: 0, mwh_jaar: 0 }; KEUZE = -1; }
@@ -3377,11 +3379,18 @@
       R.max = { panelen: n, kwp: kwp, mwh_jaar: Math.round(som * R.ac_factor / 100) / 10 };
       KEUZE = cf.length - 1;
       // v3.29.0: VERGRENDELD legplan → de cel die in Energie-Compas gekozen is (rec.keuze.pv_kwp): de beste panelen eerst (P is gesorteerd op opbrengst)
-      var ek = SLOT && OPEN && OPEN.ek_keuze, wil = ek && +ek.pv_kwp > 0 ? Math.round(+ek.pv_kwp * 1000 / R.gebouw.paneel_w) : 0;
-      EK_KEUZE_ACTIEF = false;
-      if (wil > 0 && wil < n){ for (var i = 0; i < cf.length; i++) if (cf[i][0] >= wil){ KEUZE = i; EK_KEUZE_ACTIEF = true; break; } }
+      // v3.29.4 (Johan 12-12: «klopt niet met het dossier zoals gekozen in het EC-rooster»): ook zonder slot, en ook uit de KPI-samenvatting van de getoonde cel
+      ekKeuzeZet();
     }
+    function ekKeuzeZet(){ var cf = (R && R.configs) || [], n = R && R.max ? R.max.panelen : 0, ekp = ekPvKwp(), wil = (ekp > 0 && R && R.gebouw && R.gebouw.paneel_w) ? Math.round(ekp * 1000 / R.gebouw.paneel_w) : 0;
+      EK_KEUZE_ACTIEF = false;
+      if (wil > 0 && wil < n){
+        if (!cf.some(function(c){ return c[0] === wil; }) && R.panelen && R.panelen.length >= wil){ var sw = 0; for (var j = 0; j < wil; j++) sw += +R.panelen[j][4] || 0;   // exact het aantal panelen van de cel
+          var pos = 0; while (pos < cf.length && cf[pos][0] < wil) pos++; cf.splice(pos, 0, [wil, Math.round(sw)]); }
+        for (var i = 0; i < cf.length; i++) if (cf[i][0] >= wil){ KEUZE = i; EK_KEUZE_ACTIEF = true; break; } } }
     var EK_KEUZE_ACTIEF = false;
+    function ekPvKwp(){ if (!OPEN || (OPEN.project_id && pidNu() && OPEN.project_id !== pidNu())) return 0; var a = OPEN.ek_keuze, b = OPEN.ek_kpi;
+      return (a && +a.pv_kwp > 0) ? +a.pv_kwp : ((b && +b.pv_kwp > 0) ? +b.pv_kwp : 0); }
 
     function paneelHoeken(p){
       if (p[3] === 'ow'){ // [lat, lng, 0, 'ow', kWh, koers rij (rad), halve lengte langs de rij, halve breedte dwars]
