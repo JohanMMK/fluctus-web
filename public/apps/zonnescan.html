@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.30.0  (12-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.30.2  (12-12-2026, Johan)
+     v3.30.2 (12-12-2026, Johan): wagenpark via de dossierkern — bij openen het wagenpark van Compas (groei uit Bezoek blijft als jaar 1 gelijk is);
+       zelf gewijzigd (aantal of dag/nacht) → naar de kern (server ≥ 15.567.0 zet om naar ev_rows).
+     v3.30.1 (12-12-2026, Johan): KPI's die de server herrekende (dossierkern stap 4, server ≥ 15.566.0) met label; «wordt herrekend» + na 40 s opnieuw ophalen.
      v3.30.0 (12-12-2026, Johan): DOSSIERKERN stap 2 — verbruik, piek (≠ toegang), EAN en aansluiting lezen en schrijven via /api/dossier/kern
        (server ≥ 15.562.0), met bronlabel (manueel / profiel / factuur / dossier) en conflictmelding; keuze en KPI's uit de kern
        (offerte > cel > advies); tab Laden: aantal AC/DC uit de keuze met «nog te plaatsen». Zonder kern blijft de oude weg werken.
@@ -1014,6 +1017,8 @@
         fbStart(j, st); lgToon(j); KERN = null; KERN_PID = null; kernHaal();   // v3.30.0: dossierkern   // v3.16.0: tab Factuur + afspraak uit de Lead Generator
         FLEX = { LS: 56, MS: 150, cab: 0 }; if (st.flex) FLEX = { LS: +st.flex.LS || 56, MS: +st.flex.MS || 150, cab: +st.flex.cab || 0 };   // v3.9.0
         if (st.net === 'MS' || st.net === 'LS') NET = st.net; if (st.cab && st.cab.naam) CAB = st.cab; NET_KEUZE = !!(st.net_keuze || st.cab);   // v3.2.0 · v3.3.0
+        if (j.ek_vloot && j.ek_vloot.vloot){ var ekv = j.ek_vloot.vloot, nv = {}; Object.keys(ekv).forEach(function(t){ var a = st.vloot && st.vloot[t]; nv[t] = (Array.isArray(a) && +a[0] === +ekv[t][0]) ? a : ekv[t]; });   /* v3.30.2: wagenpark van Compas is de norm (dossierkern); groei uit Bezoek blijft als jaar 1 gelijk is */
+          st.vloot = nv; if (j.ek_vloot.venster) st.venster = j.ek_vloot.venster; }
         if (st.vloot){ VLOOT.n = st.vloot; if (st.venster) VLOOT.v = st.venster; if (st.logistiek != null) VLOOT.logistiek = st.logistiek; }
         else if (j.zonnescan && j.zonnescan.vloot){ VLOOT.n = j.zonnescan.vloot; if (j.zonnescan.venster) VLOOT.v = j.zonnescan.venster; }
         if (!st.vloot && !(j.zonnescan && j.zonnescan.vloot) && j.ek_vloot){ st.vloot = j.ek_vloot.vloot; st.venster = j.ek_vloot.venster; if (j.ek_vloot.overig) setTimeout(function(){ status(nf(j.ek_vloot.overig) + ' wagen(s) van een ander type in Energie-Compas niet overgenomen', 4000); }, 2500); }   // v3.1.0: wagens uit EC
@@ -1604,7 +1609,9 @@
     function kernFb(k){ return kernV('verbruik', KERN_FB[k]); }
     function kernHaal(klaar){ var pid = pidNu(); if (!pid) return;
       api('/api/dossier/kern?project_id=' + encodeURIComponent(pid)).then(function(j){ if (!j || !j.ok || !j.kern || pidNu() !== pid) return; kernLokaal(j.kern, pid); if (klaar) klaar(); }).catch(function(){}); }
+    var KERN_HT = null;
     function kernLokaal(k, pid){ var oud = KERN ? JSON.stringify([KERN.keuze, KERN.resultaat, KERN.aansluiting, KERN.verbruik]) : '';
+      clearTimeout(KERN_HT); if (k && k.resultaat && k.resultaat.herrekenen) KERN_HT = setTimeout(function(){ kernHaal(); }, 40000);   // v3.30.1: server herrekent → straks opnieuw ophalen
       KERN = k; KERN_PID = pid || pidNu();
       var a = k.aansluiting || {};   // aansluiting uit de kern → Flex
       if (a.spanning && (a.spanning.v === 'LS' || a.spanning.v === 'MS')){ NET = a.spanning.v; NET_KEUZE = true; }
@@ -1636,7 +1643,7 @@
     function ekKpiKop(k){ var md = k.modus === 'offerte' ? 'de gekozen offerte' : (k.modus === 'keuze' ? 'de gekozen cel' : 'het advies');
       var bt = +k.batt_kwh > 0 ? nf(k.batt_kwh) + ' kWh / ' + nf(k.batt_kw) + ' kW batterij' : 'geen batterij';
       return '<div class="aanv" style="font-size:14px;margin:0 0 10px">📊 <b>Uit Energie-Compas</b> — ' + md + ': ' + nf(k.pv_kwp || 0) + ' kWp zon · ' + bt + (k.toegang_kw ? ' · toegang ' + nf(k.toegang_kw) + ' kVA' : '') + '.' +
-        (k.verouderd ? '<br><span class="w">⚠️ Verbruik, wagens of factuur zijn intussen gewijzigd: open het dossier in Energie-Compas om de cel te herrekenen.</span>' : '') + '</div>'; }
+        (k.herrekenen ? '<br><span class="w">⏳ Verbruik of keuze gewijzigd: de server rekent de cijfers opnieuw door (± 1 minuut).</span>' : (k.verouderd ? '<br><span class="w">⚠️ Verbruik, wagens of factuur zijn intussen gewijzigd: open het dossier één keer in Energie-Compas, daarna rekent de server mee.</span>' : '')) + (k.bron === 'server' ? '<br><small>🖥️ Herrekend door de server met de nieuwe invoer.</small>' : '') + '</div>'; }
     function ekKpiTegels(k){ var t = function(ic, groot, eh, sub){ return '<div class="t g"><div class="ic">' + ic + '</div><div class="w"><b>' + groot + (eh ? '<small>' + eh + '</small>' : '') + '</b><span>' + sub + '</span></div></div>'; };
       var pct = (k.factuur_nu > 0 && k.besparing != null) ? Math.round(k.besparing / k.factuur_nu * 100) : null, h = '';
       h += t('⚡', k.kost_mwh != null ? '€ ' + nf(k.kost_mwh) : '–', '/MWh', (k.kost_mwh_nu != null ? 'nu € ' + nf(k.kost_mwh_nu) + ' / MWh' : 'stroomkost na de maatregelen') + (pct > 0 ? ' · <i>− ' + pct + ' %</i>' : ''));
@@ -1684,6 +1691,7 @@
     function somVloot(){ var s2 = 0; TYPES.forEach(function(t){ VLOOT.n[t[0]].forEach(function(x){ s2 += +x || 0; }); }); return s2; }
     function vlootSleutel(){ return LOC ? 'zscan_vloot_' + LOC.lat.toFixed(4) + '_' + LOC.lng.toFixed(4) : null; }
     function vlootLaden(){ var k = vlootSleutel(); try { var v = k ? JSON.parse(localStorage.getItem(k) || 'null') : null; if (v && v.n) VLOOT = v; } catch (e) {} LADEN = null; }
+    function vlootKern(){ if (KERN) kernSchrijf({ wagenpark: { vloot: VLOOT.n, venster: VLOOT.v } }); }   /* v3.30.2: zelf gewijzigd → wagenpark in de dossierkern (ev_rows van Compas) */
     function vlootBewaar(){ staatLater(); if (TAB === 'b-laden' && typeof lpHtml === 'function') lpHtml(); var k = vlootSleutel(); try { if (k) localStorage.setItem(k, JSON.stringify(VLOOT)); } catch (e) {} }
     function renderLaden(){
       var el = $('laden-inh'); if (!el) return;
@@ -1699,12 +1707,12 @@
         inp.oninput = function(){ var k = inp.getAttribute('data-t'), y = +inp.getAttribute('data-y'), v = Math.max(0, Math.min(5000, Math.round(+inp.value || 0)));
           var oud2 = VLOOT.n[k][y]; VLOOT.n[k][y] = v;
           for (var y2 = y + 1; y2 < 4; y2++){ if (!VLOOT.n[k][y2] || VLOOT.n[k][y2] === oud2 || VLOOT.n[k][y2] < v){ VLOOT.n[k][y2] = v; var i2 = el.querySelector('input[data-t="' + k + '"][data-y="' + y2 + '"]'); if (i2) i2.value = v || ''; } }
-          inp._getypt = true; vlootBewaar(); planLaden(); };
+          inp._getypt = true; vlootBewaar(); vlootKern(); planLaden(); };
         // v2.8.4: bij tikken leeg beginnen (oude waarde als hint), zodat typen vervangt
         inp.onfocus = function(){ inp._oud = inp.value; inp._getypt = false; inp.placeholder = inp.value || '0'; inp.value = ''; };
         inp.onblur = function(){ if (inp.value === '' && !inp._getypt) inp.value = inp._oud || ''; inp.placeholder = '0'; };
       });
-      Array.prototype.forEach.call(el.querySelectorAll('.tgl'), function(b){ b.onclick = function(){ var k = b.getAttribute('data-v'); VLOOT.v[k] = VLOOT.v[k] === 'dag' ? 'nacht' : 'dag'; b.className = 'tgl ' + VLOOT.v[k]; b.textContent = VLOOT.v[k] === 'dag' ? '☀️ dag' : '🌙 nacht'; vlootBewaar(); planLaden(); }; });
+      Array.prototype.forEach.call(el.querySelectorAll('.tgl'), function(b){ b.onclick = function(){ var k = b.getAttribute('data-v'); VLOOT.v[k] = VLOOT.v[k] === 'dag' ? 'nacht' : 'dag'; b.className = 'tgl ' + VLOOT.v[k]; b.textContent = VLOOT.v[k] === 'dag' ? '☀️ dag' : '🌙 nacht'; vlootBewaar(); vlootKern(); planLaden(); }; });
       var lg = $('lg-log'); if (lg) lg.onchange = function(){ VLOOT.logistiek = lg.checked; vlootBewaar(); planLaden(); };
       Array.prototype.forEach.call(el.querySelectorAll('[data-net]'), function(b){ b.onclick = function(){ netKies(b.getAttribute('data-net')); }; });   // v3.2.0
     }
