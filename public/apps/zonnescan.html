@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.20.1  (12-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.21.0  (12-12-2026, Johan)
+     v3.21.0 (12-12-2026, Johan): OBSTAKEL KIEZEN EN VERZETTEN — rond ▭-label op elk obstakel (tik = menu); «✥ Verplaatsen / vorm aanpassen»
+       met een greep ✥ in het midden die het hele obstakel (of vlak) verschuift; «⧉ Kopie ernaast» voor de volgende koepel.
      v3.20.1 (12-12-2026, Johan): «staand» in de naam van elk hellend dakvlak en op de knop «Hellend (staand)».
      v3.20.0 (12-12-2026, Johan): EIGEN DAKVLAKKEN — «✏️ Dakvlak tekenen» (hoeken tikken op de luchtfoto) en «▭ Obstakel» (2 tikken = rechthoek)
        onder kaart Dak. Een eigen vlak wordt gevuld zoals een installateur: rand naar binnen (plat 1 m, hellend 0,5 m), rijen evenwijdig met de
@@ -2557,6 +2559,8 @@
         if (TK.bewerk === v.id) stijl.color = '#FFD400';
         var pg = L.polygon(v.pts, stijl).addTo(eigenLaag);
         if (!bew) pg.on('click', function(e){ L.DomEvent.stopPropagation(e); evMenu(v.id, e.latlng); });
+        if (evIsObst(v) && !bew){ var co = evMidden(v.pts), mo = L.marker(co, { icon: L.divIcon({ className: '', iconSize: [26, 26], iconAnchor: [13, 13], html: '<div style="width:24px;height:24px;border-radius:50%;background:#fff;border:2px solid #E11D48;color:#E11D48;font:bold 13px/20px system-ui;text-align:center">▭</div>' }) }).addTo(eigenLaag);   // v3.21.0: tik = kiezen
+          mo.on('click', function(e){ L.DomEvent.stopPropagation(e); evMenu(v.id, co); }); }
         if (evIsVlak(v)){ var c = evMidden(v.pts);
           L.marker(c, { interactive: false, icon: L.divIcon({ className: '', html: '<div style="background:rgba(31,56,100,.85);color:#fff;border-radius:999px;padding:2px 8px;font:bold 11px system-ui;white-space:nowrap;transform:translate(-50%,-50%)">✏️ ' + evNr(v) + ' · ' + nf(v.n || 0) + '</div>' }) }).addTo(eigenLaag); }
       });
@@ -2575,7 +2579,7 @@
     function tkBalk(){
       if (!TK.actief){ tkBar.style.display = 'none'; tkBar.innerHTML = ''; return; }
       var n = TK.pts.length, min = TK.soort === 'obst' ? 2 : 3, h;
-      if (TK.bewerk != null) h = '<span>Sleep een hoek · ＋ = hoek erbij · tik = weg</span><button type="button" class="ok" data-tk="ok">✓ Klaar</button>';
+      if (TK.bewerk != null) h = '<span>✥ = verplaatsen · sleep een hoek · ＋ = hoek erbij</span><button type="button" class="ok" data-tk="ok">✓ Klaar</button>';
       else h = '<span>' + (TK.soort === 'obst' ? 'Obstakel: 2 hoeken of meer' : 'Tik de hoeken rondom') + ' · <b>' + n + '</b></span>' +
         (n ? '<button type="button" data-tk="terug">↶</button>' : '') + '<button type="button" class="ok" data-tk="ok"' + (n >= min ? '' : ' disabled') + '>✓ Klaar</button><button type="button" data-tk="stop">✕</button>';
       tkBar.innerHTML = h; tkBar.style.display = 'flex';
@@ -2640,6 +2644,11 @@
           var pop = L.popup({ closeButton: true }).setLatLng(mk.getLatLng()).setContent(div).openOn(map);
           div.querySelector('button').onclick = function(){ map.closePopup(pop); v.pts.splice(i, 1); na(); }; });
       });
+      // v3.21.0: ✥ in het midden = het hele vlak / obstakel verplaatsen
+      var c0 = evMidden(v.pts), st = null, mv = L.marker(c0, { draggable: true, zIndexOffset: 1000, icon: L.divIcon({ className: '', iconSize: [34, 34], iconAnchor: [17, 17], html: '<div style="width:30px;height:30px;border-radius:50%;background:#1F3864;border:2px solid #FFD400;color:#FFD400;font:bold 18px/28px system-ui;text-align:center">✥</div>' }) }).addTo(tkLaag);
+      mv.on('dragstart', function(){ st = { ll: mv.getLatLng(), pts: v.pts.map(function(p){ return p.slice(); }) }; });
+      mv.on('drag', function(){ if (!st) return; var ll = mv.getLatLng(), dla = ll.lat - st.ll.lat, dlo = ll.lng - st.ll.lng; v.pts = st.pts.map(function(p){ return [p[0] + dla, p[1] + dlo]; }); omtrek.setLatLngs(v.pts); });
+      mv.on('dragend', function(){ st = null; na(); });
       v.pts.forEach(function(q, i){ var r = v.pts[(i + 1) % v.pts.length], m = [(q[0] + r[0]) / 2, (q[1] + r[1]) / 2];
         var mk = L.marker(m, { icon: L.divIcon({ className: '', iconSize: [20, 20], iconAnchor: [10, 10], html: '<div style="width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,.9);border:1.5px solid #1F3864;color:#1F3864;font:bold 14px/16px system-ui;text-align:center">+</div>' }) }).addTo(tkLaag);
         mk.on('click', function(){ v.pts.splice(i + 1, 0, m); na(); }); });
@@ -2656,16 +2665,18 @@
         if (v.t === 'hellend'){ var R2 = evRichtingen(v); if (R2.indexOf(v.az) < 0) R2.unshift(v.az);
           h += '<label style="display:flex;gap:6px;align-items:center">Richting <select data-m="az" style="flex:1;padding:5px">' + R2.map(function(a){ return '<option value="' + a + '"' + (a === v.az ? ' selected' : '') + '>' + evWind(a) + ' · ' + a + '°</option>'; }).join('') + '</select></label>' +
             '<label style="display:flex;gap:6px;align-items:center">Helling <input data-m="h" type="number" min="5" max="70" step="1" value="' + v.h + '" style="width:70px;padding:5px"> °</label>'; }
-        h += '<button type="button" class="knop" data-m="hoeken" style="padding:7px">✏️ Hoeken aanpassen</button>' +
+        h += '<button type="button" class="knop" data-m="hoeken" style="padding:7px">✥ Verplaatsen / vorm aanpassen</button>' +
           (vl || weg ? '<button type="button" class="knop" data-m="weg" style="padding:7px">' + (weg ? '✓ Terug meetellen' : '✕ Even weglaten') + '</button>' : '') +
           '<button type="button" class="knop" data-m="wis" style="padding:7px;color:#B91C1C">🗑 Vlak verwijderen</button>';
-      } else h += '<div>Hier komen geen panelen (+ ' + nf(EV.obstMarge, 1) + ' m marge).</div><button type="button" class="knop" data-m="hoeken" style="padding:7px">✏️ Hoeken aanpassen</button><button type="button" class="knop" data-m="wis" style="padding:7px;color:#B91C1C">🗑 Obstakel verwijderen</button>';
+      } else h += '<div>Hier komen geen panelen (+ ' + nf(EV.obstMarge, 1) + ' m marge).</div><button type="button" class="knop" data-m="hoeken" style="padding:7px">✥ Verplaatsen / vorm aanpassen</button><button type="button" class="knop" data-m="kopie" style="padding:7px">⧉ Kopie ernaast (bv. volgende koepel)</button><button type="button" class="knop" data-m="wis" style="padding:7px;color:#B91C1C">🗑 Obstakel verwijderen</button>';
       div.innerHTML = h; L.DomEvent.disableClickPropagation(div); div.addEventListener('click', function(e){ e.stopPropagation(); });   // menu wordt vervangen → geen kaartklik
       var pop = L.popup({ closeButton: true, autoPan: true, maxWidth: 280 }).setLatLng(ll || evMidden(v.pts)).setContent(div).openOn(map);
       var opnieuw = function(){ evHerreken(); evBewaar(); evMenu(id, pop.getLatLng()); };
       Array.prototype.forEach.call(div.querySelectorAll('button[data-m]'), function(b){ b.onclick = function(){ var m = b.getAttribute('data-m');
         if (m === 'plat' || m === 'hellend'){ if (v.t === m) return; v.t = m; if (m === 'hellend' && !(v.h > 10)) v.h = 30; opnieuw(); }
         else if (m === 'hoeken') evBewerk(id);
+        else if (m === 'kopie'){ map.closePopup(pop); var c = evMidden(v.pts), Fr = evFrame(c[0], c[1]), P = v.pts.map(function(q){ return Fr.xy(q[0], q[1]); }), h0 = evAs(P), T = evUV(h0), bg = evGrenzen(P.map(function(p){ return T.uv(p[0], p[1]); })), d = (bg.u1 - bg.u0) + 1.5, dx = T.xy(d, 0);
+          var nw = { id: ++TEK_N, k: 'obst', pts: P.map(function(p){ return Fr.ll(p[0] + dx[0], p[1] + dx[1]); }) }; TEK.push(nw); evHerreken(); evBewaar(); evBewerk(nw.id); status('Kopie geplaatst — sleep ✥ naar de juiste plek', 3000); }
         else if (m === 'weg'){ map.closePopup(pop); wisselVlak('e' + v.id); }
         else if (m === 'wis'){ map.closePopup(pop); TEK = TEK.filter(function(x){ return x !== v; }); delete WEG['e' + v.id]; wegBewaar(); evHerreken(); evBewaar(); status(evIsVlak(v) ? 'Vlak verwijderd' : 'Obstakel verwijderd', 2000); } }; });
       var sa = div.querySelector('select[data-m="az"]'); if (sa) sa.onchange = function(){ v.az = +sa.value; opnieuw(); };
