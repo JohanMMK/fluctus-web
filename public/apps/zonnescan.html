@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.28.0  (12-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.28.1  (12-12-2026, Johan)
+     v3.28.1 (12-12-2026, Johan): vergrendeld legplan openen — geen daken ernaast zoeken, geen voorlopige Google-panelen (de kopie blijft tot het legplan klaar is),
+       melding «🔒 Vergrendeld legplan laden…»; een uitgezet gebouw telt ook zonder buren niet mee (bewaarde keuze).
      v3.28.0 (12-12-2026, Johan): TAB FOTO'S — labels als knoppen in twee kolommen (LS- of MS-set volgens de keuze in Flex), tik = camera, foto verkleind
        (± 1800 px) en bij het dossier in de cloud (server ≥ 15.556.0, bezoek-fotos.js); galerij per label; kenplaat transfo (MS) met ⓘ-uitleg, wordt meteen
        gelezen (kVA, uk %, spanningen, schakelgroep, Ik3) voor de EME-bestelling.
@@ -1038,8 +1040,11 @@
     var AANV = null;   // v2.8.2: tekst zolang het resultaat nog aangevuld wordt
     function aanv(t){ AANV = t || null; var el = $('aanv-t'); if (el) el.textContent = t || ''; var b = $('aanv'); if (b) b.style.display = t ? '' : 'none'; status(t ? '⏳ ' + t : ''); }
     var R = null, KEUZE = 0, VIS = { flux:null, rgb:null, mask:null, maand:null }, LAATST = null, WQ = null, dakLaag = null;
+    // v3.28.1: VAST = vergrendeld legplan bij het openen → geen daken ernaast zoeken, geen voorlopige Google-panelen (de kopie blijft staan tot het legplan klaar is)
+    var VAST = false;
+    function vastBij(){ var os = OPEN && OPEN.staat; return !!((EV_MEM && EV_MEM.slot) || (!EV_MEM && os && os.slot && Array.isArray(os.eigen) && os.eigen.length)); }
     function studie(lat, lng){
-      LAATST = [lat, lng];
+      LAATST = [lat, lng]; VAST = vastBij();
       var res = $('res');
       res.innerHTML = '<div class="kaartje"><div class="sub">⏳ Dak zoeken en berekenen… (± 5–10 s)</div></div>';
       VIS = { flux:null, rgb:null, mask:null, maand:null }; AANV = null; LEEG = []; TEK = []; TEK_N = 0; EV_KEY = null; tkStop(true); SCH = {}; INS.prep = null; INS.mc = {}; INS.bezig = {}; INS.fout = {}; INS.off = null; INS.panPx = null; stopSpel();
@@ -1051,7 +1056,7 @@
         if (!j.ok){ if (!limiet(j)) res.innerHTML = '<div class="kaartje"><div class="w">✗ ' + esc(j.melding || j.error || 'Niet gelukt') + '</div></div>'; return; }
         if (!j.gevonden){ res.innerHTML = '<div class="kaartje"><div class="w">' + esc(j.melding || 'Geen dak gevonden op deze plek.') + ' Schuif het vizier op een gebouw.</div></div>'; return; }
         R = j; R.google = { panelen: j.panelen, configs: j.configs, max: j.max }; R.legplan = null; R.kwp_max = j.max.kwp; KEUZE = j.configs.length ? j.configs.length - 1 : -1; gebStart(j);
-        AANV = j.lagen && j.lagen.flux ? 'Dakbeeld laden…' : null;
+        AANV = j.lagen && j.lagen.flux ? (VAST ? '🔒 Vergrendeld legplan laden…' : 'Dakbeeld laden…') : null;
         wegLaden(); zetBasis(); pasToe();
         $('pv-start').classList.add('verborgen'); $('pv-nav').classList.remove('verborgen');
         setTimeout(function(){ map.invalidateSize(); if (j.gebouw.kader){ map.fitBounds(j.gebouw.kader, { maxZoom:20, padding:[16,16] }); } }, 60);
@@ -1061,11 +1066,11 @@
         laadWaarde();
         if (j.lagen && j.lagen.flux){
           Promise.all([haalTif(j.lagen.rgb), haalTif(j.lagen.mask), haalTif(j.lagen.flux)])
-            .then(function(a){ VIS.rgb = a[0]; VIS.mask = a[1]; VIS.flux = a[2]; dakOverlay(); return burenZoeken(); })
-            .then(function(){ aanv('Dakvlakken leggen…'); return new Promise(function(ok){ setTimeout(ok, 30); }); })
-            .then(function(){ terreinGeb(); legAlles(); evLaden(); if (!EV_AUTO){ try { evAuto(); } catch (eA) { console.warn('auto dakvlakken', eA); } EV_AUTO = true; evBewaar(); } combineer(); leegZoeken(); aanv(''); tekenGebouwen(); var y = window.scrollY; toon(); window.scrollTo(0, y); startInstraling(); staatLater(); })
-            .catch(function(e){ aanv(''); var el = $('dak-m'); if (el) el.innerHTML = '<span class="w">Dakbeeld niet geladen: ' + esc(e.message) + '</span>'; });
-        } else { evLaden(); if (TEK.length){ combineer(); toon(); } var el2 = $('dak-m'); if (el2) el2.innerHTML = '<span class="w">' + esc(j.lagen_melding || 'Geen dakbeeld voor dit dak.') + '</span>'; }
+            .then(function(a){ VIS.rgb = a[0]; VIS.mask = a[1]; VIS.flux = a[2]; dakOverlay(); return VAST ? null : burenZoeken(); })   // v3.28.1
+            .then(function(){ aanv(VAST ? '🔒 Vergrendeld legplan laden…' : 'Dakvlakken leggen…'); return new Promise(function(ok){ setTimeout(ok, 30); }); })
+            .then(function(){ terreinGeb(); legAlles(); evLaden(); if (!EV_AUTO){ try { evAuto(); } catch (eA) { console.warn('auto dakvlakken', eA); } EV_AUTO = true; evBewaar(); } VAST = false; combineer(); leegZoeken(); aanv(''); tekenGebouwen(); var y = window.scrollY; toon(); window.scrollTo(0, y); startInstraling(); staatLater(); })
+            .catch(function(e){ VAST = false; aanv(''); var el = $('dak-m'); if (el) el.innerHTML = '<span class="w">Dakbeeld niet geladen: ' + esc(e.message) + '</span>'; });
+        } else { VAST = false; evLaden(); if (TEK.length){ combineer(); toon(); } var el2 = $('dak-m'); if (el2) el2.innerHTML = '<span class="w">' + esc(j.lagen_melding || 'Geen dakbeeld voor dit dak.') + '</span>'; }
       }).catch(function(e){ $('pv-go').disabled = false; res.innerHTML = '<div class="kaartje"><div class="w">✗ ' + esc(e.message) + '</div></div>'; });
     }
     function laadWaarde(){
@@ -1213,7 +1218,8 @@
       return PANEEL_POLY;
     }
     function tekenPanelen(){
-      paneelLaag.clearLayers(); if (typeof panLaag !== 'undefined') panLaag.clearLayers(); if (!R) return;
+      paneelLaag.clearLayers(); if (VAST && PAN){ panTeken(); return; }   // v3.28.1: vergrendeld legplan nog aan het laden → kopie tonen
+      if (typeof panLaag !== 'undefined') panLaag.clearLayers(); if (!R) return;
       var mm = panMinMax();
       panelenKeuze().forEach(function(p){
         // v3.24.2: kleur relatief tot het beste paneel (100 % = geel, 60 % of minder = donker) — kleine verschillen (± 3 %) blijven één tint
@@ -2590,7 +2596,7 @@
         out.push([SK[k], Math.round(mx * 10), Math.round(my * 10), Math.round(Math.max(0, Math.min(1, (rel - 0.6) / 0.4)) * 9)]); });
       var r = { c: [Math.round(c[0] * 1e7) / 1e7, Math.round(c[1] * 1e7) / 1e7], s: S, p: out }; return JSON.stringify(r).length < 30000 ? r : null; }
     function panTeken(){
-      panLaag.clearLayers(); if (!PAN || (R && R.panelen && R.panelen.length)) return;   // met een berekend dak tekent tekenPanelen zelf
+      panLaag.clearLayers(); if (!PAN || (!VAST && R && R.panelen && R.panelen.length)) return;   // met een berekend dak tekent tekenPanelen zelf
       var F = evFrame(PAN.c[0], PAN.c[1]), Poly = paneelPoly();
       PAN.p.forEach(function(q){ var v = PAN.s[q[0]]; if (!v) return; var x = q[1] / 10, y = q[2] / 10, a = [v[0] / 100, v[1] / 100], b = [v[2] / 100, v[3] / 100];
         var H = [[x + a[0] + b[0], y + a[1] + b[1]], [x - a[0] + b[0], y - a[1] + b[1]], [x - a[0] - b[0], y - a[1] - b[1]], [x + a[0] - b[0], y + a[1] - b[1]]].map(function(z){ return F.ll(z[0], z[1]); });
@@ -3093,7 +3099,7 @@
       try { evPanelen(true); var voor = TEK.length; TEK = TEK.filter(function(v){ return !v.auto || (v.n || 0) >= 6; }); nieuw -= voor - TEK.length; } catch (eN) { console.warn('auto filter', eN); }
       return nieuw;
     }
-    function evGebAan(v){ if (!v || !v.geb) return true; var g = GEB.filter(function(x){ return x.naam === v.geb; })[0]; return !g || !!g.aan; }
+    function evGebAan(v){ if (!v || !v.geb) return true; var g = GEB.filter(function(x){ return x.naam === v.geb; })[0]; if (g) return !!g.aan; var os = OPEN && OPEN.staat; return !(os && os.geb && os.geb[v.geb] === 0); }   // v3.28.1: gebouw niet geladen → bewaarde keuze
     function evOpnieuwAuto(){ TEK = TEK.filter(function(v){ return !v.auto; }); var n = evAuto(); EV_AUTO = true; evHerreken(); evBewaar(); status(n + ' dakvlakken opnieuw uit Google gelegd', 2500); }
     // ---- v3.24.0 TERREIN — de adviseur bakent eerst de site af (samen met de klant); enkel daken daarbinnen tellen
     //   Het terrein bepaalt ook het beeld dat bij Google opgevraagd wordt (kader + 10 m). Gebouwen buiten het terrein vallen weg,
