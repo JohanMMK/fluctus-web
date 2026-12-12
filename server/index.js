@@ -189,9 +189,9 @@ if (fs.existsSync(DIST)) {
     const m = await appMerk(code);
     if (!m) return res.redirect(302, '/apps/zonnescan.html');
     const naam = escH(m.naam), kort = escH(m.kort || m.naam), kleur = /^#[0-9a-fA-F]{6}$/.test(m.kleur || '') ? m.kleur : '#1F3864';
-    const merk = JSON.stringify({ code, naam: m.naam, kort: m.kort, kleur, logo: !!m.logo, ts: m.ts }).replace(/</g, '\\u003c');
+    const merk = JSON.stringify({ code, naam: m.naam, kort: m.kort, kleur, logo: !!m.logo, ts: m.ts, partner: !!m.partner }).replace(/</g, '\\u003c');   // 12-12: partner-app (contract-merk)
     let h = fs.readFileSync(f, 'utf8');
-    h = h.replace('<title>Zonnescan</title>', `<title>${naam}</title><link rel="manifest" href="/app/${code}/manifest.webmanifest"><link rel="apple-touch-icon" href="/app/${code}/icon-180.png">`
+    h = h.replace(/<title>[^<]*<\/title>/, `<title>${naam}</title><link rel="manifest" href="/app/${code}/manifest.webmanifest"><link rel="apple-touch-icon" href="/app/${code}/icon-180.png">`
       + `<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="${kort}"><meta name="apple-mobile-web-app-status-bar-style" content="default">`
       + `<script>window.__MERK=${merk};</script>`)
       .replace('<meta name="theme-color" content="#1F3864">', `<meta name="theme-color" content="${kleur}">`)
