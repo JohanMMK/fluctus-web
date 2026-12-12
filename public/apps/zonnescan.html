@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.24.2  (12-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.24.3  (12-12-2026, Johan)
+     v3.24.3 (12-12-2026, Johan): hellend — eerste rij altijd tegen de goot (onderste dakrand), raster bouwt naar boven; een getekend vlak
+       heeft voorrang: een automatisch vlak legt geen panelen in een getekend vlak (geen dubbele lagen).
      v3.24.2 (12-12-2026, Johan): kleur van een paneel relatief tot het beste paneel (± 3 % verschil = zelfde tint, niet meer paars ↔ geel);
        gelijke dunne rasterlijnen; Google-stroken van één dakvlak (zelfde gebouw, richting ± 15°, helling ± 6°) worden één dakvlak, goot tot nok.
      v3.24.1 (12-12-2026, Johan): KAART OPGERUIMD — geen gestippelde gebouwkaders, geen gestippelde weggelaten panelen (weggelaten vlak = grijze
@@ -2340,8 +2342,10 @@
         return C; };
       var an = cx.anker && cx.anker.c != null ? cx.anker : null, C = null;
       var SP = [0, 0.15, 0.3];
-      if (an) C = raster(an.c, an.ou, an.ov);
-      else { var bn = -1; for (var i = 0; i < 4; i++) SP.forEach(function(ou){ SP.forEach(function(ov){ var Ci = raster(i, ou, ov), n = Ci.filter(function(x){ return x.ok; }).length; if (n > bn){ bn = n; C = Ci; an = { c: i, ou: ou, ov: ov }; } }); }); }
+      // v3.24.3: de eerste rij ligt altijd tegen de goot (onderste dakrand) — v wijst naar koers h0 + 90°; wijst die naar beneden (azimut), dan ligt de goot aan v-max
+      var gootHoog = Math.cos(h0 + Math.PI / 2 - (+az || 180) * D2R) > 0, toegelaten = function(i){ return combos[i][1] === (gootHoog ? -1 : 1); };
+      if (an && an.g) C = raster(an.c, an.ou, an.ov);
+      else { var bn = -1; for (var i = 0; i < 4; i++){ if (!toegelaten(i)) continue; SP.forEach(function(ou){ SP.forEach(function(ov){ var Ci = raster(i, ou, ov), n = Ci.filter(function(x){ return x.ok; }).length; if (n > bn){ bn = n; C = Ci; an = { c: i, ou: ou, ov: ov, g: 1 }; } }); }); } }
       var sl = function(x){ return x.k + '_' + x.m; }, cel = [], geest = [], hier = {};
       C.forEach(function(x){ var s = sl(x); if ((x.ok && !uit[s]) || bij[s]){ cel.push([x.u, x.v, s]); hier[s] = 1; } });
       C.forEach(function(x){ var s = sl(x); if (hier[s] || (!x.in && !uit[s])) return; if (uit[s] || hier[x.k + '_' + (x.m - 1)] || hier[x.k + '_' + (x.m + 1)] || hier[(x.k - 1) + '_' + x.m] || hier[(x.k + 1) + '_' + x.m]) geest.push([x.u, x.v, s]); });
@@ -2369,6 +2373,8 @@
     function evPanelen(alle){
       var uit = []; if (!R || !TEK.length) return uit;
       var cx = evCtx(), ob = TEK.filter(evIsObst);
+      var hand = TEK.filter(function(v){ return evIsVlak(v) && !v.auto && v.pts && v.pts.length >= 3 && !WEG['e' + v.id] && (alle || evGebAan(v)); });   // v3.24.3: getekend wint van automatisch
+      var inHand = function(la, lo){ if (!hand.length) return false; var Fr0 = evFrame(la, lo); return hand.some(function(h){ return evIn(h.pts.map(function(q){ return Fr0.xy(q[0], q[1]); }), 0, 0); }); };
       TEK.filter(evIsVlak).forEach(function(v){
         v.n = 0; v.kwh = 0; v.geschat = false; if (!v.pts || v.pts.length < 3 || (!alle && !evGebAan(v))) return;   // v3.23.0: gebouw uit → vlak telt niet
         var c = evMidden(v.pts), Fr = evFrame(c[0], c[1]), Pxy = v.pts.map(function(q){ return Fr.xy(q[0], q[1]); });
@@ -2383,12 +2389,14 @@
             var w = r.T.xy(pr[0], pr[1]), o = r.T.xy(pr[0], pr[2]), fw = opt.flux ? opt.flux(w[0], w[1]) : -1, fo = opt.flux ? opt.flux(o[0], o[1]) : -1, kwh;
             if (fw > 0 && fo > 0) kwh = (fw + fo) / 2 * cx.kW * cx.calP * OW.factor; else { kwh = cx.specPlat * cx.kW * OW.factor; v.geschat = true; }
             kwh = Math.round(kwh * 10) / 10;
-            var mid = Fr.ll((w[0] + o[0]) / 2, (w[1] + o[1]) / 2); if (!inTerrein(mid[0], mid[1])) return;   // v3.24.0
+            var mid = Fr.ll((w[0] + o[0]) / 2, (w[1] + o[1]) / 2); if (!inTerrein(mid[0], mid[1]) || (v.auto && (inHand(mid[0], mid[1]) || inHand.apply(null, Fr.ll(w[0], w[1])) || inHand.apply(null, Fr.ll(o[0], o[1]))))) return;   // v3.24.0 / 3.24.3
             [w, o].forEach(function(xy, s){ var ll = Fr.ll(xy[0], xy[1]); uit.push([Math.round(ll[0] * 1e7) / 1e7, Math.round(ll[1] * 1e7) / 1e7, 0, 'ow', kwh, r.rho, r.a, r.hb, basis + k, 'e' + v.id, s ? 'O' : 'W', null, v.id, pr[3]]); v.n++; v.kwh += kwh; }); });
         } else {
           var h = evLegHellend(Pxy, OBxy, v.az, v.h, opt), si = evSeg(v); v.anker = h.anker;
           v.geest = h.geest.slice(0, 400).map(function(g){ return llR(h.T.xy(g[0], g[1])).concat([g[2]]); });
           h.cel.forEach(function(ce){ var xy = h.T.xy(ce[0], ce[1]), ll = Fr.ll(xy[0], xy[1]), f = opt.flux ? opt.flux(xy[0], xy[1]) : -1, kwh; if (!inTerrein(ll[0], ll[1])) return;   // v3.24.0
+            if (v.auto && hand.length){ var hu = h.T.xy(ce[0] + 0.55, ce[1]), hd = h.T.xy(ce[0] - 0.55, ce[1]), hv = h.T.xy(ce[0], ce[1] + 0.8), hw = h.T.xy(ce[0], ce[1] - 0.8);
+              if (inHand(ll[0], ll[1]) || [hu, hd, hv, hw].some(function(q){ var z = Fr.ll(q[0], q[1]); return inHand(z[0], z[1]); })) return; }   // v3.24.3
             if (f > 0) kwh = f * cx.kW * cx.calH; else { kwh = cx.base * evRel(v.az, v.h) * cx.kW; v.geschat = true; }
             kwh = Math.round(kwh * 10) / 10;
             uit.push([Math.round(ll[0] * 1e7) / 1e7, Math.round(ll[1] * 1e7) / 1e7, h.staand, si, kwh, Math.round(h.delta * 1e5) / 1e5, 0, 0, null, null, null, null, v.id, ce[2]]); v.n++; v.kwh += kwh; });
@@ -2455,7 +2463,7 @@
       (L2 || []).forEach(function(o){ if (!o || !Array.isArray(o.pts) || o.pts.length < 3 || (o.k !== 'vlak' && o.k !== 'obst')) return;
         var v = { id: +o.id || (TEK_N + 1), k: o.k, pts: o.pts.map(function(q){ return [+q[0], +q[1]]; }) }; if (o.auto){ v.auto = true; v.geb = o.geb || null; }
         if (v.k === 'vlak'){ v.t = o.t === 'hellend' ? 'hellend' : 'plat'; v.az = +o.az || 180; v.h = Math.max(5, Math.min(70, +o.h || 30));
-          if (o.anker && o.anker.c != null) v.anker = { c: +o.anker.c, mr: o.anker.mr != null ? +o.anker.mr : undefined, ou: +o.anker.ou || 0, ov: +o.anker.ov || 0 }; v.uit = {}; v.bij = {};
+          if (o.anker && o.anker.c != null) v.anker = { c: +o.anker.c, mr: o.anker.mr != null ? +o.anker.mr : undefined, ou: +o.anker.ou || 0, ov: +o.anker.ov || 0, g: o.anker.g ? 1 : undefined }; v.uit = {}; v.bij = {};
           (o.uit || []).forEach(function(k){ v.uit[k] = 1; }); (o.bij || []).forEach(function(k){ v.bij[k] = 1; }); }
         TEK.push(v); TEK_N = Math.max(TEK_N, v.id); });
     }
