@@ -1,6 +1,12 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.22.0  (12-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.23.0  (12-12-2026, Johan)
+     v3.23.0 (12-12-2026, Johan): ÉÉN METHODE — elk dakvlak van Google wordt automatisch een eigen dakvlak (dakmasker verdeeld per vlak vanuit
+       de Google-panelen en de vlakmiddens, groei stopt aan een nok/kil = sprong in de instraling > 18 %, contour → vereenvoudigd → rechtgetrokken).
+       Platte stukken van een gebouw = één vlak (oost-west liggend); hellend = per vlak (staand). Vlakken zonder Google-panelen (noord) blijven
+       leeg. Alles met de nieuwe opvulling (vast raster, speling 0–0,4 m) en dezelfde tools; ＋ zone = eigen vlak; «↻ Dakvlakken opnieuw uit
+       Google». Getekende randen worden rechtgetrokken. Oude opvulcode weg (legplanOW, berekenUitlijning, hellendUitlijnen, uitstulpingen,
+       rechthoeken, randRichting). Google-ligging blijft enkel voorlopig (vóór het dakbeeld) of zonder dakbeeld. Lead Generator/EC-dakscan ongewijzigd.
      v3.22.0 (12-12-2026, Johan): PANELEN AANPASSEN + VAST RASTER — «▦ Panelen aanpassen» per eigen vlak: tik op een paneel (paar) = weg
        of terug, ＋ naast een rij = erbij (schaalt met de zoom), «✂ Lijn» = alles wat de lijn raakt weg (bv. een lichtstraat), ↺ = herstel.
        Het raster van een vlak ligt vast (anker bewaard): een obstakel of aanpassing verschuift niets meer. Obstakels: echte
@@ -815,7 +821,7 @@
     function staatNu(){
       if (!BEZOEK || !LOC) return null;
       var geb = {}; GEB.forEach(function(g){ if (!g.manueel) geb[g.naam] = g.aan ? 1 : 0; });
-      return { lat: LOC.lat, lng: LOC.lng, zicht: LOC.zicht, adres: ADRES || '', vloot: VLOOT.n, venster: VLOOT.v, logistiek: VLOOT.logistiek, weg: WEG, geb: geb, eigen: evSer(),
+      return { lat: LOC.lat, lng: LOC.lng, zicht: LOC.zicht, adres: ADRES || '', vloot: VLOOT.n, venster: VLOOT.v, logistiek: VLOOT.logistiek, weg: WEG, geb: geb, eigen: evSer(), eigen_auto: EV_AUTO ? 1 : 0,
         kwp: R ? Math.round(keuze().kwp * 10) / 10 : null, mwh: R ? Math.round(keuze().mwh * 10) / 10 : null, scan: !!R, net: NET, net_keuze: NET_KEUZE, cab: CAB, flex: FLEX, fb: FB.man };   // v3.16.0: fb = manuele waarden tab Factuur   // v3.9.0: flex = piek LS/MS + cabine   // v3.2.0: LS/MS + cabine
     }
     // ------------------------------------------------------------ v3.11.0 BEDRIJF & CONTACT (tab Locatie)
@@ -983,8 +989,8 @@
         if (j.lagen && j.lagen.flux){
           Promise.all([haalTif(j.lagen.rgb), haalTif(j.lagen.mask), haalTif(j.lagen.flux)])
             .then(function(a){ VIS.rgb = a[0]; VIS.mask = a[1]; VIS.flux = a[2]; dakOverlay(); return burenZoeken(); })
-            .then(function(){ leegZoeken(); aanv('Panelen uitlijnen…'); return new Promise(function(ok){ setTimeout(ok, 30); }); })
-            .then(function(){ legAlles(); evLaden(); if (TEK.length) combineer(); aanv(''); tekenGebouwen(); var y = window.scrollY; toon(); window.scrollTo(0, y); startInstraling(); staatLater(); })
+            .then(function(){ aanv('Dakvlakken leggen…'); return new Promise(function(ok){ setTimeout(ok, 30); }); })
+            .then(function(){ legAlles(); evLaden(); if (!EV_AUTO){ try { evAuto(); } catch (eA) { console.warn('auto dakvlakken', eA); } EV_AUTO = true; evBewaar(); } combineer(); leegZoeken(); aanv(''); tekenGebouwen(); var y = window.scrollY; toon(); window.scrollTo(0, y); startInstraling(); staatLater(); })
             .catch(function(e){ aanv(''); var el = $('dak-m'); if (el) el.innerHTML = '<span class="w">Dakbeeld niet geladen: ' + esc(e.message) + '</span>'; });
         } else { evLaden(); if (TEK.length){ combineer(); toon(); } var el2 = $('dak-m'); if (el2) el2.innerHTML = '<span class="w">' + esc(j.lagen_melding || 'Geen dakbeeld voor dit dak.') + '</span>'; }
       }).catch(function(e){ $('pv-go').disabled = false; res.innerHTML = '<div class="kaartje"><div class="w">✗ ' + esc(e.message) + '</div></div>'; });
@@ -1022,8 +1028,8 @@
             ['Productie (MWh/jaar)', 'Jaarinstraling van Google op elk paneel (dakbeeld van ' + esc(g.beeld || '–') + ', met schaduw van bomen en gebouwen) × ' + nf((R.ac_factor || 0.85) * 100) + ' % (omvormer, kabels, temperatuur: ± AC). Zonnigste panelen eerst.'],
             ['Specifiek (kWh/kWp)', 'Productie ÷ vermogen: hoeveel één kWp op dit dak per jaar oplevert. Hoe hoger, hoe beter het dak.'],
             j.configs.length > 1 ? ['Schuif «Panelen»', 'Minder panelen = enkel de beste plekken. De waarde, het laden en de conclusie rekenen met de gekozen panelen.'] : null,
-            ['Legplan', j.legplan ? ('Plat dak: oost-west 10° liggend in rechte rijen van volle paren, 1 m van de dakrand. Hellend dak: staand (portret) in rechthoekige blokken evenwijdig met de dakrand, nooit meer panelen dan Google op dat vlak legde (+ 5 %). Maximum ' + nf(j.max.panelen) + ' panelen (' + nf(j.max.kwp, 0) + ' kWp).')
-              : (j.lagen ? 'Voorlopig de ligging van Google; het legplan volgt zodra het dakbeeld geladen is.' : 'Ligging van Google (geen dakbeeld voor dit dak).')],
+            ['Legplan', TEK.some(evIsVlak) ? ('Per dakvlak: elk dakvlak van Google wordt een eigen vlak (vorm uit het dakbeeld). Plat: oost-west 10° liggend in volle paren, 1 m van de dakrand, looppad om de 5 paren. Hellend: staand (portret) langs de goot, 0,5 m van de rand. Rechte rijen vanaf de dakrand, vast raster. Tik een vlak om de vorm, plat/hellend of de panelen aan te passen. Maximum ' + nf(j.max.panelen) + ' panelen (' + nf(j.max.kwp, 0) + ' kWp).')
+              : (j.lagen ? 'Voorlopig de ligging van Google; de dakvlakken volgen zodra het dakbeeld geladen is.' : 'Ligging van Google (geen dakbeeld voor dit dak).')],
             gebAan().length > 1 ? ['Gebouwen', gebAan().length + ' gebouwen tellen mee (± ' + nf(siteM2()) + ' m² dak), elk met een eigen legplan.'] : null,
             TEK.some(evIsVlak) ? ['Eigen dakvlakken', 'Getekend op de luchtfoto. Plat: oost-west 10° in volle paren, ' + nf(EV.randPlat, 1) + ' m van de dakrand; hellend: staand (portret) langs de goot, ' + nf(EV.randHellend, 1) + ' m van de rand. Rijen vertrekken vanaf de dakrand. Een eigen vlak vervangt de panelen van Google op die plek; obstakels krijgen ' + nf(EV.obstMarge, 1) + ' m marge. Opbrengst = instraling van Google op die plek; buiten het dakbeeld een raming uit richting en helling.'] : null ])) + lijstenHtml() + evHtml() + '</div>' +
         '<div class="kaartje"><h2>Waarde bij 100 % injectie</h2>' +
@@ -2088,6 +2094,7 @@
           for (var q = 0; q < qe; q++){ var ii = Q[q], ddx = ii % W - cx, ddy = ((ii / W) | 0) - cy, dd = ddx * ddx + ddy * ddy; if (dd < bd){ bd = dd; best = ii; } }
           var pt = naarLL(best % W + 0.5, ((best / W) | 0) + 0.5);
           if (Z && !(pt[0] >= Z.s && pt[0] <= Z.n && pt[1] >= Z.w && pt[1] <= Z.e)) continue;
+          if (TEK.some(function(v){ if (!evIsVlak(v)) return false; var Fr = evFrame(pt[0], pt[1]); return evIn(v.pts.map(function(q){ return Fr.xy(q[0], q[1]); }), 0, 0); })) continue;   // v3.23.0
           LEEG.push({ m2: m2, p: pt, pix: Q.slice(0, qe), naarLL: naarLL });   // v2.12.0: pixels voor manueel toevoegen
         }
         LEEG.sort(function(u, v){ return v.m2 - u.m2; });
@@ -2096,34 +2103,13 @@
     function leegM2(){ return LEEG.reduce(function(t, x){ return t + x.m2; }, 0); }
     // v2.12.0: ZONE MANUEEL TOEVOEGEN — eigen plat dakvlak uit het dakmasker + instraling, als extra «gebouw» (legplan zoals de rest)
     var ZONE_N = 0;
-    function leegToevoegen(li){
-      var x = LEEG[li], M = VIS.mask, F = VIS.flux; if (!x || !M || !F || !R) return;
+    function leegToevoegen(li){   // v3.23.0: dakzone zonder voorstel → eigen dakvlak (plat, zelfde opvulling); vorm aanpassen kan nadien
+      var x = LEEG[li], M = VIS.mask; if (!x || !M || !R) return;
       try {
-        var W = M.w, H = M.h, fx = F.ras[0], kW = R.gebouw.paneel_w / 1000, in_ = new Uint8Array(W * H);
-        for (var k = 0; k < x.pix.length; k++) in_[x.pix[k]] = 1;
-        var fluxLL = function(la, lo){ var q = F.px(la, lo), xf = Math.floor(q[0]), yf = Math.floor(q[1]); return (xf < 0 || yf < 0 || xf >= F.w || yf >= F.h) ? 0 : +fx[yf * F.w + xf] || 0; };
-        // ijkfactor: opbrengst Google-paneel ↔ instraling × kWp op deze site (platte vlakken)
-        var ijk = []; GEB.forEach(function(g){ g.gp.forEach(function(p){ var sg = R.segmenten[p[3]]; if (!sg || sg.helling > 10) return; var f = fluxLL(p[0], p[1]); if (f > 100) ijk.push(p[4] / (f * kW)); }); });
-        ijk.sort(function(a, b){ return a - b; }); var cal = ijk.length ? ijk[Math.floor(ijk.length / 2)] : 0.9;
-        var fl = []; for (var k2 = 0; k2 < x.pix.length; k2 += 3){ var i2 = x.pix[k2], ll2 = x.naarLL(i2 % W + 0.5, ((i2 / W) | 0) + 0.5), f2 = fluxLL(ll2[0], ll2[1]); if (f2 > 0) fl.push(f2); }
-        fl.sort(function(a, b){ return a - b; }); var fMed = fl.length ? fl[Math.floor(fl.length / 2)] : 0; if (!(fMed > 0)){ status('Geen instraling gekend voor deze zone', 3000); return; }
-        var st = Math.max(1, Math.round(1.0 / Math.abs(M.rx))), seg = R.segmenten.length, gp = [], s0 = Infinity, w0 = Infinity, n0 = -Infinity, e0 = -Infinity, som = 0;
-        for (var k3 = 0; k3 < x.pix.length; k3++){ var i3 = x.pix[k3], xx = i3 % W, yy = (i3 / W) | 0; if (xx % st || yy % st) continue;
-          if (!(xx >= st && yy >= st && xx < W - st && yy < H - st && in_[i3 - st] && in_[i3 + st] && in_[i3 - st * W] && in_[i3 + st * W])) continue;   // binnenin de zone
-          var ll = x.naarLL(xx + 0.5, yy + 0.5), f = fluxLL(ll[0], ll[1]); if (f < 0.75 * fMed) continue;   // obstakel of schaduw
-          var kwh = Math.round(f * kW * cal * 10) / 10; som += kwh;
-          gp.push([Math.round(ll[0] * 1e7) / 1e7, Math.round(ll[1] * 1e7) / 1e7, 0, seg, kwh]);
-          s0 = Math.min(s0, ll[0]); n0 = Math.max(n0, ll[0]); w0 = Math.min(w0, ll[1]); e0 = Math.max(e0, ll[1]); }
-        if (gp.length < 6){ status('Te weinig bruikbaar dak in deze zone', 3000); return; }
-        R.segmenten.push({ azimut: 180, helling: 0, manueel: true });
-        gp.sort(function(a, b){ return b[4] - a[4]; });
-        var cf = [], acc = 0, stp = Math.max(1, Math.round(gp.length / 60)); gp.forEach(function(p, i){ acc += p[4]; if ((i + 1) % stp === 0 || i === gp.length - 1) cf.push([i + 1, Math.round(acc)]); });
-        ZONE_N++;
-        GEB.push({ naam: 'zone-' + ZONE_N + '-' + Math.round(x.p[0] * 1e5) + '-' + Math.round(x.p[1] * 1e5), zone: ZONE_N, hoofd: false, aan: true, manueel: true, kader: [[s0, w0], [n0, e0]], centrum: x.p, dak_m2: Math.round(x.m2),
-          gp: gp, configs: cf, max: { panelen: gp.length, kwp: Math.round(gp.length * R.gebouw.paneel_w / 100) / 10, mwh_jaar: Math.round(som * (R.ac_factor || 0.85) / 100) / 10 }, leg: null });
-        legAlles(); leegZoeken(); tekenGebouwen();
-        var y = window.scrollY; toon(); window.scrollTo(0, y); try { if (INS.prep){ INS.panPx = null; tekenInstraling(); } } catch (eI) {}
-        var g2 = GEB[GEB.length - 1]; status('Zone toegevoegd: ' + nf(g2.kwp || 0, 0) + ' kWp — ' + nf(R.max.kwp, 0) + ' kWp in totaal', 3000);
+        var pts = evPolyUitPix(x.pix, M, x.naarLL || evPxLL(M)); if (!pts){ status('Deze zone kon niet omgezet worden', 3000); return; }
+        var v = { id: ++TEK_N, k: 'vlak', pts: pts }; evStandaard(v); v.t = 'plat'; TEK.push(v);
+        leegZoeken(); tekenGebouwen(); evHerreken(); evBewaar();
+        status(evNaam(v) + ': ' + nf(v.n || 0) + ' panelen — tik het vlak om plat/hellend of de vorm aan te passen', 3500);
       } catch (e) { console.warn('zone', e); status('Zone toevoegen lukte niet', 3000); }
     }
     function gebZonderGegevens(){
@@ -2151,164 +2137,16 @@
       if (GEB[0] && keus[GEB[0].naam] === 0 && GEB.some(function(g){ return !g.hoofd && g.aan; })) GEB[0].aan = false;   // v2.8.3
     }
     // per gebouw een eigen legplan (eigen rijrichting); daarna tellen de gebouwen die aan staan samen
+    // v3.23.0: per gebouw de Google-ligging als voorlopig resultaat; het echte legplan komt van de (automatische) dakvlakken
     function legAlles(){
       var bew = R.gebouw;
       GEB.forEach(function(g, gi){
-        R.google = { panelen: g.gp, configs: g.configs, max: g.max }; R.panelen = g.gp.slice(); R.legplan = null;
-        var ok = false; if (VIS.mask && VIS.flux){ try { berekenUitlijning(); ok = !!legplanOW(); } catch (e) { console.warn('legplan', e); ok = false; } }
-        var P = ok ? R.panelen : g.gp;
-        try { P = hellendUitlijnen(P, g.gp); } catch (eH) { console.warn('uitlijnen', eH); }   // v2.7.0
-        try { P = owUitstulpingen(P); } catch (eU) { console.warn('uitstulpingen', eU); }   // v2.8.0
-        g.legTekst = ok && R.legplan ? R.legplan.tekst : null;
-        g.leg = P.map(function(p){ var q = p.slice(); if (q[8] != null) q[8] = gi * 100000 + q[8]; q[11] = gi; return q; });
+        g.legTekst = null;
+        g.leg = g.gp.map(function(p){ var q = p.slice(); q[11] = gi; return q; });
         g.n = g.leg.length; g.kwp = Math.round(g.n * bew.paneel_w / 100) / 10;
         g.mwh = Math.round(g.leg.reduce(function(s, p){ return s + (+p[4] || 0); }, 0) * R.ac_factor / 100) / 10;
       });
       combineer();
-    }
-    // v2.7.0: HELLENDE DAKVLAKKEN UITLIJNEN — per dakvlak een raster langs de goot (u) en de helling (v), binnen de zone waar Google
-    //   panelen legde (obstakels/schaduw vermeden), sinds v3.20.0 altijd staand (portret); nooit meer panelen dan Google daar legde (+5 %).
-    // v2.7.3: richting van de dakranden rond een groep panelen (dakmasker, zelfde methode als het platte legplan) → ware koers (rad) mod 90°
-    function randRichting(L){
-      var M = VIS.mask; if (!M || !L.length) return null;
-      var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, pad = 4 / Math.abs(M.rx);
-      L.forEach(function(p){ var q = M.px(p[0], p[1]); if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; });
-      x0 = Math.max(1, Math.floor(x0 - pad)); y0 = Math.max(1, Math.floor(y0 - pad)); x1 = Math.min(M.w - 2, Math.ceil(x1 + pad)); y1 = Math.min(M.h - 2, Math.ceil(y1 + pad));
-      var m = M.ras[0], W = M.w, bw = x1 - x0 + 1, bh = y1 - y0 + 1; if (bw < 8 || bh < 8) return null;
-      var A = new Float32Array(bw * bh), B = new Float32Array(bw * bh), C2 = 0, S = 0, n = 0;
-      for (var yy = 0; yy < bh; yy++) for (var xx = 0; xx < bw; xx++) A[yy * bw + xx] = m[(y0 + yy) * W + x0 + xx] > 0 ? 1 : 0;
-      var box = function(src, dst){ var r = 2, xx2, yy2, k, t;
-        for (yy2 = 0; yy2 < bh; yy2++) for (xx2 = 0; xx2 < bw; xx2++){ t = 0; for (k = -r; k <= r; k++) t += src[yy2 * bw + Math.min(bw - 1, Math.max(0, xx2 + k))]; dst[yy2 * bw + xx2] = t / (2 * r + 1); }
-        for (xx2 = 0; xx2 < bw; xx2++) for (yy2 = 0; yy2 < bh; yy2++){ t = 0; for (k = -r; k <= r; k++) t += dst[Math.min(bh - 1, Math.max(0, yy2 + k)) * bw + xx2]; src[yy2 * bw + xx2] = t / (2 * r + 1); } };
-      box(A, B); box(A, B);
-      for (var y = 1; y < bh - 1; y++) for (var x = 1; x < bw - 1; x++){ var i = y * bw + x;
-        var gx = (A[i - bw + 1] + 2 * A[i + 1] + A[i + bw + 1]) - (A[i - bw - 1] + 2 * A[i - 1] + A[i + bw - 1]);
-        var gy = (A[i + bw - 1] + 2 * A[i + bw] + A[i + bw + 1]) - (A[i - bw - 1] + 2 * A[i - bw] + A[i - bw + 1]);
-        var gg = Math.sqrt(gx * gx + gy * gy); if (gg < 0.2) continue; var h = Math.atan2(gx, -gy); C2 += gg * Math.cos(4 * h); S += gg * Math.sin(4 * h); n += gg; }
-      if (n < 20 || Math.sqrt(C2 * C2 + S * S) / n < 0.25) return null;
-      var c0 = L[0], a1 = M.proj(c0[0], c0[1]), a2 = M.proj(c0[0] + 1e-4, c0[1]);
-      return Math.atan2(S, C2) / 4 - Math.atan2(a2[0] - a1[0], a2[1] - a1[1]);
-    }
-    // v2.8.0: UITSTULPINGEN — een rij-uiteinde dat verder uitsteekt dan BEIDE buurrijen (of de enige buurrij) wordt ingekort,
-    //   max. 2 stappen per kant; een trap (ene buur langer, andere korter) blijft. items: [{u, v}], stap langs de rij, rijafstand.
-    function zonderUitstulpingen(items, stapU, rijTol){
-      if (items.length < 6) return items;
-      var rijen = [], sorted = items.slice().sort(function(a, b){ return a.v - b.v; });
-      sorted.forEach(function(it){ var r = rijen.length ? rijen[rijen.length - 1] : null; if (r && Math.abs(it.v - r.v) < rijTol) r.L.push(it); else rijen.push({ v: it.v, L: [it] }); });
-      rijen.forEach(function(r){ r.L.sort(function(a, b){ return a.u - b.u; }); });
-      var heeft = function(r, u){ return r && r.L.some(function(x){ return !x.weg && Math.abs(x.u - u) < stapU * 0.6; }); };
-      var buur = function(i, d){ var r = rijen[i + d]; return (r && Math.abs(r.v - rijen[i].v) < rijTol * 6) ? r : null; };
-      rijen.forEach(function(r, i){
-        var bo = buur(i, -1), on = buur(i, 1); if (!bo && !on) return;
-        var runs = [], cur = [];
-        r.L.forEach(function(x){ if (cur.length && x.u - cur[cur.length - 1].u > stapU * 1.5){ runs.push(cur); cur = []; } cur.push(x); }); if (cur.length) runs.push(cur);
-        runs.forEach(function(run){
-          [0, 1].forEach(function(kant){
-            for (var n = 0; n < 2 && run.filter(function(x){ return !x.weg; }).length >= 6; n++){   // v2.8.1: korte rijen (kleine daken) niet inkorten
-              var vrij = run.filter(function(x){ return !x.weg; }), e = kant ? vrij[vrij.length - 1] : vrij[0];
-              if (heeft(bo, e.u) || heeft(on, e.u)) break;
-              e.weg = true; }
-          }); });
-      });
-      return items.filter(function(x){ return !x.weg; });
-    }
-    function owUitstulpingen(P){   // oost-west: per paar (W + O)
-      var ow = P.filter(function(p){ return p[3] === 'ow' && p[8] != null; }); if (ow.length < 12) return P;
-      var paren = {}; ow.forEach(function(p){ (paren[p[8]] = paren[p[8]] || []).push(p); });
-      var rho = ow[0][5] || 0, la0 = ow[0][0], kk = 111320 * Math.cos(la0 * D2R);
-      var items = Object.keys(paren).map(function(k){ var L = paren[k], la = 0, lo = 0; L.forEach(function(p){ la += p[0]; lo += p[1]; }); la /= L.length; lo /= L.length;
-        var N = (la - la0) * 111320, E = (lo - ow[0][1]) * kk; return { u: E * Math.sin(rho) + N * Math.cos(rho), v: E * Math.cos(rho) - N * Math.sin(rho), k: k }; });
-      var stap = R.gebouw.paneel_h_m + 0.02, hou = {};
-      zonderUitstulpingen(items, stap, 0.6).forEach(function(x){ hou[x.k] = 1; });
-      return P.filter(function(p){ return p[3] !== 'ow' || p[8] == null || hou[p[8]]; });
-    }
-    // v2.11.0: RECHTHOEKEN — uit een bezettingsrooster (rijen × kolommen) greedy de grootste rechthoeken: max. 4, elk ≥ 4 panelen en
-    //   ≥ 20 % van de grootste; een extra blok is ≥ 2 × 2 (≥ 6) of een volle rij. Blijft er < 70 % over, dan mogen kleinere mee tot 70 %.
-    function rechthoeken(occ, NR, NC, n0){
-      var o = occ.slice(), uit = [], h = new Int32Array(NC);
-      var maxR = function(){ var b = { a: 0 }; h.fill(0);
-        for (var r = 0; r < NR; r++){ for (var c = 0; c < NC; c++) h[c] = o[r * NC + c] ? h[c] + 1 : 0;
-          var st = []; for (var c2 = 0; c2 <= NC; c2++){ var hh = c2 < NC ? h[c2] : 0, start = c2;
-            while (st.length && st[st.length - 1][1] >= hh){ var t = st.pop(), A = t[1] * (c2 - t[0]); if (A > b.a) b = { a: A, r1: r, r0: r - t[1] + 1, c0: t[0], c1: c2 - 1 }; start = t[0]; }
-            st.push([start, hh]); } }
-        return b; };
-      var neem = function(b){ for (var r = b.r0; r <= b.r1; r++) for (var c = b.c0; c <= b.c1; c++){ o[r * NC + c] = 0; uit.push(r * NC + c); } };
-      var eerste = 0, n = 0;
-      var kol0 = 0;
-      while (n < 4){ var b = maxR(); if (!b.a) break;
-        if (n){ var nr = b.r1 - b.r0 + 1, nc = b.c1 - b.c0 + 1;   // een extra blok: echt blok (≥ 2 × 2) of een volle rij; geen trapje
-          if (b.a < 0.2 * eerste || !((nr >= 2 && nc >= 2 && b.a >= 6) || nc >= 0.8 * kol0)) break; }
-        else { eerste = b.a; kol0 = b.c1 - b.c0 + 1; }
-        neem(b); n++; }
-      while (uit.length < 0.7 * n0){ var b2 = maxR(); if (b2.a < 2) break; neem(b2); }
-      return uit;
-    }
-    function hellendUitlijnen(P, gp){
-      var g = R.gebouw, uit = [], groep = {};
-      P.forEach(function(p){ if (p[3] === 'ow' || !R.segmenten[p[3]] || R.segmenten[p[3]].helling <= 10){ uit.push(p); return; } (groep[p[3]] = groep[p[3]] || []).push(p); });
-      Object.keys(groep).forEach(function(sk){
-        var L2 = groep[sk], seg = R.segmenten[+sk], az0 = (+seg.azimut || 180) * D2R;
-        var bron = gp.filter(function(q){ return String(q[3]) === sk; }); if (bron.length < 2){ uit = uit.concat(L2); return; }
-        var rr = randRichting(bron), kandR = null; if (rr != null){ var q4 = Math.PI / 2, kand = rr + Math.round((az0 - rr) / q4) * q4; if (Math.abs(kand - az0) < 20 * D2R) kandR = kand; }   // v2.7.3: evenwijdig met de dakrand
-        var la0 = 0, lo0 = 0; bron.forEach(function(q){ la0 += q[0]; lo0 += q[1]; }); la0 /= bron.length; lo0 /= bron.length;
-        var kk = 111320 * Math.cos(la0 * D2R), staand = true;   // v3.20.0 (Johan): hellend altijd staand (portret), ook op Google-vlakken
-        var ct = Math.cos((+seg.helling || 0) * D2R), du = staand ? g.paneel_b_m : g.paneel_h_m, dv = (staand ? g.paneel_h_m : g.paneel_b_m) * ct;   // langs de helling: in grondplan verkort (× cos helling)
-        // v2.11.0: één poging per hoek → vast raster + grootste rechthoeken
-        var poging = function(az){
-        var naarUV = function(la, lo){ var N = (la - la0) * 111320, E = (lo - lo0) * kk; return [-N * Math.sin(az) + E * Math.cos(az), N * Math.cos(az) + E * Math.sin(az)]; };
-        var naarLL = function(u, v){ var N = -u * Math.sin(az) + v * Math.cos(az), E = u * Math.cos(az) + v * Math.sin(az); return [la0 + N / 111320, lo0 + E / kk]; };
-        // bruikbare zone = de Google-panelen van dit vlak (+ kleine marge om de tussenruimtes te sluiten)
-        var C = bron.map(function(q){ return naarUV(q[0], q[1]); }), umin = Infinity, umax = -Infinity, vmin = Infinity, vmax = -Infinity;
-        C.forEach(function(c){ umin = Math.min(umin, c[0]); umax = Math.max(umax, c[0]); vmin = Math.min(vmin, c[1]); vmax = Math.max(vmax, c[1]); });
-        var R0 = 0.2, pad = 3, gu0 = umin - pad, gv0 = vmin - pad, GW = Math.ceil((umax - umin + 2 * pad) / R0), GH = Math.ceil((vmax - vmin + 2 * pad) / R0), dek = new Uint8Array(GW * GH);
-        bron.forEach(function(q, i){ var qs = !!q[2], hu = (qs ? g.paneel_b_m : g.paneel_h_m) / 2 + 0.12, hv = (qs ? g.paneel_h_m : g.paneel_b_m) * ct / 2 + 0.12, c = C[i];
-          for (var x = c[0] - hu; x <= c[0] + hu; x += R0) for (var y = c[1] - hv; y <= c[1] + hv; y += R0){ var ii = Math.floor((x - gu0) / R0), jj = Math.floor((y - gv0) / R0); if (ii >= 0 && jj >= 0 && ii < GW && jj < GH) dek[jj * GW + ii] = 1; } });
-        // v2.7.3: gaten in een rij dichten (≤ 2,5 m langs de rij) waar dak ligt zonder obstakel/schaduw
-        if (VIS.mask && VIS.flux){ var M = VIS.mask, F = VIS.flux, mk = M.ras[0], fx = F.ras[0];
-          var waarde = function(u, v){ var ll = naarLL(u, v), qm = M.px(ll[0], ll[1]), xm = Math.floor(qm[0]), ym = Math.floor(qm[1]); if (xm < 0 || ym < 0 || xm >= M.w || ym >= M.h || !(mk[ym * M.w + xm] > 0)) return -1;
-            var qf = F.px(ll[0], ll[1]), xf = Math.floor(qf[0]), yf = Math.floor(qf[1]); return (xf < 0 || yf < 0 || xf >= F.w || yf >= F.h) ? -1 : +fx[yf * F.w + xf] || 0; };
-          var fl = C.map(function(c){ return waarde(c[0], c[1]); }).filter(function(v){ return v > 0; }).sort(function(p1, p2){ return p1 - p2; }), fMed = fl.length ? fl[Math.floor(fl.length / 2)] : 0, maxGat = Math.round(4 / R0);
-          if (fMed > 0) for (var jj2 = 0; jj2 < GH; jj2++){ var vv = gv0 + (jj2 + 0.5) * R0, laatst = -1;
-            for (var ii2 = 0; ii2 < GW; ii2++){ if (dek[jj2 * GW + ii2] !== 1) continue;
-              if (laatst >= 0 && ii2 - laatst > 1 && ii2 - laatst - 1 <= maxGat){ var ok = true;
-                for (var t = laatst + 1; t < ii2 && ok; t++){ if (waarde(gu0 + (t + 0.5) * R0, vv) < 0.8 * fMed) ok = false; }
-                if (ok) for (var t2 = laatst + 1; t2 < ii2; t2++) dek[jj2 * GW + t2] = 1; }
-              laatst = ii2; } }
-          // v2.11.0: rijen RECHTTREKKEN — elke rij mag langs de dakrand (u) doorlopen tot de breedte van het vlak (max. 3 m), zolang daar
-          //   dak ligt met ≥ 80 % van de instraling (geen obstakel/schaduw); nooit omhoog/omlaag (v), dus niet over de nok
-          if (fMed > 0){ var rf = [], fMin = GW, lMax = -1, maxExt = Math.round(3 / R0);
-            for (var jj3 = 0; jj3 < GH; jj3++){ var f0 = -1, l0 = -1; for (var ii3 = 0; ii3 < GW; ii3++) if (dek[jj3 * GW + ii3] === 1){ if (f0 < 0) f0 = ii3; l0 = ii3; } rf.push([f0, l0]); if (f0 >= 0){ fMin = Math.min(fMin, f0); lMax = Math.max(lMax, l0); } }
-            for (var jj4 = 0; jj4 < GH; jj4++){ var fl4 = rf[jj4]; if (fl4[0] < 0) continue; var vv4 = gv0 + (jj4 + 0.5) * R0;
-              for (var t3 = fl4[0] - 1; t3 >= Math.max(fMin, fl4[0] - maxExt); t3--){ if (waarde(gu0 + (t3 + 0.5) * R0, vv4) < 0.8 * fMed) break; dek[jj4 * GW + t3] = 1; }
-              for (var t4 = fl4[1] + 1; t4 <= Math.min(lMax, fl4[1] + maxExt); t4++){ if (waarde(gu0 + (t4 + 0.5) * R0, vv4) < 0.8 * fMed) break; dek[jj4 * GW + t4] = 1; } } } }
-        var in_ = function(u, v){ var ii = Math.floor((u - gu0) / R0), jj = Math.floor((v - gv0) / R0); return ii >= 0 && jj >= 0 && ii < GW && jj < GH && dek[jj * GW + ii] === 1; };
-        var a = du / 2 * 0.92, b = dv / 2 * 0.92;
-        var past = function(u, v){ return in_(u, v) && in_(u + a, v + b) && in_(u - a, v + b) && in_(u + a, v - b) && in_(u - a, v - b) && in_(u, v + b) && in_(u, v - b) && in_(u + a, v) && in_(u - a, v); };
-        // rasterstap zoals Google ze legde (mediaan van de afstand tot de buur in dezelfde rij/kolom), anders paneel + 2 cm
-        var stapM = function(i, j, def){ var v = []; C.forEach(function(x){ var b2 = Infinity; C.forEach(function(y){ if (x === y || Math.abs(x[j] - y[j]) > 0.25) return; var dd = Math.abs(x[i] - y[i]); if (dd > 0.3 && dd < b2) b2 = dd; }); if (b2 < 3) v.push(b2); });
-          if (v.length < 4) return def; v.sort(function(p1, p2){ return p1 - p2; }); var m = v[Math.floor(v.length / 2)]; return (m > def * 0.85 && m < def * 1.25) ? m : def; };
-        var su = stapM(0, 1, du + 0.02), sv = stapM(1, 0, dv + 0.02), best = null;
-        for (var iv = 0; iv < 5; iv++) for (var iu = 0; iu < 5; iu++){   // één vast raster: rijen recht én kolommen onder elkaar
-          var v0 = vmin - pad + iv * sv / 5, u0 = umin - pad + iu * su / 5, NR = Math.ceil((vmax + pad - v0) / sv), NC = Math.ceil((umax + pad - u0) / su), occ = new Uint8Array(NR * NC), n0 = 0;
-          for (var r = 0; r < NR; r++) for (var c = 0; c < NC; c++) if (past(u0 + c * su, v0 + r * sv)){ occ[r * NC + c] = 1; n0++; }
-          if (!n0) continue;
-          var sel = rechthoeken(occ, NR, NC, n0);
-          if (!best || sel.length > best.cel.length) best = { cel: sel.map(function(i){ return [u0 + (i % NC) * su, v0 + Math.floor(i / NC) * sv]; }), n0: n0 }; }
-        return best ? { az: az, cel: best.cel, n0: best.n0, C: C, naarLL: naarLL } : null;
-        };
-        // dakrand gemeten → enkel die richting (± 1°); anders Google-azimut ± 8° per graad
-        var hoeken = []; if (kandR != null) [-1, -0.5, 0, 0.5, 1].forEach(function(d){ hoeken.push(kandR + d * D2R); }); else for (var dg = -8; dg <= 8; dg += 1) hoeken.push(az0 + dg * D2R);
-        var Pg = null;
-        hoeken.forEach(function(h){ var r = poging(h); if (r && (!Pg || r.cel.length > Pg.cel.length)) Pg = r; });
-        if (!Pg || Pg.cel.length < Math.min(6, bron.length)){ uit = uit.concat(L2); return; }
-        var az = Pg.az, best = Pg.cel, C = Pg.C, naarLL = Pg.naarLL;
-        var cap = Math.ceil(bron.length * 1.05), nieuw = best.map(function(c){
-          var bi = 0, bd = Infinity; for (var i = 0; i < C.length; i++){ var d1 = C[i][0] - c[0], d2 = C[i][1] - c[1], dd = d1 * d1 + d2 * d2; if (dd < bd){ bd = dd; bi = i; } }
-          var ll = naarLL(c[0], c[1]); return [Math.round(ll[0] * 1e7) / 1e7, Math.round(ll[1] * 1e7) / 1e7, staand ? 1 : 0, +sk, bron[bi][4], Math.round((az - az0) * 1e5) / 1e5]; });
-        nieuw.sort(function(x, y){ return y[4] - x[4]; });
-        uit = uit.concat(nieuw.slice(0, cap));
-      });
-      return uit;
     }
     function combineer(){
       var P = [], Gp = [], A = gebAan();
@@ -2317,7 +2155,11 @@
       var E = [], ne = TEK.filter(evIsVlak).length; try { P = evVrij(P); E = evPanelen(); } catch (eE) { console.warn('eigen vlakken', eE); }   // v3.20.0
       P = P.concat(E);
       var h = A[0] || GEB[0], tk = A.length > 1 ? (A.length + ' gebouwen samen, per gebouw: ' + (h.legTekst || 'ligging Google')) : (h.legTekst || null);
-      if (ne) tk = (tk || 'ligging Google') + ' + ' + ne + ' eigen dakvlak' + (ne > 1 ? 'ken' : '') + ' (rechte rijen vanaf de dakrand)';
+      var rest = P.length - E.length;
+      if (ne) tk = 'legplan per dakvlak (' + ne + '): plat oost-west 10° liggend in volle paren, hellend staand, rechte rijen vanaf de dakrand' + (rest > 0 ? ' + ligging Google voor de rest (' + rest + ' panelen)' : '');
+      var pw = R.gebouw.paneel_w / 1000, per = {}, gix = {}; GEB.forEach(function(g, gi){ gix[g.naam] = gi; });   // v3.23.0: kWp per gebouw = wat er echt ligt
+      P.forEach(function(p){ var gi = p[11]; if (p[12] != null){ var v = evZoek(p[12]); gi = v && v.geb != null ? gix[v.geb] : null; } if (gi != null) per[gi] = (per[gi] || 0) + 1; });
+      GEB.forEach(function(g, gi){ if (g.aan) g.kwp = Math.round((per[gi] || 0) * pw * 10) / 10; });
       zetPanelen(P, (h.legTekst || A.length > 1 || ne) ? { tekst: tk } : null);
       if (!h.legTekst && A.length < 2 && !ne) R.legplan = null;
       zetBasis(); pasToe();
@@ -2387,6 +2229,24 @@
       return Math.atan2(S, C) / 4; }
     function evUV(h){ var s = Math.sin(h), c = Math.cos(h);   // u langs koers h, v langs koers h + 90°
       return { uv: function(x, y){ return [x * s + y * c, x * c - y * s]; }, xy: function(u, v){ return [u * s + v * c, u * c - v * s]; } }; }
+    // v3.23.0: RECHTTREKKEN — randen binnen 10° van de dakas (of haaks erop) worden exact evenwijdig/haaks; schuine randen blijven
+    function evRecht(Pxy){
+      if (!Pxy || Pxy.length < 3) return Pxy; var h = evAs(Pxy), T = evUV(h), Q = Pxy.map(function(p){ return T.uv(p[0], p[1]); }), n = Q.length, U = Q.map(function(q){ return q[0]; }), V = Q.map(function(q){ return q[1]; });
+      for (var i = 0; i < n; i++){ var j = (i + 1) % n, du = Q[j][0] - Q[i][0], dv = Q[j][1] - Q[i][1], a = Math.abs(Math.atan2(dv, du)) % Math.PI, t = 10 * D2R;
+        if (a < t || a > Math.PI - t){ var vm = (Q[i][1] + Q[j][1]) / 2; V[i] = vm; V[j] = vm; }            // langs u → zelfde v
+        else if (Math.abs(a - Math.PI / 2) < t){ var um = (Q[i][0] + Q[j][0]) / 2; U[i] = um; U[j] = um; } }   // langs v → zelfde u
+      // kort schuin stukje (< 3 m) tussen een rand langs u en een rand langs v = afgeschuinde hoek van de pixeltrap → echte hoek
+      var soort = Q.map(function(q, i){ var j = (i + 1) % n, du = Q[j][0] - Q[i][0], dv = Q[j][1] - Q[i][1], a = Math.abs(Math.atan2(dv, du)) % Math.PI, t = 10 * D2R;
+        return { s: (a < t || a > Math.PI - t) ? 'u' : (Math.abs(a - Math.PI / 2) < t ? 'v' : null), l: Math.hypot(du, dv) }; });
+      var weg = {};
+      for (var e = 0; e < n; e++){ var vo = soort[(e - 1 + n) % n], hi = soort[e], na = soort[(e + 1) % n];
+        if (hi.s || hi.l > 3 || !vo.s || !na.s || vo.s === na.s) continue;
+        var i1 = e, i2 = (e + 1) % n, uu = vo.s === 'v' ? U[i1] : U[i2], vv = vo.s === 'u' ? V[i1] : V[i2];
+        U[i1] = uu; V[i1] = vv; weg[i2] = 1; }
+      var R2 = Q.map(function(q, i){ return T.xy(U[i], V[i]); }).filter(function(p, i){ return !weg[i]; });
+      return R2.filter(function(p, i){ var q = R2[(i + 1) % R2.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.05; }); }
+    function evRechtLL(pts){ var c = evMidden(pts), Fr = evFrame(c[0], c[1]), R2 = evRecht(pts.map(function(q){ return Fr.xy(q[0], q[1]); }));
+      return R2 && R2.length >= 3 ? R2.map(function(p){ var q = Fr.ll(p[0], p[1]); return [Math.round(q[0] * 1e7) / 1e7, Math.round(q[1] * 1e7) / 1e7]; }) : pts; }
     function evGrenzen(Q){ var b = { u0: Infinity, u1: -Infinity, v0: Infinity, v1: -Infinity }; Q.forEach(function(q){ b.u0 = Math.min(b.u0, q[0]); b.u1 = Math.max(b.u1, q[0]); b.v0 = Math.min(b.v0, q[1]); b.v1 = Math.max(b.v1, q[1]); }); return b; }
     function evSnij(a, b, c, d){   // snijden de lijnstukken ab en cd?
       var o = function(p, q, r){ return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); };
@@ -2424,8 +2284,8 @@
         if (r && fMed > 0){ var xy = T.xy(u, v), f = cx.flux(xy[0], xy[1]); if (f >= 0 && f < EV.schaduw * fMed) r = false; }
         return (memo[key] = r); };
       var combos = [[1, 1], [-1, 1], [1, -1], [-1, -1]];
-      var raster = function(ci, minRij){
-        var c = combos[ci], su = c[0], sv = c[1], C = [], vS = sv > 0 ? b.v0 + rand : b.v1 - rand - paarB, uS = su > 0 ? b.u0 + rand + a : b.u1 - rand - a;
+      var raster = function(ci, minRij, ou, ov){
+        var c = combos[ci], su = c[0], sv = c[1], C = [], vS = (sv > 0 ? b.v0 + rand : b.v1 - rand - paarB) + sv * (ov || 0), uS = (su > 0 ? b.u0 + rand + a : b.u1 - rand - a) + su * (ou || 0);
         for (var k = 0; k < 2000; k++){
           var v = vS + sv * (k * rij + Math.floor(k / OW.padNa) * OW.pad); if (v > b.v1 || v + paarB < b.v0) break;
           var vw = v + hb, ve = v + bp + OW.rug + hb, rijC = [];
@@ -2438,8 +2298,9 @@
         return C; };
       var tel = function(C){ var n = 0; C.forEach(function(x){ if (x.ok) n++; }); return n; };
       var an = cx.anker && cx.anker.c != null ? cx.anker : null, C = null;
-      if (an) C = raster(an.c, an.mr);
-      else { var bn = -1; [cx.minRij || OW.minRij, 1].some(function(mr){ for (var i = 0; i < 4; i++){ var Ci = raster(i, mr), n = tel(Ci); if (n > bn){ bn = n; C = Ci; an = { c: i, mr: mr }; } } return bn > 0; }); }
+      var SP = [0, 0.2, 0.4];   // v3.23.0: speling (m) naar binnen — een licht scheve rand kost dan geen hele rij
+      if (an) C = raster(an.c, an.mr, an.ou, an.ov);
+      else { var bn = -1; [cx.minRij || OW.minRij, 1].some(function(mr){ for (var i = 0; i < 4; i++) SP.forEach(function(ou){ SP.forEach(function(ov){ var Ci = raster(i, mr, ou, ov), n = tel(Ci); if (n > bn + 0.5){ bn = n; C = Ci; an = { c: i, mr: mr, ou: ou, ov: ov }; } }); }); return bn > 0; }); }
       var sl = function(x){ return x.k + '_' + x.m; }, paren = [], geest = [], hier = {};
       C.forEach(function(x){ var s = sl(x); if ((x.ok && !uit[s]) || bij[s]){ paren.push([x.u, x.vw, x.ve, s]); hier[s] = 1; } });
       C.forEach(function(x){ var s = sl(x); if (hier[s] || (!x.in && !uit[s])) return; if (uit[s] || hier[x.k + '_' + (x.m - 1)] || hier[x.k + '_' + (x.m + 1)] || hier[(x.k - 1) + '_' + x.m] || hier[(x.k + 1) + '_' + x.m]) geest.push([x.u, x.vw, x.ve, s]); });
@@ -2453,8 +2314,8 @@
       var Q = Pxy.map(function(p){ return T.uv(p[0], p[1]); }), OB = OBxy.map(function(O){ return O.map(function(p){ return T.uv(p[0], p[1]); }); }), b = evGrenzen(Q), rand = cx.rand;
       var fMed = evFluxMed(Q, T, cx), uit = cx.uit || {}, bij = cx.bij || {};
       var du = cx.paneel_b, dv = cx.paneel_h * ct, su0 = du + EV.hoek, sv0 = dv + EV.hoek, combos = [[1, 1], [-1, 1], [1, -1], [-1, -1]];   // Johan 12-12: altijd staand (portret)
-      var raster = function(ci){
-        var c = combos[ci], C = [], uS = c[0] > 0 ? b.u0 + rand + du / 2 : b.u1 - rand - du / 2, vS = c[1] > 0 ? b.v0 + rand + dv / 2 : b.v1 - rand - dv / 2;
+      var raster = function(ci, ou, ov){
+        var c = combos[ci], C = [], uS = (c[0] > 0 ? b.u0 + rand + du / 2 : b.u1 - rand - du / 2) + c[0] * (ou || 0), vS = (c[1] > 0 ? b.v0 + rand + dv / 2 : b.v1 - rand - dv / 2) + c[1] * (ov || 0);
         for (var k = -1; k < 2000; k++){ var v = vS + c[1] * k * sv0; if (k >= 0 && (v > b.v1 || v < b.v0)) break;
           for (var m = -1; m < 2000; m++){ var u = uS + c[0] * m * su0; if (m >= 0 && (u > b.u1 || u < b.u0)) { C.push({ k: k, m: m, u: u, v: v, ok: false, in: evIn(Q, u, v) }); break; }
             var okc = k >= 0 && m >= 0 && evPast(Q, OB, u, v, du / 2, dv / 2, rand, EV.obstMarge);
@@ -2463,8 +2324,9 @@
         var vL = vS + c[1] * k * sv0; for (var m2 = -1; m2 < 2000; m2++){ var u2 = uS + c[0] * m2 * su0; if (m2 >= 0 && (u2 > b.u1 || u2 < b.u0)) break; C.push({ k: k, m: m2, u: u2, v: vL, ok: false, in: evIn(Q, u2, vL) }); }
         return C; };
       var an = cx.anker && cx.anker.c != null ? cx.anker : null, C = null;
-      if (an) C = raster(an.c);
-      else { var bn = -1; for (var i = 0; i < 4; i++){ var Ci = raster(i), n = Ci.filter(function(x){ return x.ok; }).length; if (n > bn){ bn = n; C = Ci; an = { c: i }; } } }
+      var SP = [0, 0.15, 0.3];
+      if (an) C = raster(an.c, an.ou, an.ov);
+      else { var bn = -1; for (var i = 0; i < 4; i++) SP.forEach(function(ou){ SP.forEach(function(ov){ var Ci = raster(i, ou, ov), n = Ci.filter(function(x){ return x.ok; }).length; if (n > bn){ bn = n; C = Ci; an = { c: i, ou: ou, ov: ov }; } }); }); }
       var sl = function(x){ return x.k + '_' + x.m; }, cel = [], geest = [], hier = {};
       C.forEach(function(x){ var s = sl(x); if ((x.ok && !uit[s]) || bij[s]){ cel.push([x.u, x.v, s]); hier[s] = 1; } });
       C.forEach(function(x){ var s = sl(x); if (hier[s] || (!x.in && !uit[s])) return; if (uit[s] || hier[x.k + '_' + (x.m - 1)] || hier[x.k + '_' + (x.m + 1)] || hier[(x.k - 1) + '_' + x.m] || hier[(x.k + 1) + '_' + x.m]) geest.push([x.u, x.v, s]); });
@@ -2493,7 +2355,7 @@
       var uit = []; if (!R || !TEK.length) return uit;
       var cx = evCtx(), ob = TEK.filter(evIsObst);
       TEK.filter(evIsVlak).forEach(function(v){
-        v.n = 0; v.kwh = 0; v.geschat = false; if (!v.pts || v.pts.length < 3) return;
+        v.n = 0; v.kwh = 0; v.geschat = false; if (!v.pts || v.pts.length < 3 || !evGebAan(v)) return;   // v3.23.0: gebouw uit → vlak telt niet
         var c = evMidden(v.pts), Fr = evFrame(c[0], c[1]), Pxy = v.pts.map(function(q){ return Fr.xy(q[0], q[1]); });
         var OBxy = ob.map(function(o){ return o.pts.map(function(q){ return Fr.xy(q[0], q[1]); }); });
         var opt = { paneel_h: cx.paneel_h, paneel_b: cx.paneel_b, rand: v.t === 'plat' ? EV.randPlat : EV.randHellend, flux: VIS.flux ? function(x, y){ var ll = Fr.ll(x, y); return cx.fluxLL(ll[0], ll[1]); } : null,
@@ -2522,7 +2384,7 @@
     function evVrij(P){
       if (!TEK.length || !R) return P;
       var c0 = R.gebouw.centrum || [LOC.lat, LOC.lng], Fr = evFrame(c0[0], c0[1]), xy = function(q){ return Fr.xy(q[0], q[1]); };
-      var V = TEK.filter(evIsVlak).filter(function(v){ return v.pts.length >= 3; }).map(function(v){ return v.pts.map(xy); });
+      var V = TEK.filter(evIsVlak).filter(function(v){ return v.pts.length >= 3 && evGebAan(v); }).map(function(v){ return v.pts.map(xy); });
       var O = TEK.filter(evIsObst).filter(function(v){ return v.pts.length >= 3; }).map(function(v){ return v.pts.map(xy); });
       return P.filter(function(p){
         var H = paneelHoeken(p).map(xy), M = xy(p), pts = H.concat([M]);
@@ -2563,20 +2425,21 @@
     }
     // ---- bewaren: per gebouw in deze browser + in de staat van het bezoek (server)
     function evSleutel(){ var c = R && R.gebouw && R.gebouw.kader; return c ? 'zscan_eigen_' + [c[0][0], c[0][1], c[1][0], c[1][1]].map(function(x){ return (+x).toFixed(5); }).join('_') : null; }
-    function evSer(){ return TEK.map(function(v){ var o = { id: v.id, k: v.k, pts: v.pts.map(function(q){ return [Math.round(q[0] * 1e7) / 1e7, Math.round(q[1] * 1e7) / 1e7]; }) };
+    function evSer(){ return TEK.map(function(v){ var o = { id: v.id, k: v.k, auto: v.auto ? 1 : undefined, geb: v.auto ? v.geb : undefined, pts: v.pts.map(function(q){ return [Math.round(q[0] * 1e7) / 1e7, Math.round(q[1] * 1e7) / 1e7]; }) };
       if (evIsVlak(v)){ o.t = v.t; o.az = v.az; o.h = v.h; if (v.anker) o.anker = v.anker; var U = Object.keys(v.uit || {}), B = Object.keys(v.bij || {}); if (U.length) o.uit = U; if (B.length) o.bij = B; } return o; }); }
-    function evBewaar(){ var k = evSleutel(); try { if (k) localStorage.setItem(k, JSON.stringify({ ts: Date.now(), l: evSer() })); } catch (e) {} staatLater(); }   // v3.22.0: met tijdstip
+    function evBewaar(){ var k = evSleutel(); try { if (k) localStorage.setItem(k, JSON.stringify({ ts: Date.now(), l: evSer(), auto: EV_AUTO ? 1 : 0 })); } catch (e) {} staatLater(); }   // v3.22.0: met tijdstip
     function evLaden(){
       TEK = []; TEK_N = 0; var L2 = null, k = evSleutel();
       // v3.22.0: deze browser én de server (staat van het bezoek) → de jongste versie wint (werken op meerdere toestellen)
       var lok = null, lts = 0; try { if (k) lok = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { lok = null; }
-      if (Array.isArray(lok)) { L2 = lok; lts = 1; } else if (lok && Array.isArray(lok.l)) { L2 = lok.l; lts = +lok.ts || 1; }
+      EV_AUTO = false;
+      if (Array.isArray(lok)) { L2 = lok; lts = 1; } else if (lok && Array.isArray(lok.l)) { L2 = lok.l; lts = +lok.ts || 1; EV_AUTO = !!lok.auto; }
       var os = OPEN && OPEN.staat, sts = os && Array.isArray(os.eigen) ? (+os.ts || 2) : 0;
-      if (sts && sts > lts) L2 = os.eigen;
+      if (sts && sts > lts){ L2 = os.eigen; EV_AUTO = !!os.eigen_auto; }
       (L2 || []).forEach(function(o){ if (!o || !Array.isArray(o.pts) || o.pts.length < 3 || (o.k !== 'vlak' && o.k !== 'obst')) return;
-        var v = { id: +o.id || (TEK_N + 1), k: o.k, pts: o.pts.map(function(q){ return [+q[0], +q[1]]; }) };
+        var v = { id: +o.id || (TEK_N + 1), k: o.k, pts: o.pts.map(function(q){ return [+q[0], +q[1]]; }) }; if (o.auto){ v.auto = true; v.geb = o.geb || null; }
         if (v.k === 'vlak'){ v.t = o.t === 'hellend' ? 'hellend' : 'plat'; v.az = +o.az || 180; v.h = Math.max(5, Math.min(70, +o.h || 30));
-          if (o.anker && o.anker.c != null) v.anker = { c: +o.anker.c, mr: o.anker.mr != null ? +o.anker.mr : undefined }; v.uit = {}; v.bij = {};
+          if (o.anker && o.anker.c != null) v.anker = { c: +o.anker.c, mr: o.anker.mr != null ? +o.anker.mr : undefined, ou: +o.anker.ou || 0, ov: +o.anker.ov || 0 }; v.uit = {}; v.bij = {};
           (o.uit || []).forEach(function(k){ v.uit[k] = 1; }); (o.bij || []).forEach(function(k){ v.bij[k] = 1; }); }
         TEK.push(v); TEK_N = Math.max(TEK_N, v.id); });
     }
@@ -2586,12 +2449,12 @@
       var y = window.scrollY; toon(); window.scrollTo(0, y); try { if (INS.prep){ INS.panPx = null; tekenInstraling(); } } catch (eI) {}
     }
     function evNr(v){ var L2 = TEK.filter(function(x){ return x.k === v.k; }); return L2.indexOf(v) + 1; }
-    function evNaam(v){ return evIsVlak(v) ? 'Eigen vlak ' + evNr(v) : 'Obstakel ' + evNr(v); }
+    function evNaam(v){ return evIsVlak(v) ? 'Dakvlak ' + evNr(v) : 'Obstakel ' + evNr(v); }   // v3.23.0: elk vlak is een dakvlak
     function evTeken(){
       eigenLaag.clearLayers(); if (!R) return;
       var bew = TK.actief;
       TEK.forEach(function(v){
-        if (!v.pts || v.pts.length < 3) return;
+        if (!v.pts || v.pts.length < 3 || (evIsVlak(v) && !evGebAan(v))) return;
         var stijl = evIsVlak(v) ? { color: '#FFFFFF', weight: 2.5, fill: true, fillColor: '#FFFFFF', fillOpacity: 0.06, interactive: !bew, bubblingMouseEvents: false }
                                 : { color: '#E11D48', weight: 2, dashArray: '4 3', fill: true, fillColor: '#E11D48', fillOpacity: 0.28, interactive: !bew, bubblingMouseEvents: false };
         if (TK.bewerk === v.id) stijl.color = '#FFD400';
@@ -2608,6 +2471,7 @@
       var kn = V.map(function(v){ return '<button type="button" class="geb" data-evm="' + v.id + '">✏️ ' + esc(evNaam(v)) + '<small>' + (v.t === 'plat' ? 'plat oost-west' : v.h + '° ' + evWind(v.az) + ' staand') + ' · ' + nf(v.n || 0) + ' panelen · ' + nf((v.n || 0) * pw, 0) + ' kWp' + (v.geschat ? ' · opbrengst geraamd' : '') + '</small></button>'; })
         .concat(O.map(function(o){ return '<button type="button" class="geb uit" data-evm="' + o.id + '">▭ ' + esc(evNaam(o)) + '</button>'; }));
       return '<div class="evrij"><button type="button" class="knop" data-ev="vlak">✏️ Dakvlak tekenen</button><button type="button" class="knop" data-ev="obst">▭ Obstakel</button></div>' +
+        (VIS.mask ? '<div class="evrij" style="margin-top:6px"><button type="button" class="knop" data-ev="auto" style="font-size:13px;padding:7px 10px">↻ Dakvlakken opnieuw uit Google</button></div>' : '') +
         (kn.length ? '<div class="vlakken">' + kn.join('') + '</div>' : '') +
         '<div class="sub" style="margin-top:6px">' + (V.length ? 'Tik een vlak (hier of op de kaart) om het aan te passen.' : 'Mist er een dak, of is het rommelig gevuld? <b>Teken het dakvlak</b> op de luchtfoto: een eigen vlak vervangt de panelen van Google op die plek.') + ' Koepels, technieken of bestaande panelen haalt u weg met <b>▭ Obstakel</b>.</div>';
     }
@@ -2661,7 +2525,7 @@
     function tkKlaar(){
       if (TK.bewerk != null || TK.paneel != null){ tkStop(true); var y = window.scrollY; toon(); window.scrollTo(0, y); return; }
       var n = TK.pts.length, min = TK.soort === 'obst' ? 2 : 3; if (n < min){ status('Nog ' + (min - n) + ' hoek' + (min - n > 1 ? 'en' : '') + ' nodig', 2000); return; }
-      var pts = TK.pts.slice(); if (TK.soort === 'obst' && n === 2) pts = evRechthoek(pts[0], pts[1]);
+      var pts = TK.pts.slice(); if (TK.soort === 'obst' && n === 2) pts = evRechthoek(pts[0], pts[1]); else pts = evRechtLL(pts);   // v3.23.0: getekende randen rechttrekken
       var v = { id: ++TEK_N, k: TK.soort === 'obst' ? 'obst' : 'vlak', pts: pts };
       if (evIsVlak(v)) evStandaard(v);
       TEK.push(v); tkStop(true); evHerreken(); evBewaar();
@@ -2697,6 +2561,100 @@
         var mk = L.marker(m, { icon: L.divIcon({ className: '', iconSize: [20, 20], iconAnchor: [10, 10], html: '<div style="width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,.9);border:1.5px solid #1F3864;color:#1F3864;font:bold 14px/16px system-ui;text-align:center">+</div>' }) }).addTo(tkLaag);
         mk.on('click', function(){ v.pts.splice(i + 1, 0, m); na(); }); });
     }
+    // ---- v3.23.0 AUTOMATISCHE DAKVLAKKEN — elk dakvlak van Google wordt een eigen vlak (zelfde opvulling en tools als getekend)
+    //   Het dakmasker van Google wordt verdeeld over de dakvlakken: vanuit elk Google-paneel en het midden van elk Google-dakvlak groeit
+    //   een vlak over de dakpixels (breedte-eerst, max. 15 m), zodat een nok of kil tussen twee vlakken valt. Alle platte stukken van één
+    //   gebouw vormen samen één label. Per aaneengesloten stuk (≥ 20 m² en met Google-panelen, of ≥ 40 m² plat) volgt de buitenrand,
+    //   vereenvoudigd tot ± 0,45 m. Vlakken zonder Google-panelen (bv. noordvlakken) blijven leeg: de adviseur kan ze zelf tekenen.
+    var EV_AUTO = false;
+    function evPxLL(M){ var c = R.gebouw.centrum, o = M.px(c[0], c[1]), p1 = M.px(c[0] + 1e-4, c[1]), p2 = M.px(c[0], c[1] + 1e-4);
+      var a = p1[0] - o[0], b = p2[0] - o[0], cc = p1[1] - o[1], d = p2[1] - o[1], det = a * d - b * cc;
+      return function(x, y){ var dx = x - o[0], dy = y - o[1]; return [c[0] + (d * dx - b * dy) / det * 1e-4, c[1] + (-cc * dx + a * dy) / det * 1e-4]; }; }
+    function evContour(B, W, H){   // buitenrand van een binair stuk (Moore-buren, 8-verbonden) als lijst van pixels [x, y]
+      var s = -1; for (var i = 0; i < W * H; i++) if (B[i]){ s = i; break; } if (s < 0) return [];
+      var DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1];   // O, ZO, Z, ZW, W, NW, N, NO (y naar beneden = met de klok mee)
+      var aan = function(x, y){ return x >= 0 && y >= 0 && x < W && y < H && B[y * W + x] === 1; };
+      var x = s % W, y = (s / W) | 0, sx = x, sy = y, P = [[x, y]], dir = 0, n = 0, eerste = -1;
+      for (;;){
+        var d0 = (dir + 6) % 8, ok = false;
+        for (var k = 0; k < 8; k++){ var d = (d0 + k) % 8, nx = x + DX[d], ny = y + DY[d]; if (aan(nx, ny)){ x = nx; y = ny; dir = d; ok = true; break; } }
+        if (!ok) break;
+        if (x === sx && y === sy){ if (eerste < 0) eerste = dir; break; }
+        P.push([x, y]); if (++n > 400000) break;
+      }
+      return P; }
+    function evDP(P, eps){   // Douglas-Peucker op een open lijn
+      if (P.length < 3) return P.slice(); var keep = new Uint8Array(P.length); keep[0] = keep[P.length - 1] = 1; var st = [[0, P.length - 1]];
+      while (st.length){ var r = st.pop(), a = r[0], b = r[1], best = -1, bd = eps;
+        for (var i = a + 1; i < b; i++){ var d = evRandAfst([P[a], P[b]], P[i][0], P[i][1]); if (d > bd){ bd = d; best = i; } }
+        if (best >= 0){ keep[best] = 1; st.push([a, best], [best, b]); } }
+      return P.filter(function(p, i){ return keep[i]; }); }
+    function evRing(Pxy, eps){   // gesloten ring vereenvoudigen: knippen op het verste punt, beide helften apart
+      if (Pxy.length < 4) return Pxy; var f = 0, fd = -1; for (var i = 1; i < Pxy.length; i++){ var d = Math.hypot(Pxy[i][0] - Pxy[0][0], Pxy[i][1] - Pxy[0][1]); if (d > fd){ fd = d; f = i; } }
+      var A = evDP(Pxy.slice(0, f + 1), eps), B = evDP(Pxy.slice(f).concat([Pxy[0]]), eps);
+      var R2 = A.concat(B.slice(1, -1));
+      // bijna rechte hoeken (≥ 172°) weg
+      var uit = R2.filter(function(p, i){ var a = R2[(i - 1 + R2.length) % R2.length], c = R2[(i + 1) % R2.length], v1 = [a[0] - p[0], a[1] - p[1]], v2 = [c[0] - p[0], c[1] - p[1]];
+        var cos = (v1[0] * v2[0] + v1[1] * v2[1]) / ((Math.hypot(v1[0], v1[1]) * Math.hypot(v2[0], v2[1])) || 1); return cos > -0.966; });   // hoeken van ≥ 165° weg
+      return uit.length >= 3 ? uit : R2; }
+    function evPolyUitPix(pix, M, toLL){   // pixelindexen van het masker → polygoon [[lat, lng], …]
+      var W = M.w, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (var i = 0; i < pix.length; i++){ var x = pix[i] % W, y = (pix[i] / W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      var bw = x1 - x0 + 1, bh = y1 - y0 + 1, B = new Uint8Array(bw * bh);
+      for (var j = 0; j < pix.length; j++){ var xx = pix[j] % W - x0, yy = ((pix[j] / W) | 0) - y0; B[yy * bw + xx] = 1; }
+      var C = evContour(B, bw, bh); if (C.length < 4) return null;
+      var LLs = C.map(function(p){ return toLL(p[0] + x0 + 0.5, p[1] + y0 + 0.5); }), m = evMidden(LLs), Fr = evFrame(m[0], m[1]);
+      var S = evRecht(evRing(LLs.map(function(q){ return Fr.xy(q[0], q[1]); }), Math.max(0.6, 1.3 * Math.abs(M.rx))));
+      if (S.length < 3 || evOppTeken(S) === 0) return null;
+      return S.map(function(p){ var q = Fr.ll(p[0], p[1]); return [Math.round(q[0] * 1e7) / 1e7, Math.round(q[1] * 1e7) / 1e7]; }); }
+    function evAuto(){
+      var M = VIS.mask; if (!M || !R || !GEB.length) return 0;
+      var W = M.w, H = M.h, m = M.ras[0], pxm = Math.abs(M.rx), N = W * H, lab = new Int32Array(N).fill(-1), dst = new Uint16Array(N), Q = new Int32Array(N), qs = 0, qe = 0;
+      var LB = [], idx = {}, label = function(sleutel, info){ if (idx[sleutel] == null){ idx[sleutel] = LB.length; LB.push(Object.assign({ n: 0 }, info)); } return idx[sleutel]; };
+      var zaai = function(la, lo, l){ var q = M.px(la, lo), x = Math.floor(q[0]), y = Math.floor(q[1]); if (x < 0 || y < 0 || x >= W || y >= H) return; var i = y * W + x; if (!(m[i] > 0) || lab[i] >= 0) return; lab[i] = l; dst[i] = 0; Q[qe++] = i; };
+      var gezien = {};
+      GEB.forEach(function(g, gi){ (g.gp || []).forEach(function(p){ var sg = R.segmenten[p[3]]; if (!sg) return; var plat = (+sg.helling || 0) <= 10;
+        var l = label(plat ? 'g' + gi + 'p' : 'g' + gi + 's' + p[3], { gi: gi, plat: plat, seg: plat ? null : +p[3] }); LB[l].n++; gezien[p[3]] = 1; zaai(p[0], p[1], l); }); });
+      R.segmenten.forEach(function(s, si){ if (!s || s.eigen || s.lat == null) return; var l = gezien[si] != null ? null : label('kaal' + si, { gi: -1 }); if (l == null){
+          // midden van een dakvlak met panelen: hoort bij dat label (zelfde gebouw)
+          var gi0 = -1; GEB.forEach(function(g, gi){ if (gi0 < 0 && (g.gp || []).some(function(p){ return p[3] === si; })) gi0 = gi; }); var plat = (+s.helling || 0) <= 10;
+          l = idx[plat ? 'g' + gi0 + 'p' : 'g' + gi0 + 's' + si]; if (l == null) return; }
+        zaai(s.lat, s.lng, l); });
+      // instraling per maskerpixel (affien naar het fluxraster): een sprong van > 18 % = nok of kil → daar groeit een vlak niet over
+      var F = VIS.flux, fm = null;
+      if (F && F.ras){ fm = new Float32Array(N); var toLL0 = evPxLL(M), aP = F.px.apply(null, toLL0(0, 0)), bP = F.px.apply(null, toLL0(1, 0)), cP = F.px.apply(null, toLL0(0, 1)), fr = F.ras[0];
+        for (var yf = 0; yf < H; yf++) for (var xf = 0; xf < W; xf++){ var ii = yf * W + xf; if (!(m[ii] > 0)) continue;
+          var fx_ = Math.floor(aP[0] + (xf + 0.5) * (bP[0] - aP[0]) + (yf + 0.5) * (cP[0] - aP[0])), fy_ = Math.floor(aP[1] + (xf + 0.5) * (bP[1] - aP[1]) + (yf + 0.5) * (cP[1] - aP[1]));
+          fm[ii] = (fx_ >= 0 && fy_ >= 0 && fx_ < F.w && fy_ < F.h) ? (+fr[fy_ * F.w + fx_] || 0) : 0; } }
+      var mag = function(i, j){ if (!fm) return true; var a = fm[i], b = fm[j]; if (!(a > 0) || !(b > 0)) return true; return Math.abs(a - b) <= 0.18 * Math.max(a, b); };
+      var cap = Math.round(15 / pxm);
+      var groei = function(i, j, d){ if (lab[j] < 0 && m[j] > 0 && mag(i, j)){ lab[j] = lab[i]; dst[j] = d; Q[qe++] = j; } };
+      while (qs < qe){ var i = Q[qs++], x = i % W, y = (i / W) | 0, d = dst[i] + 1; if (d > cap) continue;
+        if (x > 0) groei(i, i - 1, d); if (x < W - 1) groei(i, i + 1, d); if (y > 0) groei(i, i - W, d); if (y < H - 1) groei(i, i + W, d); }
+      // per label de aaneengesloten stukken
+      var toLL = evPxLL(M), gedaan = new Uint8Array(N), px2 = pxm * Math.abs(M.ry), nieuw = 0, Z = LOC && LOC.zicht;
+      var hand = TEK.filter(function(v){ return evIsVlak(v) && !v.auto; });
+      for (var s0 = 0; s0 < N; s0++){
+        var l0 = lab[s0]; if (l0 < 0 || gedaan[s0]) continue; var info = LB[l0];
+        var st = [s0], comp = []; gedaan[s0] = 1;
+        while (st.length){ var j = st.pop(), xj = j % W; comp.push(j);
+          [xj > 0 ? j - 1 : -1, xj < W - 1 ? j + 1 : -1, j - W, j + W].forEach(function(k){ if (k >= 0 && k < N && !gedaan[k] && lab[k] === l0){ gedaan[k] = 1; st.push(k); } }); }
+        if (info.gi < 0) continue;
+        var m2 = comp.length * px2; if (m2 < 20) continue;
+        var pts = evPolyUitPix(comp, M, toLL); if (!pts) continue;
+        var c = evMidden(pts), Fr = evFrame(c[0], c[1]);
+        if (hand.some(function(v){ return evIn(v.pts.map(function(q){ return Fr.xy(q[0], q[1]); }), 0, 0); })) continue;   // al zelf getekend
+        var heeft = (GEB[info.gi].gp || []).some(function(p){ var q = Fr.xy(p[0], p[1]); return evIn(pts.map(function(z){ return Fr.xy(z[0], z[1]); }), q[0], q[1]); });
+        if (!heeft && !(info.plat && m2 >= 40)) continue;
+        var v = { id: ++TEK_N, k: 'vlak', auto: true, geb: GEB[info.gi].naam, pts: pts };
+        if (info.plat){ evStandaard(v); v.t = 'plat'; }
+        else { var sg = R.segmenten[info.seg] || {}; v.t = 'hellend'; v.az = Math.round(+sg.azimut || 180); v.h = Math.round(+sg.helling || 30); }
+        TEK.push(v); nieuw++;
+      }
+      return nieuw;
+    }
+    function evGebAan(v){ if (!v || !v.geb) return true; var g = GEB.filter(function(x){ return x.naam === v.geb; })[0]; return !g || !!g.aan; }
+    function evOpnieuwAuto(){ TEK = TEK.filter(function(v){ return !v.auto; }); var n = evAuto(); EV_AUTO = true; evHerreken(); evBewaar(); status(n + ' dakvlakken opnieuw uit Google gelegd', 2500); }
     // ---- v3.22.0 PANELEN AANPASSEN — tik op een paneel (paar) = weg / terug, ＋ naast een rij = erbij, ✂ lijn = alles wat ze raakt weg
     function evZoek(id){ return TEK.filter(function(x){ return x.id === id; })[0] || null; }
     function evRasterNieuw(v){ v.anker = null; v.uit = {}; v.bij = {}; }   // ander type / richting / helling → ander raster
@@ -2772,7 +2730,10 @@
     }
     document.addEventListener('click', function(e){
       var t = e.target.closest ? e.target.closest('[data-ev],[data-evm]') : null; if (!t || !R) return; e.preventDefault();
-      if (t.hasAttribute('data-ev')) tkStart(t.getAttribute('data-ev')); else evMenu(+t.getAttribute('data-evm'));
+      if (t.hasAttribute('data-ev')){ var w = t.getAttribute('data-ev');
+        if (w === 'auto'){ if (t.getAttribute('data-zeker') !== '1'){ t.setAttribute('data-zeker', '1'); t.textContent = 'Zeker? De automatische vlakken + hun aanpassingen worden opnieuw gelegd — tik nogmaals'; setTimeout(function(){ if (t.isConnected){ t.removeAttribute('data-zeker'); t.textContent = '↻ Dakvlakken opnieuw uit Google'; } }, 4000); return; }
+          evOpnieuwAuto(); return; }
+        tkStart(w); } else evMenu(+t.getAttribute('data-evm'));
     });
 
     // ------------------------------------------------------------ dakvlakken weglaten (v1.1.0)
@@ -2847,109 +2808,8 @@
     var RICHTING = null, ZONES = [], UITL = null, UITLPOS = new Map(), VOLZET = {}, UITLIJNEN = false;
     function paneelInZone(){ return false; } function zoneTekst(){ return ''; } function inZone(){ return false; } function zoneHoeken(){ return []; }
     function paneelPos(p){ return [p[0], p[1], (p[3] !== 'ow' && p[5]) ? +p[5] : 0]; }   // v2.7.3: hellend paneel draait mee met de dakrand
-    function berekenUitlijning(){
-      UITL = null; UITLPOS = new Map(); VOLZET = {}; RICHTING = null; var M = VIS.mask; if (!M || !R) return;
-      var segs = {}; R.panelen.forEach(function(p){ var sg = R.segmenten[p[3]]; if (!sg || sg.helling > 10) return; (segs[p[3]] = segs[p[3]] || []).push(p); });
-      var keys = Object.keys(segs); if (!keys.length) return;
-      // gebied = kader rond alle panelen (+4 m) in pixels van het masker
-      var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, pad = 4 / Math.abs(M.rx);
-      R.panelen.forEach(function(p){ var q = M.px(p[0], p[1]); if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; });
-      x0 = Math.max(1, Math.floor(x0 - pad)); y0 = Math.max(1, Math.floor(y0 - pad)); x1 = Math.min(M.w - 2, Math.ceil(x1 + pad)); y1 = Math.min(M.h - 2, Math.ceil(y1 + pad));
-      // masker vervagen (box 5×5, tweemaal) → Sobel geeft dan de echte randrichting i.p.v. trapjes van 0°/90°
-      var m = M.ras[0], W = M.w, bw = x1 - x0 + 1, bh = y1 - y0 + 1, A = new Float32Array(bw * bh), B = new Float32Array(bw * bh), C = 0, S = 0, n = 0;
-      for (var yy = 0; yy < bh; yy++) for (var xx = 0; xx < bw; xx++) A[yy * bw + xx] = m[(y0 + yy) * W + x0 + xx] > 0 ? 1 : 0;
-      var box = function(src, dst){ var r = 2, xx, yy, k, t;
-        for (yy = 0; yy < bh; yy++) for (xx = 0; xx < bw; xx++){ t = 0; for (k = -r; k <= r; k++) t += src[yy * bw + Math.min(bw - 1, Math.max(0, xx + k))]; dst[yy * bw + xx] = t / (2 * r + 1); }
-        for (xx = 0; xx < bw; xx++) for (yy = 0; yy < bh; yy++){ t = 0; for (k = -r; k <= r; k++) t += dst[Math.min(bh - 1, Math.max(0, yy + k)) * bw + xx]; src[yy * bw + xx] = t / (2 * r + 1); } };
-      box(A, B); box(A, B);
-      for (var y = 1; y < bh - 1; y++) for (var x = 1; x < bw - 1; x++){
-        var i = y * bw + x;
-        var gx = (A[i - bw + 1] + 2 * A[i + 1] + A[i + bw + 1]) - (A[i - bw - 1] + 2 * A[i - 1] + A[i + bw - 1]);
-        var gy = (A[i + bw - 1] + 2 * A[i + bw] + A[i + bw + 1]) - (A[i - bw - 1] + 2 * A[i - bw] + A[i - bw + 1]);
-        var g = Math.sqrt(gx * gx + gy * gy); if (g < 0.2) continue;
-        var h = Math.atan2(gx, -gy);   // koers van de randnormaal in het rooster (x = oost, y = zuid)
-        C += g * Math.cos(4 * h); S += g * Math.sin(4 * h); n += g;
-      }
-      if (n < 20 || Math.sqrt(C * C + S * S) / n < 0.25) return;   // geen duidelijke rechthoekige randen
-      var phiGrid = Math.atan2(S, C) / 4;
-      // roosternoorden ↔ ware noorden (meridiaanconvergentie)
-      var c0 = segs[keys[0]][0], a1 = M.proj(c0[0], c0[1]), a2 = M.proj(c0[0] + 1e-4, c0[1]);
-      var phi = phiGrid - Math.atan2(a2[0] - a1[0], a2[1] - a1[1]);
-      RICHTING = phi; return;
-    }
 
     var OW = { tilt: 10, langs: 0.02, rug: 0.05, paar: 0.30, pad: 0.80, padNa: 5, rand: 1.0, factor: 0.97, minVlak: 6, minRij: 3, zoneMarge: 0.5 };
-    function legplanOW(){
-      var M = VIS.mask, F = VIS.flux; if (!M || !F || !R || !R.google) return;
-      var g = R.gebouw, Gp = R.google.panelen, kW = g.paneel_w / 1000;
-      var plat = Gp.filter(function(p){ var sg = R.segmenten[p[3]]; return sg && sg.helling <= 10; });
-      // hellende vlakken: zoals Google, maar vlakjes met minder dan 6 panelen weg
-      var perSeg = {}; Gp.forEach(function(p){ var sg = R.segmenten[p[3]]; if (sg && sg.helling > 10) (perSeg[p[3]] = perSeg[p[3]] || []).push(p); });
-      var hellend = []; Object.keys(perSeg).forEach(function(k){ var vrij = perSeg[k].filter(function(p){ return !paneelInZone(p); }); if (vrij.length >= OW.minVlak) hellend = hellend.concat(vrij); });
-      if (plat.length < OW.minVlak){ if (hellend.length){ zetPanelen(hellend, { tekst: 'hellend dak: ligging Google (vlakjes met minder dan 6 panelen weggelaten)' + zoneTekst() }); return true; } return false; }
-      // rijrichting: dakas die het dichtst bij noord-zuid ligt (panelen hellen dan naar oost en west)
-      var phi = RICHTING != null ? RICHTING : 0, q = Math.PI / 2, rho = ((phi % q) + q) % q; if (rho > q / 2) rho -= q;
-      var la0 = 0, lo0 = 0; plat.forEach(function(p){ la0 += p[0]; lo0 += p[1]; }); la0 /= plat.length; lo0 /= plat.length;
-      var kk = 111320 * Math.cos(la0 * D2R);
-      var naarLL = function(u, v){ var E = u * Math.sin(rho) + v * Math.cos(rho), N = u * Math.cos(rho) - v * Math.sin(rho); return [la0 + N / 111320, lo0 + E / kk]; };
-      var naarUV = function(la, lo){ var N = (la - la0) * 111320, E = (lo - lo0) * kk; return [E * Math.sin(rho) + N * Math.cos(rho), E * Math.cos(rho) - N * Math.sin(rho)]; };
-      // pixelopzoeking (affien, rond het zwaartepunt) in masker en instraling
-      var aff = function(L){ var o = L.px(la0, lo0), pu = L.px.apply(null, naarLL(1, 0)), pv = L.px.apply(null, naarLL(0, 1));
-        return function(u, v){ return [o[0] + u * (pu[0] - o[0]) + v * (pv[0] - o[0]), o[1] + u * (pu[1] - o[1]) + v * (pv[1] - o[1])]; }; };
-      var mPx = aff(M), fPx = aff(F), mk = M.ras[0], fx = F.ras[0];
-      var opDak = function(u, v){ var q2 = mPx(u, v), x = Math.floor(q2[0]), y = Math.floor(q2[1]); return x >= 0 && y >= 0 && x < M.w && y < M.h && mk[y * M.w + x] > 0; };
-      var flux = function(u, v){ var q2 = fPx(u, v), x = Math.floor(q2[0]), y = Math.floor(q2[1]); if (x < 0 || y < 0 || x >= F.w || y >= F.h) return -1; return fx[y * F.w + x]; };
-      // bruikbaar gebied = waar Google zelf panelen legde (obstakels en schaduw vermeden), als raster van 0,25 m
-      var umin = Infinity, umax = -Infinity, vmin = Infinity, vmax = -Infinity, uvG = plat.map(function(p){ var c = naarUV(p[0], p[1]); umin = Math.min(umin, c[0]); umax = Math.max(umax, c[0]); vmin = Math.min(vmin, c[1]); vmax = Math.max(vmax, c[1]); return c; });
-      var R0 = 0.25, pad = 4, gu0 = umin - pad, gv0 = vmin - pad, GW = Math.ceil((umax - umin + 2 * pad) / R0), GH = Math.ceil((vmax - vmin + 2 * pad) / R0), dek = new Uint8Array(GW * GH);
-      var gr = Math.max(g.paneel_h_m, g.paneel_b_m) / 2 + 0.15;   // straal rond een Google-paneel (iets ruimer: tussenruimtes dicht)
-      uvG.forEach(function(c){ for (var du = -gr; du <= gr; du += R0) for (var dv = -gr; dv <= gr; dv += R0){ var i = Math.floor((c[0] + du - gu0) / R0), j = Math.floor((c[1] + dv - gv0) / R0); if (i >= 0 && j >= 0 && i < GW && j < GH) dek[j * GW + i] = 1; } });
-      var gedekt = function(u, v){ var i = Math.floor((u - gu0) / R0), j = Math.floor((v - gv0) / R0); return i >= 0 && j >= 0 && i < GW && j < GH && dek[j * GW + i] === 1; };
-      // ijkfactor: Google-opbrengst per paneel ↔ instraling op die plek
-      var ijk = []; plat.forEach(function(p, i){ var f = flux(uvG[i][0], uvG[i][1]); if (f > 100) ijk.push(p[4] / (f * kW)); }); ijk.sort(function(a, b){ return a - b; });
-      var cal = ijk.length ? ijk[Math.floor(ijk.length / 2)] : 1;
-      var fl = []; uvG.forEach(function(c){ var f = flux(c[0], c[1]); if (f > 0) fl.push(f); }); fl.sort(function(a, b){ return a - b; });
-      var fMed = fl.length ? fl[Math.floor(fl.length / 2)] : 0;
-      // afmetingen: liggend, lange zijde langs de rij; korte zijde helt 10° → horizontale projectie
-      var a = g.paneel_h_m / 2, bproj = g.paneel_b_m * Math.cos(OW.tilt * D2R), stapU = g.paneel_h_m + OW.langs, paarB = 2 * bproj + OW.rug;
-      var zUV = ZONES.map(function(z){ return zoneHoeken(z).map(function(c){ return naarUV(c[0], c[1]); }); });
-      var ok = function(u, v){ // één paneel (middelpunt u, v)
-        var hb = bproj / 2, e = OW.rand;
-        for (var zi = 0; zi < zUV.length; zi++){   // zone met bestaande panelen (+ marge): paneelhoeken in de zone of zonehoek in het paneel
-          var pts = [[-a, -hb], [a, -hb], [a, hb], [-a, hb], [0, 0], [0, hb], [0, -hb], [a, 0], [-a, 0]];
-          for (var pi = 0; pi < pts.length; pi++){ var lp = naarLL(u + pts[pi][0], v + pts[pi][1]); if (inZone(ZONES[zi], lp[0], lp[1], OW.zoneMarge)) return false; }
-          for (var ci = 0; ci < 4; ci++){ var c = zUV[zi][ci]; if (Math.abs(c[0] - u) <= a + OW.zoneMarge && Math.abs(c[1] - v) <= hb + OW.zoneMarge) return false; }
-        }
-        if (!gedekt(u, v) || !gedekt(u + a * .9, v + hb * .9) || !gedekt(u - a * .9, v + hb * .9) || !gedekt(u + a * .9, v - hb * .9) || !gedekt(u - a * .9, v - hb * .9)) return false;
-        if (!opDak(u + a + e, v + hb + e) || !opDak(u - a - e, v + hb + e) || !opDak(u + a + e, v - hb - e) || !opDak(u - a - e, v - hb - e) || !opDak(u, v + hb + e) || !opDak(u, v - hb - e) || !opDak(u + a + e, v) || !opDak(u - a - e, v)) return false;
-        var f = flux(u, v); return f > 0.75 * fMed;
-      };
-      var leg = function(ou, ov){
-        var L = [], v = vmin - pad + ov, nPaar = 0;
-        while (v < vmax + pad){
-          var vw = v + bproj / 2, ve = v + bproj + OW.rug + bproj / 2;   // west- en oostpaneel van het paar
-          // installateursstijl: enkel volle paren (west + oost), in rechte rijen; stukjes rij korter dan OW.minRij paren vallen weg
-          var run = [];
-          var sluit = function(){ if (run.length >= OW.minRij) run.forEach(function(uu){ L.push([uu, vw, 'W'], [uu, ve, 'O']); }); run = []; };
-          for (var u = umin - pad + ou; u < umax + pad; u += stapU){
-            if (ok(u, vw) && ok(u, ve)) run.push(u); else sluit();
-          }
-          sluit();
-          v += paarB + OW.paar; nPaar++;
-          if (nPaar % OW.padNa === 0) v += OW.pad;
-        }
-        return L;
-      };
-      var best = [];
-      for (var iu = 0; iu < 4; iu++) for (var iv = 0; iv < 4; iv++){ var L = leg(iu * stapU / 4, iv * (paarB + OW.paar) / 4); if (L.length > best.length) best = L; }
-      var nieuw = [];
-      for (var k = 0; k + 1 < best.length; k += 2){   // best = [W, O, W, O, …] per paar
-        var kwh = (flux(best[k][0], best[k][1]) + flux(best[k + 1][0], best[k + 1][1])) / 2 * kW * cal * OW.factor;
-        [best[k], best[k + 1]].forEach(function(x){ var ll = naarLL(x[0], x[1]); nieuw.push([ll[0], ll[1], 0, 'ow', Math.round(kwh * 10) / 10, rho, a, bproj / 2, k / 2]); });
-      }
-      zetPanelen(nieuw.concat(hellend), { tekst: 'plat dak oost-west 10° (' + nieuw.length + ' panelen)' + (hellend.length ? ' + hellende dakvlakken zoals Google (' + hellend.length + ')' : '') + ', rechte rijen met enkel volle paren, 1 m van de dakrand' + zoneTekst() });
-      return true;
-    }
     function zetPanelen(P, legplan){
       P = P.slice().sort(function(x, y){ return (y[4] - x[4]) || ((x[8] || 0) - (y[8] || 0)); });   // paren blijven samen
       var cf = [], som = 0, n = P.length, stap = Math.max(1, Math.round(n / 60));
