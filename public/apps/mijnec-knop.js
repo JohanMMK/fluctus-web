@@ -1,3 +1,4 @@
+// mijnec-knop.js v1.1.0 — 2026-12-12 — Johan: overal «← Mijn portal» (was «← Naar MijnEC»); de tekst wordt door dit script gezet, ook op pagina's met de oude tekst.
 // mijnec-knop.js v1.0.1 — 2026-10-16 — FIX: op app.energie-compas.eu ging «← Naar MijnEC» naar /login van de app-host = Fluctus-site/portal; nu altijd https://www.energie-compas.eu/login buiten de EC-site. mijnec-knop.js v1.0.0 — 2026-10-15 (Johan) — één knop «← Naar MijnEC» in de huisstijl van energie-compas.eu
 // (Poppins, groene pill #05b050 → hover #048443), rechtsboven in elke app. Vervangt de oude «← Mijn Fluctus»-links.
 //   Gebruik: <a class="mijnec-knop" href="https://www.energie-compas.eu/login">← Naar MijnEC</a> + dit script.
@@ -31,9 +32,9 @@
   function init(){
     css();
     var knoppen = document.querySelectorAll('a.mijnec-knop');
-    for (var i = 0; i < knoppen.length; i++) knoppen[i].setAttribute('href', URL_EC);
+    for (var i = 0; i < knoppen.length; i++){ knoppen[i].setAttribute('href', URL_EC); if (/MijnEC|Mijn Fluctus|Mijn dossiers/i.test(knoppen[i].textContent || '')) knoppen[i].textContent = '← Mijn portal'; }
     if (!knoppen.length && me && me.getAttribute('data-vast') === '1') {
-      var a = document.createElement('a'); a.className = 'mijnec-knop vast'; a.href = URL_EC; a.textContent = '← Naar MijnEC';
+      var a = document.createElement('a'); a.className = 'mijnec-knop vast'; a.href = URL_EC; a.textContent = '← Mijn portal';
       document.body.appendChild(a);
     }
   }
