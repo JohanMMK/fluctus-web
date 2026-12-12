@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.23.0  (12-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.23.1  (12-12-2026, Johan)
+     v3.23.1 (12-12-2026): live Vangheluwe — raster hellend altijd langs de rand van het vlak; automatische vlakken met < 6 panelen niet aanmaken;
+       nummering en lijst enkel over de vlakken van gebouwen die meetellen.
      v3.23.0 (12-12-2026, Johan): ÉÉN METHODE — elk dakvlak van Google wordt automatisch een eigen dakvlak (dakmasker verdeeld per vlak vanuit
        de Google-panelen en de vlakmiddens, groei stopt aan een nok/kil = sprong in de instraling > 18 %, contour → vereenvoudigd → rechtgetrokken).
        Platte stukken van een gebouw = één vlak (oost-west liggend); hellend = per vlak (staand). Vlakken zonder Google-panelen (noord) blijven
@@ -2310,7 +2312,7 @@
     //   az = richting (Google-conventie, 180 = zuid), helling in graden. Geeft { delta, staand, T, cel: [[u, v, sleutel], …], geest, anker }.
     function evLegHellend(Pxy, OBxy, az, helling, cx){
       var gH = ((+az || 180) + 90) * D2R, q = Math.PI / 2, phi = evAs(Pxy), kand = phi + Math.round((gH - phi) / q) * q;
-      var h0 = Math.abs(kand - gH) < 20 * D2R ? kand : gH, T = evUV(h0), ct = Math.cos((+helling || 0) * D2R);
+      var h0 = kand, T = evUV(h0), ct = Math.cos((+helling || 0) * D2R);   // v3.23.1: altijd langs de rand van het vlak (Google-azimut wijkt soms > 20° af)
       var Q = Pxy.map(function(p){ return T.uv(p[0], p[1]); }), OB = OBxy.map(function(O){ return O.map(function(p){ return T.uv(p[0], p[1]); }); }), b = evGrenzen(Q), rand = cx.rand;
       var fMed = evFluxMed(Q, T, cx), uit = cx.uit || {}, bij = cx.bij || {};
       var du = cx.paneel_b, dv = cx.paneel_h * ct, su0 = du + EV.hoek, sv0 = dv + EV.hoek, combos = [[1, 1], [-1, 1], [1, -1], [-1, -1]];   // Johan 12-12: altijd staand (portret)
@@ -2351,11 +2353,11 @@
     // ---- alle eigen vlakken → panelen in het formaat van het legplan
     //   plat:    [lat, lng, 0, 'ow', kWh, koers rij, halve lengte, halve breedte, paar-id, 'e'+id, (O/W), null, id]
     //   hellend: [lat, lng, staand, segment, kWh, koersverschil, 0, 0, null, null, null, null, id]
-    function evPanelen(){
+    function evPanelen(alle){
       var uit = []; if (!R || !TEK.length) return uit;
       var cx = evCtx(), ob = TEK.filter(evIsObst);
       TEK.filter(evIsVlak).forEach(function(v){
-        v.n = 0; v.kwh = 0; v.geschat = false; if (!v.pts || v.pts.length < 3 || !evGebAan(v)) return;   // v3.23.0: gebouw uit → vlak telt niet
+        v.n = 0; v.kwh = 0; v.geschat = false; if (!v.pts || v.pts.length < 3 || (!alle && !evGebAan(v))) return;   // v3.23.0: gebouw uit → vlak telt niet
         var c = evMidden(v.pts), Fr = evFrame(c[0], c[1]), Pxy = v.pts.map(function(q){ return Fr.xy(q[0], q[1]); });
         var OBxy = ob.map(function(o){ return o.pts.map(function(q){ return Fr.xy(q[0], q[1]); }); });
         var opt = { paneel_h: cx.paneel_h, paneel_b: cx.paneel_b, rand: v.t === 'plat' ? EV.randPlat : EV.randHellend, flux: VIS.flux ? function(x, y){ var ll = Fr.ll(x, y); return cx.fluxLL(ll[0], ll[1]); } : null,
@@ -2448,7 +2450,7 @@
       if (!R) return; combineer();
       var y = window.scrollY; toon(); window.scrollTo(0, y); try { if (INS.prep){ INS.panPx = null; tekenInstraling(); } } catch (eI) {}
     }
-    function evNr(v){ var L2 = TEK.filter(function(x){ return x.k === v.k; }); return L2.indexOf(v) + 1; }
+    function evNr(v){ var L2 = TEK.filter(function(x){ return x.k === v.k && (x.k !== 'vlak' || evGebAan(x)); }); var i = L2.indexOf(v); return i >= 0 ? i + 1 : '–'; }
     function evNaam(v){ return evIsVlak(v) ? 'Dakvlak ' + evNr(v) : 'Obstakel ' + evNr(v); }   // v3.23.0: elk vlak is een dakvlak
     function evTeken(){
       eigenLaag.clearLayers(); if (!R) return;
@@ -2467,7 +2469,7 @@
       });
     }
     function evHtml(){
-      var V = TEK.filter(evIsVlak), O = TEK.filter(evIsObst), pw = R && R.gebouw ? R.gebouw.paneel_w / 1000 : 0.4;
+      var V = TEK.filter(function(v){ return evIsVlak(v) && evGebAan(v); }), O = TEK.filter(evIsObst), pw = R && R.gebouw ? R.gebouw.paneel_w / 1000 : 0.4;
       var kn = V.map(function(v){ return '<button type="button" class="geb" data-evm="' + v.id + '">✏️ ' + esc(evNaam(v)) + '<small>' + (v.t === 'plat' ? 'plat oost-west' : v.h + '° ' + evWind(v.az) + ' staand') + ' · ' + nf(v.n || 0) + ' panelen · ' + nf((v.n || 0) * pw, 0) + ' kWp' + (v.geschat ? ' · opbrengst geraamd' : '') + '</small></button>'; })
         .concat(O.map(function(o){ return '<button type="button" class="geb uit" data-evm="' + o.id + '">▭ ' + esc(evNaam(o)) + '</button>'; }));
       return '<div class="evrij"><button type="button" class="knop" data-ev="vlak">✏️ Dakvlak tekenen</button><button type="button" class="knop" data-ev="obst">▭ Obstakel</button></div>' +
@@ -2651,6 +2653,8 @@
         else { var sg = R.segmenten[info.seg] || {}; v.t = 'hellend'; v.az = Math.round(+sg.azimut || 180); v.h = Math.round(+sg.helling || 30); }
         TEK.push(v); nieuw++;
       }
+      // v3.23.1: vlakken die minder dan 6 panelen geven (noordvlakken, snippers langs een nok) niet aanmaken
+      try { evPanelen(true); var voor = TEK.length; TEK = TEK.filter(function(v){ return !v.auto || (v.n || 0) >= 6; }); nieuw -= voor - TEK.length; } catch (eN) { console.warn('auto filter', eN); }
       return nieuw;
     }
     function evGebAan(v){ if (!v || !v.geb) return true; var g = GEB.filter(function(x){ return x.naam === v.geb; })[0]; return !g || !!g.aan; }
