@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
-<!-- ek.html v0.288.0 (2026-12-12, Johan): één gedeelde aanmeld-client (was twee tegelijk → sessie gewist bij vernieuwen, vooral in Safari: elke refresh opnieuw de 6 cijfers).
+<!-- ek.html v0.289.0 (2026-12-12, Johan): DOSSIERKERN stap 3 — Compas toont onder jaarverbruik en aansluiting de bron uit de kern, neemt bij terugkeer naar het tabblad bewuste wijzigingen uit Bezoek over («Herrekenen»), en schrijft zelf getypte waarden als «manueel» naar de kern.
+     v0.288.0 (2026-12-12, Johan): één gedeelde aanmeld-client (was twee tegelijk → sessie gewist bij vernieuwen, vooral in Safari: elke refresh opnieuw de 6 cijfers).
      v0.287.0 (2026-12-12, Johan): bij heropenen zet Compas het jaarverbruik en de aansluiting NIET meer terug naar het gemeten profiel als die in de dossierkern bewust gezet zijn (kern_hand, server ≥ 15.565.0) — voorrang manueel > profiel.
      v0.286.0 (2026-12-12, Johan): KPI-SAMENVATTING VAN DE GEKOZEN CEL altijd naar het dossier (ook zonder groeipad; + factuur_nu, kost_mwh_nu) → Energie-Bezoek toont die KPI's en de batterij van de cel.
      v0.285.0 (2026-12-12, Johan): LEGPLAN UIT HET ENERGIE-BEZOEK — (1) knop «📲 Openen in Energie-Bezoek» opent het dossier in een nieuw tabblad (geen venster; snelle dakscan verborgen); (2) rapportbeeld van het legplan = de beste panelen voor de gekozen PV-cel + laadpalen, batterij en aansluitpunt uit het Bezoek (window._ekLpRapportVoor; server ≥ 15.559.0). -->
@@ -2507,6 +2508,7 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
     var hb=$('bp-herbereken'); if(hb) hb.onclick=_battHerbereken;
     var tg=$('i-toegang'); if(tg){ tg.addEventListener('input',_updSpanningBadge); tg.addEventListener('change',_updSpanningBadge); }
     ['i-afname','i-best-inj','i-toegang','i-kost'].forEach(function(id){ var e=$(id); if(e){ e.addEventListener('input',function(){ try{ _ekOekeneSamenvatting(); }catch(x){} }); } });
+    ['i-afname','i-toegang'].forEach(function(id){ var e=$(id); if(e){ e.addEventListener('change',function(ev){ if(!ev||!ev.isTrusted) return; var d=_EK_KERN_VELD[id], v=+String(e.value).replace(',','.'); if(v>0) _ekKernSchrijf(d[2], v); }); } });   // v0.289.0: zelf getypt → manueel in de kern
     ['i-afname','i-toegang'].forEach(function(id){ var e=$(id); if(e){ e.addEventListener('change',function(){ try{ _ekBedrijfUitVelden(); }catch(x){} }); e.addEventListener('input',function(){ try{ _ekBedrijfUitVelden(); }catch(x){} }); } });   // v0.111.0: bedrijf van bij de start
     var _bpv=$('i-best-pv'); if(_bpv){ _bpv.addEventListener('input',function(){ window._EK_PV_BRON='manueel'; var n=$('i-best-pv-noot'); if(n) n.textContent=''; }); }   // v0.110.0: zelf aangepast → niet meer overschrijven met 1,1 × injectiepiek   // v0.24.30: live oekene-samenvatting
     var ad=$('i-adres'); if(ad){ ad.addEventListener('input',function(){ STATE_ADRES=(ad.value||'').trim(); }); }
@@ -5116,6 +5118,7 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
         //   wat toen bevestigd werd terug (afname/piek/kost/PV/injectie/profiel/wagens/klant/BTW/adres/EAN-rollen). Overschrijft
         //   de uit-de-factuur-afgeleide waarden → geen her-afleiding uit de 1-maand-factuur, geen her-vraag van de EAN-rol.
         window._EK_KERN_HAND=(j&&j.kern_hand)||null;   /* v0.287.0: bewust gezette waarden (dossierkern, server ≥ 15.565.0) */
+        try{ setTimeout(function(){ _ekKernHaal(false); }, 400); }catch(eKh){}   /* v0.289.0: labels */
         if(j.bevestigd){ var B=j.bevestigd;
           if(+B.afname_mwh>0 && $('i-afname')) $('i-afname').value=+B.afname_mwh;
           if(+B.toegang_kw>0 && $('i-toegang')){ $('i-toegang').value=+B.toegang_kw; PIEK_IS_SLP=false; }
@@ -5421,6 +5424,32 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
   function _ekAdvOk(){ return ((EK_IS_OEKENE||EK_IS_ADV) && EK_PREPADV && !EK_KLANTVIEW) || _ekKlantDossier() || (EK_KLANTVIEW && !!TOKEN); }
   async function _ekHdrOpt(){ try{ return await _ekAuthHeaders(); }catch(e){ return { 'Content-Type':'application/json' }; } }   // zonder login: het dossier-token in de body
   window._ekAdvOk=_ekAdvOk;
+  // ══ v0.289.0 (Johan 12-12): DOSSIERKERN stap 3 — Compas leest en schrijft verbruik en aansluiting via /api/dossier/kern (server ≥ 15.565.0).
+  //   Label onder het veld (bron: manueel in Bezoek/Compas · gemeten profiel · factuur · dossier). Kom je terug naar het tabblad en is er
+  //   intussen elders iets bewust gewijzigd, dan zet Compas het in het veld en vraagt het «Herrekenen». Een wijziging die je hier zelf typt,
+  //   gaat als «manueel» naar de kern (zelfde schrijfweg als Bezoek). Enkel voor aangemelde adviseurs; zonder aanmelding verandert niets. ══
+  window._EK_KERN=null;
+  var _EK_KERN_VELD={ 'i-afname':['verbruik','afname_mwh','verbruik.afname_mwh',' MWh','jaarverbruik'], 'i-toegang':['aansluiting','toegang_kva','aansluiting.toegang_kva',' kVA','aansluiting'] };
+  async function _ekKernHaal(toepassen){ try{ if(!TOKEN) return; var h=await _ekHdrOpt(); if(!h||!h.Authorization) return;
+    var r=await fetch(API+'/api/dossier/kern?token='+encodeURIComponent(TOKEN)+'&_='+Date.now(),{ headers:{ Authorization:h.Authorization }, cache:'no-store' }); if(!r.ok) return;
+    var j=await r.json().catch(function(){ return null; }); if(!j||!j.ok||!j.kern) return; window._EK_KERN=j.kern; _ekKernLabels(); if(toepassen) _ekKernToepassen(); }catch(e){} }
+  function _ekKernLabels(){ var K=window._EK_KERN; Object.keys(_EK_KERN_VELD).forEach(function(id){ var e=$(id); if(!e) return; var d=_EK_KERN_VELD[id], x=K&&K[d[0]]&&K[d[0]][d[1]];
+      var t=$(id+'-kern'); if(!t){ t=document.createElement('div'); t.id=id+'-kern'; t.style.cssText='font-size:11px;color:#5A6577;margin-top:3px;line-height:1.3'; e.insertAdjacentElement('afterend',t); }
+      if(!x){ t.textContent=''; return; } var BR={ hand:'manueel', profiel:'gemeten profiel', factuur:'factuur', dossier:'dossier', compas:'Energie-Compas', bezoek:'Energie-Bezoek' };
+      t.textContent='📌 '+(BR[x.bron]||x.bron)+(x.bron==='hand'&&x.app?' in '+(x.app==='bezoek'?'Energie-Bezoek':'Energie-Compas'):'')+(x.bron==='hand'&&x.door?' · '+x.door:''); }); }
+  function _ekKernToepassen(){ var K=window._EK_KERN; if(!K) return; var ch=[];
+    Object.keys(_EK_KERN_VELD).forEach(function(id){ var e=$(id), d=_EK_KERN_VELD[id], x=K[d[0]]&&K[d[0]][d[1]]; if(!e||!x||x.bron!=='hand'||document.activeElement===e) return;
+      if(Math.abs((+e.value||0)-(+x.v||0))>0.05){ e.value=+x.v; ch.push(d[4]+' '+String(x.v).replace('.',',')+d[3]); } });
+    if(!ch.length) return; window._EK_KERN_HAND=Object.assign({}, window._EK_KERN_HAND||{}, { afname_mwh:(K.verbruik&&K.verbruik.afname_mwh&&K.verbruik.afname_mwh.bron==='hand')?K.verbruik.afname_mwh.v:undefined });
+    try{ _ekBedrijfUitVelden(); }catch(e1){} try{ LAST_SIG=''; }catch(e2){} try{ _ekOekeneSamenvatting(); }catch(e3){} _ekKernMelding(ch); }
+  function _ekKernMelding(ch){ var b=$('ek-kern-meld'); if(!b){ b=document.createElement('div'); b.id='ek-kern-meld'; b.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9999;background:#1F3864;color:#fff;border-radius:12px;padding:10px 14px;font-size:14px;box-shadow:0 4px 18px rgba(0,0,0,.25);max-width:92vw;line-height:1.4'; document.body.appendChild(b); }
+    b.innerHTML='🔄 Intussen gewijzigd in het dossier: <b>'+ch.join(' · ')+'</b> <button type="button" id="ek-kern-her" style="margin-left:8px;border:0;border-radius:8px;padding:5px 10px;font-weight:700;cursor:pointer">Herrekenen</button> <button type="button" id="ek-kern-x" style="border:0;background:none;color:#fff;cursor:pointer;font-size:16px">✕</button>';
+    $('ek-kern-her').onclick=function(){ b.remove(); try{ LAST_SIG=null; if(window.toonRapport) window.toonRapport(); }catch(e){} }; $('ek-kern-x').onclick=function(){ b.remove(); }; }
+  async function _ekKernSchrijf(pad, v){ try{ if(!TOKEN) return; var h=await _ekHdrOpt(); if(!h||!h.Authorization) return; var w={}; w[pad]=v;
+    var r=await fetch(API+'/api/dossier/kern',{ method:'POST', headers:{ 'Content-Type':'application/json', Authorization:h.Authorization }, body:JSON.stringify({ token:TOKEN, app:'compas', wijzig:w, ts_basis:(window._EK_KERN&&window._EK_KERN.ts)||0 }) });
+    var j=await r.json().catch(function(){ return null; }); if(j&&j.ok&&j.kern){ window._EK_KERN=j.kern; _ekKernLabels(); if(Object.keys(j.conflict||{}).length) _ekKernToepassen(); } }catch(e){} }
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible') _ekKernHaal(true); });
+  window._ekKernHaal=_ekKernHaal;
   // v0.15: login-gate. Leest de portal-Supabase-sessie (same-origin) en zet EK_IS_OEKENE als oekene@gmail.com ingelogd is.
   //   Enkel dan zijn de nieuwe features zichtbaar (Pas aan-investeringsblok, profiel-upload, kengetallen-bijlage).
   // v0.77.0 (Johan 16-10): ADVISEUR-DROPDOWN — erkende adviseurs (rol adviseur in Gebruikers) via /api/ek/adviseurs (manager);
