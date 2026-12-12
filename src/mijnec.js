@@ -1,3 +1,4 @@
+// mijnec.js v1.25.0 — 2026-12-12 — volgorde: Adviseurs = Lead Generator, Energie-Bezoek, Energie-Compas, Logboek; Projecten op de eerste rij helemaal rechts (boven Logboek).
 // mijnec.js v1.24.0 — 2026-12-12 — tegel «📱 Energie-Bezoek» (/bezoek → de app op de gsm; partners krijgen hun eigen app, bv. /app/ecspower) in de laag Adviseurs, zelfde toegang als de Lead Generator (gatedBy gemeenteplan).
 // mijnec.js v1.23.0 — 2026-12-11 — tegel «📒 Logboek» (/apps/logboek.html) in de laag Adviseurs, standaard voor erkende adviseurs (server ≥ 15.545.0).
 // mijnec.js v1.22.0 — 2026-12-07 — tegel «🧩 Ontwerplogica C&I» (/apps/ontwerplogica.html) enkel voor oekene@gmail.com en jan.de.poorter@ecs-power.be (alleenVoor; server ≥ 15.528.0).
@@ -265,6 +266,8 @@ async function toegankelijkeApps(token, email) {
 // v1.8.0 (Johan 15-10): niet-actieve tegels (Mijn klanten, Energie-schil, Academy, Kamino, Laadplein, Thuisladen, EPC-campagne).
 const NIET_ACTIEF = new Set(['adviseur', 'energiekompas', 'academy', 'kamino', 'betaalplein', 'thuisladen', 'campagne']);
 
+// v1.25.0 (Johan 12-12): volgorde binnen een laag = de flow van lead tot opvolging
+const TEGEL_ORDE = { energiemarkt: 1, projecten: 2, gemeenteplan: 1, bezoek: 2, ek: 3, logboek: 4 };
 function renderLauncher(apps) {
   const host = $('apps'); host.innerHTML = '';
   if (!apps.length) {
@@ -275,7 +278,7 @@ function renderLauncher(apps) {
   //   tussen de lagen (enkel als er erboven al tegels staan). Laag 4 blijft gedempt.
   const gesorteerd = [];
   [1, 2, 3, 4].forEach((l) => {
-    const deel = apps.filter((a) => laagVan(a) === l);
+    const deel = apps.filter((a) => laagVan(a) === l).sort((x, y) => (TEGEL_ORDE[x.id] || 99) - (TEGEL_ORDE[y.id] || 99));   // v1.25.0: logische volgorde (stabiel)
     if (!deel.length) return;
     if (gesorteerd.length) gesorteerd.push({ _scheiding: true, label: LAAG_LABEL[l] || '' });
     deel.forEach((a) => gesorteerd.push(a));
@@ -296,6 +299,7 @@ function renderLauncher(apps) {
     const _tt = tegelTekst(a);   // v1.12.0: FR/EN
     t.innerHTML = `<div class="ico">${a.ico}</div><h3>${_tt.naam}</h3><p>${_tt.beschrijving}</p>`;
     if (laagVan(a) === 4) { t.style.opacity = '.6'; t.style.background = '#f7f8fa'; }
+    if (a.id === 'projecten' && laagVan(a) === 1) t.style.gridColumn = '-2 / -1';   // v1.25.0: eerste rij, helemaal rechts (boven Logboek)
     host.appendChild(t);
   });
 }
