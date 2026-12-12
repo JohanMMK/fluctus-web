@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.28.2  (12-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.29.0  (12-12-2026, Johan)
+     v3.29.0 (12-12-2026, Johan): LEGPLAN ↔ ENERGIE-COMPAS — vergrendelen geeft het VOLLEDIGE legplan door (max. PV in het rooster, opbrengstcurve, maandverdeling);
+       een vergrendeld legplan toont de cel die in Energie-Compas gekozen is (server ≥ 15.559.0, ek_keuze): de minst presterende panelen vallen eerst weg;
+       laadpalen en batterij blijven waar ze staan. Beeldset met geo-hoeken (palen/batterij/aansluiting op het rapportbeeld).
      v3.28.2 (12-12-2026, Johan): met een terrein enkel daken binnen het terrein opzoeken; tab Factuur toont verbruik/piek/EAN uit het dossier (Energie-Compas,
        server ≥ 15.558.0) met label «dossier» — een wijziging hier gaat terug naar het dossier.
      v3.28.1 (12-12-2026, Johan): vergrendeld legplan openen — geen daken ernaast zoeken, geen voorlopige Google-panelen (de kopie blijft tot het legplan klaar is),
@@ -1070,7 +1073,7 @@
           Promise.all([haalTif(j.lagen.rgb), haalTif(j.lagen.mask), haalTif(j.lagen.flux)])
             .then(function(a){ VIS.rgb = a[0]; VIS.mask = a[1]; VIS.flux = a[2]; dakOverlay(); return VAST ? null : burenZoeken(); })   // v3.28.1
             .then(function(){ aanv(VAST ? '🔒 Vergrendeld legplan laden…' : 'Dakvlakken leggen…'); return new Promise(function(ok){ setTimeout(ok, 30); }); })
-            .then(function(){ terreinGeb(); legAlles(); evLaden(); if (!EV_AUTO){ try { evAuto(); } catch (eA) { console.warn('auto dakvlakken', eA); } EV_AUTO = true; evBewaar(); } VAST = false; combineer(); leegZoeken(); aanv(''); tekenGebouwen(); var y = window.scrollY; toon(); window.scrollTo(0, y); startInstraling(); staatLater(); })
+            .then(function(){ terreinGeb(); legAlles(); evLaden(); if (!EV_AUTO){ try { evAuto(); } catch (eA) { console.warn('auto dakvlakken', eA); } EV_AUTO = true; evBewaar(); } VAST = false; combineer(); leegZoeken(); aanv(''); tekenGebouwen(); if (EK_KEUZE_ACTIEF) setTimeout(function(){ status('Keuze in Energie-Compas: ' + nf(keuze().kwp, 0) + ' kWp — de beste ' + nf(keuze().n) + ' van ' + nf(R.max.panelen) + ' panelen', 4000); }, 400); var y = window.scrollY; toon(); window.scrollTo(0, y); startInstraling(); staatLater(); })
             .catch(function(e){ VAST = false; aanv(''); var el = $('dak-m'); if (el) el.innerHTML = '<span class="w">Dakbeeld niet geladen: ' + esc(e.message) + '</span>'; });
         } else { VAST = false; evLaden(); if (TEK.length){ combineer(); toon(); } var el2 = $('dak-m'); if (el2) el2.innerHTML = '<span class="w">' + esc(j.lagen_melding || 'Geen dakbeeld voor dit dak.') + '</span>'; }
       }).catch(function(e){ $('pv-go').disabled = false; res.innerHTML = '<div class="kaartje"><div class="w">✗ ' + esc(e.message) + '</div></div>'; });
@@ -1407,8 +1410,11 @@
       var k = keuze(), som = 0; pan.forEach(function(p){ for (var m = 0; m < 12; m++) som += p[11 + m]; });
       var doel = k.kwp > 0 ? k.mwh * 1000 / k.kwp * pan.length : 0, f = som > 0 && doel > 0 ? doel / som : 1;
       pan.forEach(function(p){ for (var m = 0; m < 12; m++) p[11 + m] = Math.round(p[11 + m] * f * 10) / 10; });
+      // v3.29.0: hoeken van het beeld (lat/lng) → laadpalen, batterij en aansluitpunt kunnen er later op (Energie-Compas, rapport); maandverdeling van de opbrengst
+      var geo = null; try { var pl = evPxLL(B), nw = pl(x0, y0), se = pl(x0 + w0, y0 + h0); geo = { nw: [Math.round(nw[0] * 1e7) / 1e7, Math.round(nw[1] * 1e7) / 1e7], se: [Math.round(se[0] * 1e7) / 1e7, Math.round(se[1] * 1e7) / 1e7] }; } catch (eG) {}
+      var mS = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], mT = 0; pan.forEach(function(p){ for (var m = 0; m < 12; m++){ mS[m] += p[11 + m]; mT += p[11 + m]; } });
       return { v: 1, w: w, h: h, beeld: cv.toDataURL('image/jpeg', 0.82), lat: R.gebouw.centrum[0], lon: R.gebouw.centrum[1], m_px: r1(Math.abs(B.rx) / sc * 100) / 100,
-        kwp: Math.round(k.kwp * 10) / 10, paneel_w: R.gebouw.paneel_w, ac: R.ac_factor || 0.85, panelen: pan };
+        kwp: Math.round(k.kwp * 10) / 10, paneel_w: R.gebouw.paneel_w, ac: R.ac_factor || 0.85, panelen: pan, geo: geo, maand: mT > 0 ? mS.map(function(x){ return Math.round(x / mT * 10000) / 10000; }) : null };
     }
 
     // ------------------------------------------------------------ overdracht naar Energie-Compas
@@ -1438,7 +1444,7 @@
       var curve = (R.configs || []).map(function(c){ return [r1(c[0] * pw), r1(c[1] * ac / 1000)]; });
       var geo = P.map(function(p){ return [p[0], p[1], p[2] ? 1 : 0, p[3] === 'ow' ? 'ow' : String(p[3]), p[5] || 0, p[6] || 0, p[7] || 0, +p[4] || 0, p[10] || '']; });
       var bs = null; try { bs = legplanBeeld(); } catch (eB) { console.warn('legplanBeeld', eB); }
-      return { beeldset: bs, kwp: r1(k.kwp), mwh: r1(k.mwh), panelen: k.n, kwh_kwp: k.kwp > 0 ? Math.round(k.mwh * 1000 / k.kwp) : 0, kwp_max: R.max.kwp, mwh_max: R.max.mwh_jaar,
+      return { maand: bs && bs.maand ? bs.maand : null, beeldset: bs, kwp: r1(k.kwp), mwh: r1(k.mwh), panelen: k.n, kwh_kwp: k.kwp > 0 ? Math.round(k.mwh * 1000 / k.kwp) : 0, kwp_max: R.max.kwp, mwh_max: R.max.mwh_jaar,
         gebouwen: gebAan().length || 1, beeld: g.beeld || null, tekst: R.legplan ? R.legplan.tekst : 'ligging Google',
         paneel: { w: g.paneel_w, h_m: g.paneel_h_m, b_m: g.paneel_b_m }, curve: curve, dakvlakken: dv, geometrie: { panelen: geo } };
     }
@@ -2604,7 +2610,16 @@
       PAN.p.forEach(function(q){ var v = PAN.s[q[0]]; if (!v) return; var x = q[1] / 10, y = q[2] / 10, a = [v[0] / 100, v[1] / 100], b = [v[2] / 100, v[3] / 100];
         var H = [[x + a[0] + b[0], y + a[1] + b[1]], [x - a[0] + b[0], y - a[1] + b[1]], [x - a[0] - b[0], y - a[1] - b[1]], [x + a[0] - b[0], y + a[1] - b[1]]].map(function(z){ return F.ll(z[0], z[1]); });
         new Poly(H, { color: '#FFFFFF', opacity: 0.55, weight: 0.6, fillColor: css(schaal(IJZER, 0.25 + 0.75 * (q[3] / 9))), fillOpacity: 0.9, smoothFactor: 0, interactive: false }).addTo(panLaag); }); }
-    function slotZet(aan){ SLOT = !!aan; if (SLOT){ var pn = panMaak(); if (pn) PAN = pn; } map.closePopup(); if (TK.actief) tkStop(true); evBewaar(); clearTimeout(STAAT_T);
+    function lpNaarCompas(){   // v3.29.0: volledig legplan → dossier (max. PV in het rooster = het legplan, opbrengst + maandverdeling uit het legplan)
+      var pid = pidNu(); if (!pid || !R || !R.configs || !R.configs.length || !LOC) return;
+      var K0 = KEUZE, body = null; KEUZE = R.configs.length - 1;
+      try { body = ecBody(); } catch (e) { console.warn('legplan → compas', e); } KEUZE = K0; if (!body) return;
+      delete body.vloot; delete body.venster; delete body.laden; body.project_id = pid; if (!body.naam) body.naam = (OPEN && OPEN.naam) || '';
+      api('/api/solar/naar-compas', body).then(function(j){ if (j && j.ok) status('🔒 Legplan vergrendeld — ' + nf(body.kwp, 0) + ' kWp staat als maximum in het rooster van Energie-Compas', 3500);
+        else status('⚠️ Legplan vergrendeld, maar niet doorgegeven aan Energie-Compas: ' + ((j && (j.melding || j.error)) || 'fout'), 5000); })
+        .catch(function(e){ status('⚠️ Legplan niet doorgegeven aan Energie-Compas: ' + e.message, 5000); });
+    }
+    function slotZet(aan){ SLOT = !!aan; if (SLOT){ var pn = panMaak(); if (pn) PAN = pn; try { lpNaarCompas(); } catch (eC) {} } map.closePopup(); if (TK.actief) tkStop(true); evBewaar(); clearTimeout(STAAT_T);
       var st = staatNu(); if (st) api('/api/solar/bezoek/staat', { project_id: BEZOEK.pid, staat: st }).then(function(){ status(SLOT ? '🔒 Legplan vergrendeld en bewaard' : '🔓 Legplan ontgrendeld — pas aan en vergrendel opnieuw', 2500); }).catch(function(){ status('✗ Bewaren op de server mislukt — probeer opnieuw', 4000); });
       else status(SLOT ? '🔒 Legplan vergrendeld (op dit toestel bewaard)' : '🔓 Legplan ontgrendeld', 2500);
       evHerreken(); }
@@ -3303,7 +3318,12 @@
       var kwp = Math.round(n * R.gebouw.paneel_w / 100) / 10;
       R.max = { panelen: n, kwp: kwp, mwh_jaar: Math.round(som * R.ac_factor / 100) / 10 };
       KEUZE = cf.length - 1;
+      // v3.29.0: VERGRENDELD legplan → de cel die in Energie-Compas gekozen is (rec.keuze.pv_kwp): de beste panelen eerst (P is gesorteerd op opbrengst)
+      var ek = SLOT && OPEN && OPEN.ek_keuze, wil = ek && +ek.pv_kwp > 0 ? Math.round(+ek.pv_kwp * 1000 / R.gebouw.paneel_w) : 0;
+      EK_KEUZE_ACTIEF = false;
+      if (wil > 0 && wil < n){ for (var i = 0; i < cf.length; i++) if (cf[i][0] >= wil){ KEUZE = i; EK_KEUZE_ACTIEF = true; break; } }
     }
+    var EK_KEUZE_ACTIEF = false;
 
     function paneelHoeken(p){
       if (p[3] === 'ow'){ // [lat, lng, 0, 'ow', kWh, koers rij (rad), halve lengte langs de rij, halve breedte dwars]
