@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.24.1  (12-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.24.2  (12-12-2026, Johan)
+     v3.24.2 (12-12-2026, Johan): kleur van een paneel relatief tot het beste paneel (± 3 % verschil = zelfde tint, niet meer paars ↔ geel);
+       gelijke dunne rasterlijnen; Google-stroken van één dakvlak (zelfde gebouw, richting ± 15°, helling ± 6°) worden één dakvlak, goot tot nok.
      v3.24.1 (12-12-2026, Johan): KAART OPGERUIMD — geen gestippelde gebouwkaders, geen gestippelde weggelaten panelen (weggelaten vlak = grijze
        omtrek «✕ n uit»), obstakels en terrein met doorlopende lijnen; label «+ kWp» enkel voor gebouwen die nog niet meetellen.
      v3.24.0 (12-12-2026, Johan): TERREIN AFBAKENEN — «⬚ Eerst het terrein afbakenen» (vóór de berekening) of «⬚ Terrein afbakenen» (erna):
@@ -1141,8 +1143,9 @@
       paneelLaag.clearLayers(); if (!R) return;
       var mm = panMinMax();
       panelenKeuze().forEach(function(p){
-        var c = css(schaal(IJZER, 0.25 + 0.75 * (p[4] - mm[0]) / ((mm[1] - mm[0]) || 1)));
-        L.polygon(paneelHoeken(p), { color: c, weight: 0.6, fillColor: c, fillOpacity: 0.85, interactive:false }).addTo(paneelLaag);
+        // v3.24.2: kleur relatief tot het beste paneel (100 % = geel, 60 % of minder = donker) — kleine verschillen (± 3 %) blijven één tint
+        var rel = mm[1] > 0 ? p[4] / mm[1] : 1, c = css(schaal(IJZER, 0.25 + 0.75 * Math.max(0, Math.min(1, (rel - 0.6) / 0.4))));
+        L.polygon(paneelHoeken(p), { color: '#1F2937', opacity: 0.45, weight: 0.5, fillColor: c, fillOpacity: 0.88, interactive:false }).addTo(paneelLaag);
       });
       // v3.24.1: weggelaten dakvlakken: geen gestippelde panelen meer (de omtrek van het vlak toont dat het uit staat)
       INS.panPx = null; evTeken();   // v3.20.0
@@ -2628,13 +2631,17 @@
       var W = M.w, H = M.h, m = M.ras[0], pxm = Math.abs(M.rx), N = W * H, lab = new Int32Array(N).fill(-1), dst = new Uint16Array(N), Q = new Int32Array(N), qs = 0, qe = 0;
       var LB = [], idx = {}, label = function(sleutel, info){ if (idx[sleutel] == null){ idx[sleutel] = LB.length; LB.push(Object.assign({ n: 0 }, info)); } return idx[sleutel]; };
       var zaai = function(la, lo, l){ var q = M.px(la, lo), x = Math.floor(q[0]), y = Math.floor(q[1]); if (x < 0 || y < 0 || x >= W || y >= H) return; var i = y * W + x; if (!(m[i] > 0) || lab[i] >= 0) return; lab[i] = l; dst[i] = 0; Q[qe++] = i; };
-      var gezien = {};
-      GEB.forEach(function(g, gi){ (g.gp || []).forEach(function(p){ var sg = R.segmenten[p[3]]; if (!sg) return; var plat = (+sg.helling || 0) <= 10;
-        var l = label(plat ? 'g' + gi + 'p' : 'g' + gi + 's' + p[3], { gi: gi, plat: plat, seg: plat ? null : +p[3] }); LB[l].n++; gezien[p[3]] = 1; zaai(p[0], p[1], l); }); });
+      var gezien = {}, kanon = {};   // v3.24.2: Google knipt één dakvlak soms in stroken → zelfde gebouw + richting ± 15° + helling ± 6° = één label
+      var kan = function(gi, si){ var k0 = gi + ':' + si; if (kanon[k0] != null) return kanon[k0]; var s0 = R.segmenten[si] || {};
+        for (var k in kanon){ var d = k.split(':'); if (+d[0] !== gi) continue; var s1 = R.segmenten[kanon[k]] || {}, da = Math.abs((((+s0.azimut || 0) - (+s1.azimut || 0)) % 360 + 540) % 360 - 180);
+          if (da <= 15 && Math.abs((+s0.helling || 0) - (+s1.helling || 0)) <= 6) return (kanon[k0] = kanon[k]); }
+        return (kanon[k0] = si); };
+      GEB.forEach(function(g, gi){ (g.gp || []).forEach(function(p){ var sg = R.segmenten[p[3]]; if (!sg) return; var plat = (+sg.helling || 0) <= 10, ks = plat ? null : kan(gi, p[3]);
+        var l = label(plat ? 'g' + gi + 'p' : 'g' + gi + 's' + ks, { gi: gi, plat: plat, seg: plat ? null : ks }); LB[l].n++; gezien[p[3]] = 1; zaai(p[0], p[1], l); }); });
       R.segmenten.forEach(function(s, si){ if (!s || s.eigen || s.lat == null) return; var l = gezien[si] != null ? null : label('kaal' + si, { gi: -1 }); if (l == null){
           // midden van een dakvlak met panelen: hoort bij dat label (zelfde gebouw)
           var gi0 = -1; GEB.forEach(function(g, gi){ if (gi0 < 0 && (g.gp || []).some(function(p){ return p[3] === si; })) gi0 = gi; }); var plat = (+s.helling || 0) <= 10;
-          l = idx[plat ? 'g' + gi0 + 'p' : 'g' + gi0 + 's' + si]; if (l == null) return; }
+          l = idx[plat ? 'g' + gi0 + 'p' : 'g' + gi0 + 's' + kan(gi0, si)]; if (l == null) return; }
         zaai(s.lat, s.lng, l); });
       // instraling per maskerpixel (affien naar het fluxraster): een sprong van > 18 % = nok of kil → daar groeit een vlak niet over
       var F = VIS.flux, fm = null;
