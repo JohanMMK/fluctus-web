@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.29.5  (12-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.30.0  (12-12-2026, Johan)
+     v3.30.0 (12-12-2026, Johan): DOSSIERKERN stap 2 — verbruik, piek (≠ toegang), EAN en aansluiting lezen en schrijven via /api/dossier/kern
+       (server ≥ 15.562.0), met bronlabel (manueel / profiel / factuur / dossier) en conflictmelding; keuze en KPI's uit de kern
+       (offerte > cel > advies); tab Laden: aantal AC/DC uit de keuze met «nog te plaatsen». Zonder kern blijft de oude weg werken.
      v3.29.5 (12-12-2026, Johan): label «EC» op de tabs die cijfers uit Energie-Compas tonen; Factuur toont de KPI's van de gekozen cel i.p.v.
        één fictieve C&I-batterij; zonder cel staat er «Indicatief — standaardberekening» bij de KPI's in Flex, Conclusie en Factuur.
      v3.29.4 (12-12-2026, Johan): het legplan volgt de cel in het rooster van Energie-Compas ook zonder slot en ook uit de KPI-samenvatting
@@ -890,7 +893,7 @@
       else { CAB = { naam: c.naam, lat: c.lat, lng: c.lng, afstand_m: c.afstand_m, afname_kva: c.afname_kva, injectie_kva: c.injectie_kva }; NET = 'MS'; status('⚡ Cabine van de klant: middenspanning (MS).', 3000); }
       cabTeken(); staatLater(); renderLaden(); renderConclusie();
     }
-    function netKies(n){ NET_KEUZE = true; if (n === NET){ staatLater(); return; } NET = n; if (n === 'LS' && CAB){ CAB = null; cabTeken(); } staatLater(); renderLaden(); renderFlex(); renderConclusie(); }
+    function netKies(n){ NET_KEUZE = true; if (n === NET){ staatLater(); return; } NET = n; if (KERN) kernSchrijf({ 'aansluiting.spanning': n }); /* v3.30.0 */ if (n === 'LS' && CAB){ CAB = null; cabTeken(); } staatLater(); renderLaden(); renderFlex(); renderConclusie(); }
 
     // ------------------------------------------------------------ v3.0.0 ENERGIE-BEZOEK: projectnummer, staat, projecten
     var BEZOEK = null, OPEN = null, STAAT_T = null, NIEUW = false;
@@ -1008,7 +1011,7 @@
         var st = j.staat || {}, loc = j.locatie || (st.lat ? { lat: st.lat, lng: st.lng } : null);
         if (st.palen && Array.isArray(st.palen.p)){ LP.p = st.palen.p.filter(function(x){ return x && isFinite(x.la) && isFinite(x.lo); }); LP.bat = Array.isArray(st.palen.bat) ? st.palen.bat.filter(function(x){ return x && isFinite(x.la) && isFinite(x.lo); }) : []; LP.bord = st.palen.bord || null; LP.bron = LP_BRON[st.palen.bron] ? st.palen.bron : 'bord'; LP.jaar = st.palen.jaar != null ? +st.palen.jaar : null; LP.n = LP.p.concat(LP.bat).reduce(function(m, x){ return Math.max(m, +x.id || 0); }, 0); }   // v3.26.0
         PAN = st.pan && Array.isArray(st.pan.p) ? st.pan : null; panTeken(); lpToon(TAB === 'b-laden' || TAB === 'b-flex');   // v3.27.0: panelen van het vergrendelde legplan
-        fbStart(j, st); lgToon(j);   // v3.16.0: tab Factuur + afspraak uit de Lead Generator
+        fbStart(j, st); lgToon(j); KERN = null; KERN_PID = null; kernHaal();   // v3.30.0: dossierkern   // v3.16.0: tab Factuur + afspraak uit de Lead Generator
         FLEX = { LS: 56, MS: 150, cab: 0 }; if (st.flex) FLEX = { LS: +st.flex.LS || 56, MS: +st.flex.MS || 150, cab: +st.flex.cab || 0 };   // v3.9.0
         if (st.net === 'MS' || st.net === 'LS') NET = st.net; if (st.cab && st.cab.naam) CAB = st.cab; NET_KEUZE = !!(st.net_keuze || st.cab);   // v3.2.0 · v3.3.0
         if (st.vloot){ VLOOT.n = st.vloot; if (st.venster) VLOOT.v = st.venster; if (st.logistiek != null) VLOOT.logistiek = st.logistiek; }
@@ -1591,10 +1594,43 @@
     }
     // v3.29.2 (Johan 12-12): KPI'S UIT ENERGIE-COMPAS — is er een gekozen cel in het dossier (server ≥ 15.560.0, ek_kpi), dan tonen
     //   Conclusie en Flex die cijfers en de echte batterij van die cel, i.p.v. de indicatieve standaardberekening met een fictieve batterij.
+    // v3.30.0 (Johan 12-12): DOSSIERKERN — Bezoek leest en schrijft verbruik, piek, EAN en aansluiting via /api/dossier/kern (server ≥ 15.562.0):
+    //   één bron voor Bezoek en Compas, met bron per gegeven (hand / profiel / factuur / dossier). Keuze en KPI's ook uit de kern
+    //   (offerte > roostercel > advies). Lukt de kern niet (oude server, niet aangemeld), dan blijft de oude weg (staat → fb) werken.
+    var KERN = null, KERN_Q = {}, KERN_QT = null, KERN_PID = null;
+    var KERN_FB = { mwh: 'afname_mwh', piek: 'piek_kva', ea: 'ean_afname', ei: 'ean_injectie' };
+    var KERN_PAD = { mwh: 'verbruik.afname_mwh', piek: 'verbruik.piek_kva', ea: 'verbruik.ean_afname', ei: 'verbruik.ean_injectie' };
+    function kernV(g, k){ var x = KERN && KERN[g] && KERN[g][k]; return (x && x.v != null && x.v !== '') ? x : null; }
+    function kernFb(k){ return kernV('verbruik', KERN_FB[k]); }
+    function kernHaal(klaar){ var pid = pidNu(); if (!pid) return;
+      api('/api/dossier/kern?project_id=' + encodeURIComponent(pid)).then(function(j){ if (!j || !j.ok || !j.kern || pidNu() !== pid) return; kernLokaal(j.kern, pid); if (klaar) klaar(); }).catch(function(){}); }
+    function kernLokaal(k, pid){ var oud = KERN ? JSON.stringify([KERN.keuze, KERN.resultaat, KERN.aansluiting, KERN.verbruik]) : '';
+      KERN = k; KERN_PID = pid || pidNu();
+      var a = k.aansluiting || {};   // aansluiting uit de kern → Flex
+      if (a.spanning && (a.spanning.v === 'LS' || a.spanning.v === 'MS')){ NET = a.spanning.v; NET_KEUZE = true; }
+      if (a.toegang_kva && +a.toegang_kva.v > 0) FLEX[NET] = Math.round(+a.toegang_kva.v);
+      if (a.cabine_kva && +a.cabine_kva.v > 0) FLEX.cab = Math.round(+a.cabine_kva.v);
+      if (JSON.stringify([k.keuze, k.resultaat, k.aansluiting, k.verbruik]) === oud) return;
+      FB.dirty = true; try { knoppenStatus(); } catch (e) {}
+      if (TAB === 'b-fact' && !(document.activeElement && /^fb-/.test(document.activeElement.id || ''))) renderFactuur(); if (TAB === 'b-flex') renderFlex(); if (TAB === 'b-concl') renderConclusie(); if (TAB === 'b-laden') try { lpHtml(); } catch (e) {}
+      if (R && !VAST && !(TK && TK.actief)){ try { combineer(); var y = window.scrollY; toon(); window.scrollTo(0, y); } catch (eK) {} } }
+    function kernSchrijf(w){ var pid = pidNu(); if (!pid) return; Object.keys(w).forEach(function(p){ KERN_Q[p] = w[p]; });
+      clearTimeout(KERN_QT); KERN_QT = setTimeout(function(){ var Q = KERN_Q; KERN_Q = {}; if (!Object.keys(Q).length) return;
+        api('/api/dossier/kern', { project_id: pid, app: 'bezoek', wijzig: Q, ts_basis: (KERN && KERN.ts) || 0 }).then(function(j){
+          if (!j || !j.ok || !j.kern){ return; }   // oude server of niet aangemeld: de oude weg (staat → fb) blijft
+          Object.keys(FB_PAD_K).forEach(function(k){ if (Q[FB_PAD_K[k]] !== undefined || (j.conflict && j.conflict[FB_PAD_K[k]])) delete FB.man[k]; });
+          var c = Object.keys(j.conflict || {}), f = Object.keys(j.fouten || {});
+          if (c.length){ var x = j.conflict[c[0]]; status('⚠️ Intussen gewijzigd' + (x.door ? ' door ' + x.door : '') + ': ' + c[0].split('.')[1].replace('_', ' ') + ' = ' + x.v + ' — die waarde blijft staan.', 5000); FB.dirty = true; }
+          else if (f.length) status('⚠️ Niet bewaard: ' + f[0].split('.').pop().replace('_', ' ') + ' — ' + j.fouten[f[0]], 4500);
+          kernLokaal(j.kern, pid); if (TAB === 'b-fact'){ ['mwh', 'piek', 'ea', 'ei'].forEach(function(k){ var t = $('fb-t-' + k); if (t) t.innerHTML = fbTag(k); }); if (c.length) renderFactuur(); }
+          staatLater(); }).catch(function(){}); }, 900); }
+    var FB_PAD_K = KERN_PAD;
     var EKK_T = 0;
-    function ekKpi(){ var k = OPEN && OPEN.ek_kpi; if (!k || typeof k !== 'object' || (OPEN.project_id && pidNu() && OPEN.project_id !== pidNu())) return null;
+    function ekKpi(){ if (KERN && KERN.resultaat && (!KERN_PID || KERN_PID === pidNu())){ var r = KERN.resultaat, kz = KERN.keuze || {}, tg = kernV('aansluiting', 'toegang_kva');
+        return Object.assign({}, r, { modus: kz.bron === 'rooster' ? 'keuze' : (kz.bron || r.modus || 'advies'), pv_kwp: kz.pv_kwp != null ? kz.pv_kwp : r.pv_kwp, batt_kw: kz.batt_kw, batt_kwh: kz.batt_kwh, toegang_kw: tg ? tg.v : null }); }
+      var k = OPEN && OPEN.ek_kpi; if (!k || typeof k !== 'object' || (OPEN.project_id && pidNu() && OPEN.project_id !== pidNu())) return null;
       return (+k.pv_kwp > 0 || +k.batt_kwh > 0 || k.besparing != null || k.kost_mwh != null) ? k : null; }
-    function ekKpiVers(){ var pid = pidNu(); if (!pid || !OPEN || Date.now() - EKK_T < 20000) return; EKK_T = Date.now();
+    function ekKpiVers(){ var pid = pidNu(); if (!pid || !OPEN || Date.now() - EKK_T < 20000) return; EKK_T = Date.now(); kernHaal();
       api('/api/solar/project/' + encodeURIComponent(pid)).then(function(j){ if (!j || !j.ok || pidNu() !== pid) return; var oud = JSON.stringify(OPEN.ek_kpi || null) + JSON.stringify(OPEN.ek_keuze || null);
         OPEN.ek_kpi = j.ek_kpi || null; OPEN.ek_keuze = j.ek_keuze || null; if (oud !== JSON.stringify(OPEN.ek_kpi || null) + JSON.stringify(OPEN.ek_keuze || null)){ try { knoppenStatus(); } catch (eS) {} if (TAB === 'b-fact') fbCiToon(); if (TAB === 'b-concl') renderConclusie(); if (TAB === 'b-flex') renderFlex(); if (R && !VAST && !(TK && TK.actief)){ try { combineer(); var y = window.scrollY; toon(); window.scrollTo(0, y); if (EK_KEUZE_ACTIEF) status('Keuze in Energie-Compas: ' + nf(keuze().kwp, 0) + ' kWp — de beste ' + nf(keuze().n) + ' van ' + nf(R.max.panelen) + ' panelen', 4000); } catch (eK) {} } } }).catch(function(){}); }
     function ekKpiKop(k){ var md = k.modus === 'offerte' ? 'de gekozen offerte' : (k.modus === 'keuze' ? 'de gekozen cel' : 'het advies');
@@ -1831,6 +1867,13 @@
         return '<div class="lp-chip' + (LP.kies === x.key ? ' act' : '') + '"><span class="bol" style="background:' + lpKleur(x.key) + '">' + (x.dc ? 'DC' : 'AC') + '</span><b>' + (x.dc ? 'DC ' : 'AC ') + nf(x.kw) + ' kW<br><small class="sub">' + (x.extra ? 'zelf toegevoegd' + (x.dc ? '' : ' · 2 laadpunten per paal') : esc(x.wie.join(', ')) + ' → ' + nf(x.palen) + ' pa' + (x.palen === 1 ? 'al' : 'len') + (x.dc ? '' : ' × 2 laadpunten')) + '</small></b>' +
           '<span style="white-space:nowrap;font-weight:600;text-align:right;color:' + (vol ? '#16A34A' : '#1F3864') + '">' + (x.extra ? nf(x.gezet) : nf(x.gezet) + '/' + nf(x.palen)) + (x.gezet > x.palen && !x.extra ? '<br><small>+' + nf(x.gezet - x.palen) + ' extra</small>' : '') + '</span>' +
           '<button type="button" class="knop' + (LP.kies === x.key ? ' p' : '') + '" data-lpk="' + x.key + '" style="padding:6px 10px">' + (LP.kies === x.key ? '✓ Klaar' : '＋ Plaatsen') + '</button></div>'; }).join('');
+      var KZ = KERN && KERN.keuze && (+KERN.keuze.ac > 0 || +KERN.keuze.dc > 0) ? KERN.keuze : null;   /* v3.30.0: aantal palen volgt de keuze in Energie-Compas */
+      if (KZ){ var zA = LP.p.filter(function(p){ return String(p.t).indexOf('ac') === 0; }).length, zD = LP.p.length - zA, wA = Math.max(0, (+KZ.ac || 0) - zA), wD = Math.max(0, (+KZ.dc || 0) - zD);
+        var kzN = KZ.bron === 'offerte' ? 'de gekozen offerte' : (KZ.bron === 'rooster' ? 'de gekozen cel' : 'het advies');
+        h += '<div class="lp-chip" style="flex-wrap:wrap;border-color:#1F3864"><span class="bol" style="background:#1F3864;font-size:10px">EC</span><b>Uit Energie-Compas: ' + nf(+KZ.ac || 0) + ' AC · ' + nf(+KZ.dc || 0) + ' DC<br><small class="sub">' + kzN + ' · op het plan: ' + nf(zA) + ' AC · ' + nf(zD) + ' DC</small></b>' +
+          '<span style="white-space:nowrap;font-weight:600;color:' + (wA || wD ? '#B45309' : '#16A34A') + '">' + (wA || wD ? 'nog ' + [wA ? wA + ' AC' : '', wD ? wD + ' DC' : ''].filter(Boolean).join(' · ') : '✓ alles geplaatst') + '</span>' +
+          (wA ? '<button type="button" class="knop' + (LP.kies === 'ac22' ? ' p' : '') + '" data-lpx="ac22" style="padding:6px 10px">' + (LP.kies === 'ac22' ? '✓ Klaar' : '＋ AC plaatsen') + '</button>' : '') +
+          (wD ? '<button type="button" class="knop' + (LP.kies === 'dc50' ? ' p' : '') + '" data-lpx="dc50" style="padding:6px 10px">' + (LP.kies === 'dc50' ? '✓ Klaar' : '＋ DC plaatsen') + '</button>' : '') + '</div>'; }
       h += '<div class="netk" style="margin-top:8px;flex-wrap:wrap"><span>＋ Extra laadpaal</span>' + ['ac11', 'ac22', 'dc50', 'dc150'].map(function(k){ return '<button type="button" data-lpx="' + k + '" class="' + (LP.kies === k ? 'act' : '') + '">' + (k.indexOf('dc') === 0 ? 'DC ' : 'AC ') + k.replace(/^\D+/, '') + ' kW</button>'; }).join('') + '</div>';
       var B = lpBron();
       h += '<div class="lp-chip' + (LP.kies === 'bord' ? ' act' : '') + '" style="flex-wrap:wrap"><span class="bol" style="background:' + B.kl + ';color:' + B.tk + ';border-radius:6px;font-size:' + (LP.bron === 'voetpad' ? 9 : 12) + 'px">' + B.i + '</span><b>Aansluitpunt: ' + B.n + '<br><small class="sub">' + (LP.bord ? 'aangeduid — sleep om te verplaatsen' : 'waar de kabels vertrekken (optioneel)') + '</small></b>' +
@@ -2176,11 +2219,16 @@
     var FB_FK = { mwh: 'mwh', piek: 'piek_kva', ea: 'ean_afname', ei: 'ean_injectie' };
     function fbW(k){ var m = (FB && FB.man) || {}, f = (FB && FB.f) || {}, v = m[k];
       if (v != null && v !== '') return (k === 'ea' || k === 'ei') ? String(v) : +v;
+      if (KERN && !(k in m)){ var kx = kernFb(k); if (kx) return (k === 'ea' || k === 'ei') ? String(kx.v) : +kx.v; }   // v3.30.0: de kern
       v = f[FB_FK[k]]; return v == null ? ((k === 'ea' || k === 'ei') ? '' : null) : v; }
     function fbBron(k){ var m = (FB && FB.man) || {}, f = (FB && FB.f) || {}, man = m[k] != null && m[k] !== '', fv = f[FB_FK[k]];
       if (man) return (fv != null && fv !== '' && String(fv) !== String(m[k])) ? 'over' : (fv != null && String(fv) === String(m[k]) ? 'f' : 'm'); return (fv != null && fv !== '') ? 'f' : ''; }
     function fbOk(){ return !!(FB && fbW('mwh') > 0 && fbW('piek') > 0); }
-    function fbTag(k){ var b = fbBron(k); return b === 'f' ? '<span class="fbtag f">' + (FB && FB.f && FB.f.bron === 'dossier' ? 'dossier' : 'factuur') + '</span>' : b === 'over' ? '<span class="fbtag m">overschreven</span> <a href="#" data-fbterug="' + k + '" style="font-size:12px;font-weight:normal">↺ factuur</a>' : b === 'm' ? '<span class="fbtag m">manueel</span>' : ''; }
+    function fbTag(k){ var m = (FB && FB.man) || {}, kx = (KERN && !(k in m)) ? kernFb(k) : null;
+      if (kx){ var BR = { hand: ['m', 'manueel'], profiel: ['f', 'profiel'], factuur: ['f', 'factuur'], dossier: ['f', 'dossier'] }, br = BR[kx.bron] || ['f', kx.bron];   // v3.30.0: bron uit de kern
+        return '<span class="fbtag ' + br[0] + '"' + (kx.door ? ' title="' + esc(kx.door + (kx.app ? ' · ' + kx.app : '')) + '"' : '') + '>' + br[1] + (kx.bron === 'hand' && kx.app === 'compas' ? ' (Compas)' : '') + '</span>' + (kx.bron === 'hand' ? ' <a href="#" data-fbterug="' + k + '" style="font-size:12px;font-weight:normal">↺ terug</a>' : ''); }
+      if (m[k] != null && m[k] !== '' && KERN) return '<span class="fbtag m">⏳ bewaren…</span>';
+      var b = fbBron(k); return b === 'f' ? '<span class="fbtag f">' + (FB && FB.f && FB.f.bron === 'dossier' ? 'dossier' : 'factuur') + '</span>' : b === 'over' ? '<span class="fbtag m">overschreven</span> <a href="#" data-fbterug="' + k + '" style="font-size:12px;font-weight:normal">↺ factuur</a>' : b === 'm' ? '<span class="fbtag m">manueel</span>' : ''; }
     function eanD(id){ var e = $(id); return e ? String(e.value || '').replace(/\D/g, '') : ''; }
     function fbEanSt(id){ var st = $(id + '-st'), d = eanD(id); if (!st) return; if (!d){ st.textContent = ''; return; }
       st.innerHTML = d.length !== 18 ? 'Nog ' + Math.max(0, 18 - d.length) + ' cijfers.' : (!/^54/.test(d) ? '<span class="w">✗ Een Belgisch EAN begint met 54.</span>' : (eanOk(d) ? '<span style="color:var(--groen-d);font-weight:bold">✓ Controlecijfer klopt.</span>' : '<span class="w">✗ Het controlecijfer klopt niet: kijk de cijfers na of lees ze met een foto.</span>')); }
@@ -2234,6 +2282,7 @@
       el.innerHTML = h;
     }
     function fbZet(k, v){ FB.man = FB.man || {}; if (v === '' || v == null) delete FB.man[k]; else FB.man[k] = v; staatLater(); knoppenStatus();
+      if (KERN && KERN_PAD[k]){ var w = {}; w[KERN_PAD[k]] = (v === '' || v == null) ? null : v; kernSchrijf(w); }   // v3.30.0: via de kern
       var t = $('fb-t-' + k); if (t) t.innerHTML = fbTag(k); }
     document.addEventListener('input', function(e){ var id = e.target && e.target.id; if (!id || id.indexOf('fb-') !== 0) return;
       if (id === 'fb-mwh' || id === 'fb-piek'){ var v = parseFloat(String(e.target.value).replace(',', '.')); fbZet(id === 'fb-mwh' ? 'mwh' : 'piek', isFinite(v) && v > 0 ? (id === 'fb-mwh' ? Math.round(v * 10) / 10 : Math.round(v)) : '');
@@ -2265,7 +2314,7 @@
       }).catch(function(e){ if (m) m.innerHTML = '<span class="w">✗ ' + esc(e.message || 'Niet gelukt') + '</span>'; });
     }
     function fbVernieuw(){ var pid = pidNu(); if (!pid) return; status('⏳ Factuurgegevens ophalen…');
-      api('/api/solar/project/' + encodeURIComponent(pid)).then(function(j){ status(''); if (!j || !j.ok) return; FB.f = j.factuur || null; FB.pv = j.profiel_vraag || FB.pv; FB.dirty = true; if (TAB === 'b-fact') renderFactuur(); knoppenStatus();
+      api('/api/solar/project/' + encodeURIComponent(pid)).then(function(j){ status(''); if (!j || !j.ok) return; FB.f = j.factuur || null; FB.pv = j.profiel_vraag || FB.pv; FB.dirty = true; kernHaal(); if (TAB === 'b-fact') renderFactuur(); knoppenStatus();
         if (!j.factuur) status('Nog geen factuur ingelezen op ' + pid + '.', 3500); }).catch(function(){ status(''); }); }
     document.addEventListener('click', function(e){ var t = e.target; if (!t || !t.closest) return;
       var tb = t.closest('[data-fbterug]'); if (tb){ e.preventDefault(); var k = tb.getAttribute('data-fbterug'); fbZet(k, ''); FB.dirty = true; renderFactuur(); return; }
@@ -2359,7 +2408,8 @@
         h += tE('⏱️', EKF.tvt != null ? nf(EKF.tvt, 1) : '> 15', 'jaar', 'terugverdientijd: <strong>zon + batterij</strong>');
         h += '</div><div class="nav" style="padding:12px 0 0;flex-direction:column"><button class="knop p groot" type="button" data-naar="b-fact">🧾 Factuur en profiel</button><button class="knop groot" type="button" data-naar="b-concl">✅ Conclusie</button></div>';
         el.innerHTML = h; Array.prototype.forEach.call(el.querySelectorAll('[data-net]'), function(b){ b.onclick = function(){ netKies(b.getAttribute('data-net')); }; });
-        var zE = function(){ var pi = $('fx-piek'), ca = $('fx-cab'), v = Math.round(+(pi && pi.value) || 0); if (v >= 5 && v <= 10000) FLEX[NET] = v; if (ca){ var c = Math.round(+ca.value || 0); FLEX.cab = (c >= flexPiek() && c <= 20000 && c !== cabStaffel(flexPiek())) ? c : 0; } staatLater(); renderFlex(); };
+        var zE = function(){ var pi = $('fx-piek'), ca = $('fx-cab'), v = Math.round(+(pi && pi.value) || 0); if (v >= 5 && v <= 10000) FLEX[NET] = v; if (ca){ var c = Math.round(+ca.value || 0); FLEX.cab = (c >= flexPiek() && c <= 20000 && c !== cabStaffel(flexPiek())) ? c : 0; }
+          if (KERN){ var w = {}; if (v >= 5 && v <= 10000) w['aansluiting.toegang_kva'] = v; if (ca && FLEX.cab > 0) w['aansluiting.cabine_kva'] = FLEX.cab; kernSchrijf(w); } staatLater(); renderFlex(); };
         ['fx-piek', 'fx-cab'].forEach(function(id){ var x = $(id); if (x) x.onchange = zE; }); return; }
       h += '<div class="bronl">🧮 <b>Indicatief</b> — standaardprofiel en een typische batterij. Nog geen gekozen cel in Energie-Compas: kies daar een cel, dan tonen we de batterij en de cijfers van die cel.</div><div class="kp5">';
       h += tg('🔋', B ? '− ' + nf(B.kva_daling) : w, 'kVA piek', B ? 'de piek zakt van ' + nf(B.piek_zonder_kva) + ' naar ' + nf(B.piek_met_kva) + ' kVA' : 'de piek zakt');
@@ -2381,6 +2431,7 @@
       Array.prototype.forEach.call(el.querySelectorAll('[data-net]'), function(b){ b.onclick = function(){ netKies(b.getAttribute('data-net')); }; });
       var zet = function(){ var pi = $('fx-piek'), ca = $('fx-cab'), v = Math.round(+(pi && pi.value) || 0);
         if (v >= 5 && v <= 10000) FLEX[NET] = v; if (ca){ var c = Math.round(+ca.value || 0); FLEX.cab = (c >= flexPiek() && c <= 20000 && c !== cabStaffel(flexPiek())) ? c : 0; }
+        if (KERN){ var w = {}; if (v >= 5 && v <= 10000) w['aansluiting.toegang_kva'] = v; if (ca && FLEX.cab > 0) w['aansluiting.cabine_kva'] = FLEX.cab; kernSchrijf(w); }   // v3.30.0
         BT.fout = null; ET.fout = null; staatLater(); renderFlex(); };
       ['fx-piek', 'fx-cab'].forEach(function(id){ var x = $(id); if (x) x.onchange = zet; });
       var o = $('fx-opnieuw'); if (o) o.onclick = function(){ BT.fout = null; BT.sig = null; renderFlex(); };
@@ -3397,7 +3448,8 @@
           var pos = 0; while (pos < cf.length && cf[pos][0] < wil) pos++; cf.splice(pos, 0, [wil, Math.round(sw)]); }
         for (var i = 0; i < cf.length; i++) if (cf[i][0] >= wil){ KEUZE = i; EK_KEUZE_ACTIEF = true; break; } } }
     var EK_KEUZE_ACTIEF = false;
-    function ekPvKwp(){ if (!OPEN || (OPEN.project_id && pidNu() && OPEN.project_id !== pidNu())) return 0; var a = OPEN.ek_keuze, b = OPEN.ek_kpi;
+    function ekPvKwp(){ if (KERN && KERN.keuze && +KERN.keuze.pv_kwp > 0 && (!KERN_PID || KERN_PID === pidNu())) return +KERN.keuze.pv_kwp;   // v3.30.0: keuze uit de kern (offerte > rooster > advies)
+      if (!OPEN || (OPEN.project_id && pidNu() && OPEN.project_id !== pidNu())) return 0; var a = OPEN.ek_keuze, b = OPEN.ek_kpi;
       return (a && +a.pv_kwp > 0) ? +a.pv_kwp : ((b && +b.pv_kwp > 0) ? +b.pv_kwp : 0); }
 
     function paneelHoeken(p){
