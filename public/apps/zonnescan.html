@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.29.1  (12-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.29.2  (12-12-2026, Johan)
+     v3.29.2 (12-12-2026, Johan): KPI's UIT ENERGIE-COMPAS — Conclusie en Flex tonen de cijfers en de echte batterij van de gekozen cel
+       (server ≥ 15.560.0 ek_kpi, ek v0.286.0) i.p.v. de standaardberekening met fictieve batterij; vergrendeld legplan: melding meteen bij openen,
+       boodschappen vermelden de schaduwberekening.
      v3.29.1 (12-12-2026, Johan): vergrendeld legplan openen — meldt «gebouwen opzoeken…», toont geen voorlopig Google-resultaat,
        geen Google-panelen en geen zone-labels; de eerste panelen die verschijnen zijn die van het vergrendelde legplan (of de bewaarde kopie).
      v3.29.0 (12-12-2026, Johan): LEGPLAN ↔ ENERGIE-COMPAS — vergrendelen geeft het VOLLEDIGE legplan door (max. PV in het rooster, opbrengstcurve, maandverdeling);
@@ -1004,6 +1007,7 @@
         if (!st.vloot && !(j.zonnescan && j.zonnescan.vloot) && j.ek_vloot){ st.vloot = j.ek_vloot.vloot; st.venster = j.ek_vloot.venster; if (j.ek_vloot.overig) setTimeout(function(){ status(nf(j.ek_vloot.overig) + ' wagen(s) van een ander type in Energie-Compas niet overgenomen', 4000); }, 2500); }   // v3.1.0: wagens uit EC
         if (st.vloot) OPEN._vloot = { n: st.vloot, v: st.venster || null, lg: st.logistiek };
         koppelToon();
+        if (st.slot && Array.isArray(st.eigen) && st.eigen.length && loc) status('⏳ 🔒 Vergrendeld legplan — gebouwen opzoeken…');   // v3.29.2: meteen bij het openen
         if (loc){
           toonTab('b-loc'); map.invalidateSize();
           var z = 19; if (st.zicht){ try { z = map.getBoundsZoom(L.latLngBounds([st.zicht.s, st.zicht.w], [st.zicht.n, st.zicht.e])); } catch (e) {} } if (!(z >= 15)) z = 19;
@@ -1063,7 +1067,7 @@
         if (!j.ok){ if (!limiet(j)) res.innerHTML = '<div class="kaartje"><div class="w">✗ ' + esc(j.melding || j.error || 'Niet gelukt') + '</div></div>'; return; }
         if (!j.gevonden){ res.innerHTML = '<div class="kaartje"><div class="w">' + esc(j.melding || 'Geen dak gevonden op deze plek.') + ' Schuif het vizier op een gebouw.</div></div>'; return; }
         R = j; R.google = { panelen: j.panelen, configs: j.configs, max: j.max }; R.legplan = null; R.kwp_max = j.max.kwp; KEUZE = j.configs.length ? j.configs.length - 1 : -1; gebStart(j);
-        AANV = j.lagen && j.lagen.flux ? (VAST ? '🔒 Gebouwen gevonden — dakbeeld laden…' : 'Dakbeeld laden…') : null;
+        AANV = j.lagen && j.lagen.flux ? (VAST ? '🔒 Gebouwen gevonden — dakbeeld en schaduw laden…' : 'Dakbeeld laden…') : null;
         wegLaden(); zetBasis(); pasToe();
         $('pv-start').classList.add('verborgen'); $('pv-nav').classList.remove('verborgen');
         setTimeout(function(){ map.invalidateSize(); if (j.gebouw.kader){ map.fitBounds(j.gebouw.kader, { maxZoom:20, padding:[16,16] }); } }, 60);
@@ -1074,7 +1078,7 @@
         if (j.lagen && j.lagen.flux){
           Promise.all([haalTif(j.lagen.rgb), haalTif(j.lagen.mask), haalTif(j.lagen.flux)])
             .then(function(a){ VIS.rgb = a[0]; VIS.mask = a[1]; VIS.flux = a[2]; dakOverlay(); return VAST ? null : burenZoeken(); })   // v3.28.1
-            .then(function(){ aanv(VAST ? '🔒 Vergrendeld legplan leggen…' : 'Dakvlakken leggen…'); return new Promise(function(ok){ setTimeout(ok, 30); }); })
+            .then(function(){ aanv(VAST ? '🔒 Vergrendeld legplan leggen — schaduwberekening per paneel…' : 'Dakvlakken leggen…'); return new Promise(function(ok){ setTimeout(ok, 30); }); })
             .then(function(){ terreinGeb(); legAlles(); evLaden(); if (!EV_AUTO){ try { evAuto(); } catch (eA) { console.warn('auto dakvlakken', eA); } EV_AUTO = true; evBewaar(); } VAST = false; combineer(); leegZoeken(); aanv(''); tekenGebouwen(); if (EK_KEUZE_ACTIEF) setTimeout(function(){ status('Keuze in Energie-Compas: ' + nf(keuze().kwp, 0) + ' kWp — de beste ' + nf(keuze().n) + ' van ' + nf(R.max.panelen) + ' panelen', 4000); }, 400); var y = window.scrollY; toon(); window.scrollTo(0, y); startInstraling(); staatLater(); })
             .catch(function(e){ var wasV = VAST; VAST = false; aanv(''); if (wasV) toon(); var el = $('dak-m'); if (el) el.innerHTML = '<span class="w">Dakbeeld niet geladen: ' + esc(e.message) + '</span>'; });
         } else { var wasV2 = VAST; VAST = false; evLaden(); if (TEK.length){ combineer(); toon(); } else if (wasV2) toon(); var el2 = $('dak-m'); if (el2) el2.innerHTML = '<span class="w">' + esc(j.lagen_melding || 'Geen dakbeeld voor dit dak.') + '</span>'; }
@@ -1278,7 +1282,7 @@
       return SCH[m];
     }
     function startInstraling(){
-      if (!VIS.rgb || !VIS.mask) return;
+      if (!VIS.rgb || !VIS.mask) return; if (SLOT) status('☀️ Schaduw per uur berekenen (bomen en gebouwen)…', 3000);   // v3.29.2
       var p = R.lagen && R.lagen.maand ? haalTif(R.lagen.maand).catch(function(){ return null; }) : Promise.resolve(null);
       p.then(function(Mf){ VIS.maand = Mf; return bereidMaand(INS.m); }).then(function(){ tekenInstraling(); speel(); });
     }
@@ -1565,6 +1569,27 @@
         teaserNa();
       }).catch(function(e){ if (sig !== ET.sig) return; ET.bezig = false; ET.sig = null; ET.fout = e.message; teaserNa(); });
     }
+    // v3.29.2 (Johan 12-12): KPI'S UIT ENERGIE-COMPAS — is er een gekozen cel in het dossier (server ≥ 15.560.0, ek_kpi), dan tonen
+    //   Conclusie en Flex die cijfers en de echte batterij van die cel, i.p.v. de indicatieve standaardberekening met een fictieve batterij.
+    var EKK_T = 0;
+    function ekKpi(){ var k = OPEN && OPEN.ek_kpi; if (!k || typeof k !== 'object' || (OPEN.project_id && pidNu() && OPEN.project_id !== pidNu())) return null;
+      return (+k.pv_kwp > 0 || +k.batt_kwh > 0 || k.besparing != null || k.kost_mwh != null) ? k : null; }
+    function ekKpiVers(){ var pid = pidNu(); if (!pid || !OPEN || Date.now() - EKK_T < 20000) return; EKK_T = Date.now();
+      api('/api/solar/project/' + encodeURIComponent(pid)).then(function(j){ if (!j || !j.ok || pidNu() !== pid) return; var oud = JSON.stringify(OPEN.ek_kpi || null) + JSON.stringify(OPEN.ek_keuze || null);
+        OPEN.ek_kpi = j.ek_kpi || null; OPEN.ek_keuze = j.ek_keuze || null; if (oud !== JSON.stringify(OPEN.ek_kpi || null) + JSON.stringify(OPEN.ek_keuze || null)){ if (TAB === 'b-concl') renderConclusie(); if (TAB === 'b-flex') renderFlex(); } }).catch(function(){}); }
+    function ekKpiKop(k){ var md = k.modus === 'offerte' ? 'de gekozen offerte' : (k.modus === 'keuze' ? 'de gekozen cel' : 'het advies');
+      var bt = +k.batt_kwh > 0 ? nf(k.batt_kwh) + ' kWh / ' + nf(k.batt_kw) + ' kW batterij' : 'geen batterij';
+      return '<div class="aanv" style="font-size:14px;margin:0 0 10px">📊 <b>Uit Energie-Compas</b> — ' + md + ': ' + nf(k.pv_kwp || 0) + ' kWp zon · ' + bt + (k.toegang_kw ? ' · toegang ' + nf(k.toegang_kw) + ' kVA' : '') + '.' +
+        (k.verouderd ? '<br><span class="w">⚠️ Verbruik, wagens of factuur zijn intussen gewijzigd: open het dossier in Energie-Compas om de cel te herrekenen.</span>' : '') + '</div>'; }
+    function ekKpiTegels(k){ var t = function(ic, groot, eh, sub){ return '<div class="t g"><div class="ic">' + ic + '</div><div class="w"><b>' + groot + (eh ? '<small>' + eh + '</small>' : '') + '</b><span>' + sub + '</span></div></div>'; };
+      var pct = (k.factuur_nu > 0 && k.besparing != null) ? Math.round(k.besparing / k.factuur_nu * 100) : null, h = '';
+      h += t('⚡', k.kost_mwh != null ? '€ ' + nf(k.kost_mwh) : '–', '/MWh', (k.kost_mwh_nu != null ? 'nu € ' + nf(k.kost_mwh_nu) + ' / MWh' : 'stroomkost na de maatregelen') + (pct > 0 ? ' · <i>− ' + pct + ' %</i>' : ''));
+      h += k.km100 != null ? t('🚗', (k.km100 < 0 ? '− € ' + nf(-k.km100, 2) : '€ ' + nf(k.km100, 2)), '/100 km', 'laden' + (k.kmdekking != null ? ' · ' + nf(k.kmdekking) + ' % van de km op eigen zon' : ''))
+        : t('💶', k.besparing != null ? '€ ' + nf(k.besparing) : '–', '/jaar', 'besparing');
+      h += t('📈', k.rendement != null ? nf(k.rendement, 1) : '–', '%', 'rendement per jaar: <strong>zon + batterij</strong>');
+      h += t('⏱️', k.tvt != null ? nf(k.tvt, 1) : '> 15', 'jaar', 'terugverdientijd: <strong>zon + batterij</strong>');
+      h += t('🔋', +k.batt_kwh > 0 ? nf(k.batt_kwh) : '–', +k.batt_kwh > 0 ? 'kWh' : '', +k.batt_kwh > 0 ? nf(k.batt_kw) + ' kW' + (k.piek_kva != null ? ' · piek ' + nf(k.piek_kva) + ' kVA' : '') : 'geen batterij in deze keuze');
+      return h; }
     function teaserNa(){ if (TAB === 'b-concl') renderConclusie(); if (TAB === 'b-flex') renderFlex(); }
     function teaser(){
       var el = $('et-inh'); if (!el) return;
@@ -2295,7 +2320,8 @@
     function flexCab(){ if (NET !== 'MS') return 0; var p = flexPiek(); return FLEX.cab >= p ? FLEX.cab : cabStaffel(p); }
     function renderFlex(){
       var el = $('flex'); if (!el) return;
-      if (TAB === 'b-flex' && LOC){ battHaal(); if (R) teaserHaal(null); }   // v3.16.0: ook zon + batterij, voor de uitleg
+      var EKF = ekKpi(); if (TAB === 'b-flex') ekKpiVers();
+      if (TAB === 'b-flex' && LOC && !EKF){ battHaal(); if (R) teaserHaal(null); }   // v3.16.0: ook zon + batterij, voor de uitleg
       var B = BT.v && BT.sig === JSON.stringify(battSig()) ? BT.v : null, w = BT.fout ? '✗' : '⏳', ld = B ? '' : ' ld';
       var tg = function(ic, groot, eenh, sub){ return '<div class="t g' + ld + '"><div class="ic">' + ic + '</div><div class="w"><b>' + groot + (eenh ? '<small>' + eenh + '</small>' : '') + '</b><span>' + sub + '</span></div></div>'; };
       var h = '<div class="aanv" style="font-size:14px;margin:0 0 12px"><b>De aansluiting is de kraan, de batterij is de emmer.</b> De kraan bepaalt hoeveel stroom er tegelijk binnen kan. De emmer vult zich met zonnestroom en goedkope kwartieren, en geeft die af als de kraan te klein is of de stroom duur. Zo zakt de piek, en gaat meer zon in de wagens.</div>';
@@ -2303,6 +2329,16 @@
       h += NET === 'LS' ? '<label class="flx">Piekvermogen (kVA)<input type="number" inputmode="numeric" id="fx-piek" min="5" max="10000" step="1" value="' + flexPiek() + '"></label>'
         : '<div class="flx2"><label class="flx">Toegangsvermogen (kVA)<input type="number" inputmode="numeric" id="fx-piek" min="5" max="10000" step="1" value="' + flexPiek() + '"></label><label class="flx">Cabine (kVA)<input type="number" inputmode="numeric" id="fx-cab" min="5" max="20000" step="1" value="' + flexCab() + '"></label></div>';
       h += '<div class="sub" style="margin:6px 2px 12px">' + (NET === 'LS' ? 'Standaard 56 kVA, een typisch bedrijf op laagspanning.' : 'Standaard 150 kVA toegang. De cabine staat standaard op de staffel net erboven (100 · 250 · 400 · 630 · 800 · 1000 kVA).') + ' Weet u het, pas het dan aan.</div>';
+      if (EKF){ h += ekKpiKop(EKF) + '<div class="kp5">';
+        var tE = function(ic, groot, eh, sub){ return '<div class="t g"><div class="ic">' + ic + '</div><div class="w"><b>' + groot + (eh ? '<small>' + eh + '</small>' : '') + '</b><span>' + sub + '</span></div></div>'; };
+        h += tE('🔋', +EKF.batt_kwh > 0 ? nf(EKF.batt_kwh) : '–', +EKF.batt_kwh > 0 ? 'kWh' : '', +EKF.batt_kwh > 0 ? nf(EKF.batt_kw) + ' kW — de batterij van de keuze' : 'geen batterij in deze keuze');
+        h += tE('📉', EKF.piek_kva != null ? nf(EKF.piek_kva) : '–', 'kVA', 'hoogste kwartier van het jaar' + (EKF.toegang_kw ? ' (toegang ' + nf(EKF.toegang_kw) + ' kVA)' : ''));
+        h += tE('☀️', EKF.kmdekking != null ? nf(EKF.kmdekking) : '–', '%', 'van de km op eigen zon');
+        h += tE('⏱️', EKF.tvt != null ? nf(EKF.tvt, 1) : '> 15', 'jaar', 'terugverdientijd: <strong>zon + batterij</strong>');
+        h += '</div><div class="nav" style="padding:12px 0 0;flex-direction:column"><button class="knop p groot" type="button" data-naar="b-fact">🧾 Factuur en profiel</button><button class="knop groot" type="button" data-naar="b-concl">✅ Conclusie</button></div>';
+        el.innerHTML = h; Array.prototype.forEach.call(el.querySelectorAll('[data-net]'), function(b){ b.onclick = function(){ netKies(b.getAttribute('data-net')); }; });
+        var zE = function(){ var pi = $('fx-piek'), ca = $('fx-cab'), v = Math.round(+(pi && pi.value) || 0); if (v >= 5 && v <= 10000) FLEX[NET] = v; if (ca){ var c = Math.round(+ca.value || 0); FLEX.cab = (c >= flexPiek() && c <= 20000 && c !== cabStaffel(flexPiek())) ? c : 0; } staatLater(); renderFlex(); };
+        ['fx-piek', 'fx-cab'].forEach(function(id){ var x = $(id); if (x) x.onchange = zE; }); return; }
       h += '<div class="kp5">';
       h += tg('🔋', B ? '− ' + nf(B.kva_daling) : w, 'kVA piek', B ? 'de piek zakt van ' + nf(B.piek_zonder_kva) + ' naar ' + nf(B.piek_met_kva) + ' kVA' : 'de piek zakt');
       h += tg('☀️', B ? '+ ' + nf(B.km_zon) : w, 'km/jaar', 'extra op eigen zon, via de batterij');
@@ -2356,6 +2392,13 @@
     function renderConclusie(){
       var el = $('concl'); if (!el) return;
       if (!R){ el.innerHTML = '<div class="nav" style="padding:0"><button class="knop p groot" type="button" data-naar="b-pv">☀️ Eerst de zonnescan</button></div>'; return; }
+      var EKK = ekKpi(); if (TAB === 'b-concl') ekKpiVers();
+      if (EKK){ if (TAB === 'b-concl') cvHaal();
+        var hE = ekKpiKop(EKK) + '<div class="kp5">' + ekKpiTegels(EKK) + '</div>' + cvHtml();
+        hE += '<div class="nav" style="padding:12px 0 0;flex-direction:column"><button class="knop p groot" type="button" data-naar="b-fact">🧾 Factuur en profiel</button></div><div class="sub" id="kp-m" style="margin-top:6px">' + (BL_M || '') + '</div>';
+        hE += info('concl', dl([['Wat', 'De cijfers van ' + (EKK.modus === 'keuze' ? 'de cel die in Energie-Compas gekozen is' : 'de configuratie die Energie-Compas nu toont') + ', op het verbruik, de factuur en de wagens van dit dossier. Geen standaardprofiel en geen fictieve batterij.'],
+          ['⚡ €/MWh', 'Jaarfactuur ÷ al het verbruik (gebouw + laden), excl. btw. «Nu» = zonder zon, batterij en sturing.'], ['📈 / ⏱️', 'Rendement en terugverdientijd van zon + batterij samen, zoals in Energie-Compas.']]));
+        el.innerHTML = hE; return; }
       if (TAB === 'b-concl'){ teaserHaal(null); battHaal(); cvHaal(); }
       var K = ET.kpi, bez = !K, n2 = function(x){ return nf(x, 2); }, vl = somVloot() > 0;
       var tegel = function(ic, groot, eenheid, sub, g){ return '<div class="t' + (g ? ' g' : '') + (bez ? ' ld' : '') + '"><div class="ic">' + ic + '</div><div class="w"><b>' + groot + (eenheid ? '<small>' + eenheid + '</small>' : '') + '</b><span>' + sub + '</span></div></div>'; };
