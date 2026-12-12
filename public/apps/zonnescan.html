@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.24.3  (12-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.25.0  (12-12-2026, Johan)
+     v3.25.0 (12-12-2026, Johan): PARTNER-APP — heeft het partnercontract een icoon en app-code (bv. ECS-POWER → /app/ecspower), dan krijgt
+       de adviseur naast het logo linksboven ook het beginschermicoon van zijn bedrijf: apple-touch-icon + manifest wijzen naar
+       /app/<code>, en de adres­balk springt naar /app/<code> zodat «Zet op beginscherm» de partner-app installeert. Op /app/<code> van
+       een partner blijft linksboven het brede logo uit het contract staan (niet het vierkante icoon).
      v3.24.3 (12-12-2026, Johan): hellend — eerste rij altijd tegen de goot (onderste dakrand), raster bouwt naar boven; een getekend vlak
        heeft voorrang: een automatisch vlak legt geen panelen in een getekend vlak (geen dubbele lagen).
      v3.24.2 (12-12-2026, Johan): kleur van een paneel relatief tot het beste paneel (± 3 % verschil = zelfde tint, niet meer paars ↔ geel);
@@ -2904,7 +2908,7 @@
     function pasMerkToe(m){
       if (!m) return; MERK = m;
       if (m.naam){ $('merk-naam').textContent = m.naam; document.title = m.naam; }
-      if (m.logo && m.code) $('merk-logo').src = PROXY + '/api/app/logo/' + m.code + '.png?v=' + encodeURIComponent(m.ts || '');
+      if (m.logo && m.code && !m.partner) $('merk-logo').src = PROXY + '/api/app/logo/' + m.code + '.png?v=' + encodeURIComponent(m.ts || '');   // v3.25.0: partner-app → breed logo via /api/merk/ik
       else if (typeof m.logo === 'string' && /^data:image\//.test(m.logo)) $('merk-logo').src = m.logo;   // v3.19.0: logo uit het partnercontract
       if (m.kleur && /^#[0-9a-fA-F]{6}$/.test(m.kleur)){ document.documentElement.style.setProperty('--merk', m.kleur); document.documentElement.style.setProperty('--navy', m.kleur); var tc = document.querySelector('meta[name=theme-color]'); if (tc) tc.setAttribute('content', m.kleur); }
     }
@@ -2984,6 +2988,14 @@
       Array.prototype.forEach.call(w.querySelectorAll('[data-l]'), function(b){ var l = b.getAttribute('data-l'); b.classList.toggle('aan', l === cur);
         b.onclick = function(){ if (l === cur) return; try { localStorage.setItem('EB_LANG', l); } catch (e) {}
           try { var u = new URL(location.href); if (u.searchParams.has('lang')) u.searchParams.set('lang', l); location.replace(u.toString()); } catch (e) { location.reload(); } }; }); })();
+    function partnerAppLinks(code, naam){   // v3.25.0: icoon + manifest van de partner-app, en de adresbalk naar /app/<code>
+      try {
+        var at = document.querySelector('link[rel=apple-touch-icon]'); if (!at){ at = document.createElement('link'); at.rel = 'apple-touch-icon'; document.head.appendChild(at); } at.href = '/app/' + code + '/icon-180.png';
+        var mf = document.querySelector('link[rel=manifest]'); if (!mf){ mf = document.createElement('link'); mf.rel = 'manifest'; document.head.appendChild(mf); } mf.href = '/app/' + code + '/manifest.webmanifest';
+        var t = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (!t){ t = document.createElement('meta'); t.name = 'apple-mobile-web-app-title'; document.head.appendChild(t); } t.content = String(naam || '').slice(0, 14);
+        if (!APPCODE && !standalone && /^\/apps\/zonnescan\.html$/.test(location.pathname)) history.replaceState(history.state, '', '/app/' + code + location.search + location.hash);
+      } catch (e) {}
+    }
     if (APPCODE && 'serviceWorker' in navigator) navigator.serviceWorker.register('/apps/zonnescan-sw.js', { scope: '/app/' }).catch(function(){});
     window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); INSTAL = e; $('installeer').classList.remove('verborgen'); });
     $('installeer').onclick = function(){ if (INSTAL){ INSTAL.prompt(); INSTAL.userChoice.finally(function(){ INSTAL = null; $('installeer').classList.add('verborgen'); }); } };
@@ -2995,10 +3007,11 @@
     guard().then(function(ok){
       if (!ok) return;
       api('/api/solar/teller').then(function(j){ if (j && j.teller) toonTeller(j.teller); });
-      if (!MERK) api('/api/app/merk').then(function(j){ if (j && j.merk) { pasMerkToe(j.merk); return; }
-        // v3.19.0: geen eigen app-merk → look and feel van het partnercontract (bv. ECS-POWER voor @ecs-power.be), zoals MijnEC en EK
-        api('/api/merk/ik').then(function(k){ var M = k && k.merk; if (M && M.aan && M.logo) pasMerkToe({ naam: M.naam, kleur: M.kleur, logo: M.logo }); });
-      });
+      // v3.19.0: geen eigen app-merk → look and feel van het partnercontract (bv. ECS-POWER voor @ecs-power.be), zoals MijnEC en EK
+      // v3.25.0: + beginschermicoon van de partner (app-code in het contract)
+      var naarPartner = function(){ api('/api/merk/ik').then(function(k){ var M = k && k.merk; if (M && M.aan && M.logo){ pasMerkToe({ naam: M.naam, kleur: M.kleur, logo: M.logo }); if (M.app_code && M.icoon) partnerAppLinks(M.app_code, M.naam); } }); };
+      if (MERK && MERK.partner) naarPartner();
+      else if (!MERK) api('/api/app/merk').then(function(j){ if (j && j.merk) { pasMerkToe(j.merk); return; } naarPartner(); });
       var la = +qs.get('lat'), lo = +qs.get('lng');
       if (qs.get('p')) openProject(String(qs.get('p')).toUpperCase());   // v3.0.0: link uit de adviseursmail
       else if (qs.get('lat') && isFinite(la) && isFinite(lo)){ toonTab('b-loc'); map.setView([la, lo], 20);
