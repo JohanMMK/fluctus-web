@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.24.7  (12-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.24.8  (12-12-2026, Johan)
+     v3.24.8 (12-12-2026, Johan): FIX BEWAREN DAKVLAKKEN — bij openen van een project stuurde de app de staat met een LEGE lijst dakvlakken
+       (nog niet geladen) naar de server; die jongste versie won → bij berekenen kwamen de Google-vlakken terug en waren getekende vlakken weg.
+       Nu: zolang niet geladen gaat de bewaarde lijst ongewijzigd mee; herberekenen neemt de laatst bewaarde versie van deze sessie.
      v3.24.7 (12-12-2026, Johan): hellend — rijen evenwijdig met de goot (rand die naar de azimut kijkt), niet meer met een gemiddelde van alle randen.
      v3.24.6 (12-12-2026, Johan): hoeken aanpassen — hoekpunten liggen boven de ＋; ＋ enkel op randen ≥ 56 px op het scherm (kleiner);
        hoeken < 0,3 m uit elkaar en hoeken op een rechte rand worden automatisch opgeruimd (ook bij openen van bestaande vlakken).
@@ -771,7 +774,7 @@
       if (MODUS === 'kies') return;
       MODUS = 'kies'; LOC = null; R = null; LADEN = null; BEZOEK = null; OPEN = null; toonPid(); fbStart(null, null); lgToon(null);   // v3.16.0 $('vizier').classList.remove('verborgen'); $('kaart').classList.remove('klein');
       $('bereken').classList.remove('verborgen'); $('ander').classList.add('verborgen'); $('hint').classList.remove('verborgen');
-      paneelLaag.clearLayers(); gebLaag.clearLayers(); terreinLaag.clearLayers(); GEB = []; TEK = []; TEK_N = 0; tkStop(true); if (typeof cabLaag !== 'undefined' && cabLaag) cabLaag.clearLayers(); CABS = []; CAB = null; NET = 'LS'; NET_KEUZE = false; FLEX = { LS: 56, MS: 150, cab: 0 }; if (typeof BT === 'object' && BT){ BT.sig = null; BT.v = null; BT.fout = null; }   // v3.2.0 if (dakKader){ map.removeLayer(dakKader); dakKader = null; } if (dakLaag){ map.removeLayer(dakLaag); dakLaag = null; } if (locPin){ map.removeLayer(locPin); locPin = null; }
+      paneelLaag.clearLayers(); gebLaag.clearLayers(); terreinLaag.clearLayers(); GEB = []; TEK = []; TEK_N = 0; EV_KEY = null; EV_MEM = null; tkStop(true); if (typeof cabLaag !== 'undefined' && cabLaag) cabLaag.clearLayers(); CABS = []; CAB = null; NET = 'LS'; NET_KEUZE = false; FLEX = { LS: 56, MS: 150, cab: 0 }; if (typeof BT === 'object' && BT){ BT.sig = null; BT.v = null; BT.fout = null; }   // v3.2.0 if (dakKader){ map.removeLayer(dakKader); dakKader = null; } if (dakLaag){ map.removeLayer(dakLaag); dakLaag = null; } if (locPin){ map.removeLayer(locPin); locPin = null; }
       stopSpel(); $('res').innerHTML = ''; $('pv-start').classList.remove('verborgen'); $('pv-nav').classList.add('verborgen'); $('pv-st').textContent = ''; $('laden-st').textContent = '';
       tabsAan(false); $('loc-nav').classList.add('verborgen'); $('loc-st').textContent = 'kies de plek'; toonTab('b-loc'); knoppenStatus();
       setTimeout(function(){ map.invalidateSize(); }, 50);
@@ -837,10 +840,13 @@
       NIEUW = false; koppelToon();
       api('/api/solar/bezoek', b).then(function(j){ if (!j || !j.ok || !j.project_id) return; BEZOEK = { pid: j.project_id, naam: j.naam || '' }; toonPid(); staatLater(); if (BC_WACHT || bcData().bedrijf.naam || bcData().contact.mail) bcBewaar(true); }).catch(function(){});
     }
+    // v3.24.8: zolang de dakvlakken niet geladen zijn (project net geopend, berekening bezig) gaat de bewaarde versie ongewijzigd mee — nooit een lege lijst
+    function evStaatEigen(){ if (EV_KEY) return evSer(); if (EV_MEM) return EV_MEM.l; var os = OPEN && OPEN.staat; return os && Array.isArray(os.eigen) ? os.eigen : undefined; }
+    function evStaatAuto(){ if (EV_KEY) return EV_AUTO ? 1 : 0; if (EV_MEM) return EV_MEM.auto; var os = OPEN && OPEN.staat; return os && os.eigen_auto ? 1 : 0; }
     function staatNu(){
       if (!BEZOEK || !LOC) return null;
       var geb = {}; GEB.forEach(function(g){ if (!g.manueel) geb[g.naam] = g.aan ? 1 : 0; });
-      return { lat: LOC.lat, lng: LOC.lng, zicht: LOC.zicht, adres: ADRES || '', vloot: VLOOT.n, venster: VLOOT.v, logistiek: VLOOT.logistiek, weg: WEG, geb: geb, terrein: LOC.terrein || null, eigen: evSer(), eigen_auto: EV_AUTO ? 1 : 0,
+      return { lat: LOC.lat, lng: LOC.lng, zicht: LOC.zicht, adres: ADRES || '', vloot: VLOOT.n, venster: VLOOT.v, logistiek: VLOOT.logistiek, weg: WEG, geb: geb, terrein: LOC.terrein || null, eigen: evStaatEigen(), eigen_auto: evStaatAuto(),
         kwp: R ? Math.round(keuze().kwp * 10) / 10 : null, mwh: R ? Math.round(keuze().mwh * 10) / 10 : null, scan: !!R, net: NET, net_keuze: NET_KEUZE, cab: CAB, flex: FLEX, fb: FB.man };   // v3.16.0: fb = manuele waarden tab Factuur   // v3.9.0: flex = piek LS/MS + cabine   // v3.2.0: LS/MS + cabine
     }
     // ------------------------------------------------------------ v3.11.0 BEDRIJF & CONTACT (tab Locatie)
@@ -988,7 +994,7 @@
       LAATST = [lat, lng];
       var res = $('res');
       res.innerHTML = '<div class="kaartje"><div class="sub">⏳ Dak zoeken en berekenen… (± 5–10 s)</div></div>';
-      VIS = { flux:null, rgb:null, mask:null, maand:null }; AANV = null; LEEG = []; TEK = []; TEK_N = 0; tkStop(true); SCH = {}; INS.prep = null; INS.mc = {}; INS.bezig = {}; INS.fout = {}; INS.off = null; INS.panPx = null; stopSpel();
+      VIS = { flux:null, rgb:null, mask:null, maand:null }; AANV = null; LEEG = []; TEK = []; TEK_N = 0; EV_KEY = null; tkStop(true); SCH = {}; INS.prep = null; INS.mc = {}; INS.bezig = {}; INS.fout = {}; INS.off = null; INS.panPx = null; stopSpel();
       $('pv-go').disabled = true;
       var pa = ADRES ? Promise.resolve(ADRES) : adresVan(lat, lng);
       api('/api/solar/studie', { lat: lat, lng: lng, bron: 'zonnescan', vol: true, buren: true, zicht: LOC && LOC.zicht ? LOC.zicht : undefined }).then(function(j){
@@ -2246,6 +2252,9 @@
     // Een eigen vlak vervangt de panelen van Google op die plek; een obstakel haalt ook Google-panelen weg.
     // Opbrengst: instraling van Google op die plek × ijkfactor van de site; buiten het dakbeeld een raming uit richting en helling.
     var TEK = [], TEK_N = 0, TK = { actief: false, soort: null, pts: [], bewerk: null };
+    // v3.24.8: EV_KEY = dakvlakken van dit kader zijn geladen (pas dan mogen ze naar de server); EV_MEM = laatste bewaarde versie in deze sessie
+    //   (herberekenen leest die eerst, zodat een andere/oudere kopie je aanpassingen niet terugdraait)
+    var EV_KEY = null, EV_MEM = null;
     var eigenLaag = L.layerGroup().addTo(map), tkLaag = L.layerGroup().addTo(map);
     var EV = { randPlat: 1.0, randHellend: 0.5, obstMarge: 0.5, schaduw: 0.6, snapPx: 18, hoek: 0.02 };
     function evIsVlak(v){ return v && v.k === 'vlak'; }
@@ -2485,7 +2494,7 @@
     function evSleutel(){ var c = R && R.gebouw && R.gebouw.kader; return c ? 'zscan_eigen_' + [c[0][0], c[0][1], c[1][0], c[1][1]].map(function(x){ return (+x).toFixed(5); }).join('_') : null; }
     function evSer(){ return TEK.map(function(v){ var o = { id: v.id, k: v.k, auto: v.auto ? 1 : undefined, geb: v.auto ? v.geb : undefined, pts: v.pts.map(function(q){ return [Math.round(q[0] * 1e7) / 1e7, Math.round(q[1] * 1e7) / 1e7]; }) };
       if (evIsVlak(v)){ o.t = v.t; o.az = v.az; o.h = v.h; if (v.anker) o.anker = v.anker; var U = Object.keys(v.uit || {}), B = Object.keys(v.bij || {}); if (U.length) o.uit = U; if (B.length) o.bij = B; } return o; }); }
-    function evBewaar(){ var k = evSleutel(); try { if (k) localStorage.setItem(k, JSON.stringify({ ts: Date.now(), l: evSer(), auto: EV_AUTO ? 1 : 0 })); } catch (e) {} staatLater(); }   // v3.22.0: met tijdstip
+    function evBewaar(){ var k = evSleutel(); if (k){ EV_MEM = { k: k, l: evSer(), auto: EV_AUTO ? 1 : 0 }; EV_KEY = k; } try { if (k) localStorage.setItem(k, JSON.stringify({ ts: Date.now(), l: evSer(), auto: EV_AUTO ? 1 : 0 })); } catch (e) {} staatLater(); }   // v3.22.0: met tijdstip
     function evLaden(){
       TEK = []; TEK_N = 0; var L2 = null, k = evSleutel();
       // v3.22.0: deze browser én de server (staat van het bezoek) → de jongste versie wint (werken op meerdere toestellen)
@@ -2494,6 +2503,8 @@
       if (Array.isArray(lok)) { L2 = lok; lts = 1; } else if (lok && Array.isArray(lok.l)) { L2 = lok.l; lts = +lok.ts || 1; EV_AUTO = !!lok.auto; }
       var os = OPEN && OPEN.staat, sts = os && Array.isArray(os.eigen) ? (+os.ts || 2) : 0;
       if (sts && sts > lts){ L2 = os.eigen; EV_AUTO = !!os.eigen_auto; }
+      if (EV_MEM && EV_MEM.k === k){ L2 = EV_MEM.l; EV_AUTO = !!EV_MEM.auto; }   // v3.24.8: wat je in deze sessie bewaarde, wint
+      EV_KEY = k;
       (L2 || []).forEach(function(o){ if (!o || !Array.isArray(o.pts) || o.pts.length < 3 || (o.k !== 'vlak' && o.k !== 'obst')) return;
         var v = { id: +o.id || (TEK_N + 1), k: o.k, pts: o.pts.map(function(q){ return [+q[0], +q[1]]; }) }; if (o.auto){ v.auto = true; v.geb = o.geb || null; }
         if (v.k === 'vlak'){ v.t = o.t === 'hellend' ? 'hellend' : 'plat'; v.az = +o.az || 180; v.h = Math.max(5, Math.min(70, +o.h || 30));
