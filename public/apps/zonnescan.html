@@ -1,8 +1,9 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.24.4  (12-12-2026, Johan)
-     v3.24.4 (12-12-2026, Johan): lichte dunne voeg tussen panelen i.p.v. donkere streepjes; een automatisch vlak op hetzelfde dakvlak als
-       een getekend vlak volgt exact hetzelfde raster (kolommen en rijen lopen door, geen verspringing).
+     ENERGIE-COMPAS — ZONNESCAN  v3.24.5  (12-12-2026, Johan)
+     v3.24.5 (12-12-2026, Johan): lichte dunne voeg tussen panelen i.p.v. donkere streepjes; een automatisch vlak op hetzelfde dakvlak als
+       een getekend vlak volgt exact hetzelfde raster (kolommen en rijen lopen door, geen verspringing); panelen
+       getekend zonder pixelafronding (Leaflet rondde elke hoek af → randen kantelden 1–2°).
      v3.24.3 (12-12-2026, Johan): hellend — eerste rij altijd tegen de goot (onderste dakrand), raster bouwt naar boven; een getekend vlak
        heeft voorrang: een automatisch vlak legt geen panelen in een getekend vlak (geen dubbele lagen).
      v3.24.2 (12-12-2026, Johan): kleur van een paneel relatief tot het beste paneel (± 3 % verschil = zelfde tint, niet meer paars ↔ geel);
@@ -1143,13 +1144,24 @@
     // ------------------------------------------------------------ panelen op de kaart
     function panelenKeuze(){ var k = keuze(); return R.panelen.slice(0, k.n); }
     function panMinMax(){ var mn = Infinity, mx = -Infinity; R.panelen.forEach(function(p){ if (p[4] < mn) mn = p[4]; if (p[4] > mx) mx = p[4]; }); return [mn, mx]; }
+    // v3.24.4: Leaflet rondt elke hoek af op hele pixels → bij panelen van 20–40 px kantelt elke rand 1–2° (scheve streepjes in de voegen).
+    //   Paneelpolygonen projecteren daarom zonder afronding (SVG tekent met decimalen).
+    var PANEEL_POLY = null;
+    function paneelPoly(){
+      if (PANEEL_POLY) return PANEEL_POLY;
+      PANEEL_POLY = L.Polygon.extend({ _projectLatlngs: function(latlngs, result, pb){
+        if (latlngs[0] instanceof L.LatLng){ var o = this._map.getPixelOrigin(), ring = [];
+          for (var i = 0; i < latlngs.length; i++){ ring[i] = this._map.project(latlngs[i]).subtract(o); pb.extend(ring[i]); } result.push(ring); }
+        else for (var j = 0; j < latlngs.length; j++) this._projectLatlngs(latlngs[j], result, pb); } });
+      return PANEEL_POLY;
+    }
     function tekenPanelen(){
       paneelLaag.clearLayers(); if (!R) return;
       var mm = panMinMax();
       panelenKeuze().forEach(function(p){
         // v3.24.2: kleur relatief tot het beste paneel (100 % = geel, 60 % of minder = donker) — kleine verschillen (± 3 %) blijven één tint
         var rel = mm[1] > 0 ? p[4] / mm[1] : 1, c = css(schaal(IJZER, 0.25 + 0.75 * Math.max(0, Math.min(1, (rel - 0.6) / 0.4))));
-        L.polygon(paneelHoeken(p), { color: '#FFFFFF', opacity: 0.55, weight: 0.6, fillColor: c, fillOpacity: 0.9, interactive:false })   // v3.24.4: lichte dunne voeg i.p.v. donkere streepjes
+        new (paneelPoly())(paneelHoeken(p), { color: '#FFFFFF', opacity: 0.55, weight: 0.6, fillColor: c, fillOpacity: 0.9, smoothFactor: 0, interactive:false })   // v3.24.4: lichte dunne voeg i.p.v. donkere streepjes
        .addTo(paneelLaag);
       });
       // v3.24.1: weggelaten dakvlakken: geen gestippelde panelen meer (de omtrek van het vlak toont dat het uit staat)
