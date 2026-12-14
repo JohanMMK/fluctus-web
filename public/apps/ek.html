@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
+<!-- ek.html v0.302.0 (2026-12-14, Johan): ALLES ALIGNEREN OP DE OFFERTE ECS — «Maak offerte» en «✉ Conceptmail aan Jan» zetten eerst de offerte uit de tab ECS als offerte in het dossier (tab Offertes, server ≥ 15.576.0 POST /api/ecs/offerte-sync), rekenen ze door met haar eigen configuratie en prijs en kiezen ze; daarna volgen A4, rapport, besparing en terugverdientijd die offerte. De server-PDF van de offerte wordt het offertebestand in het dossier. Aantal combinaties in de offerte = zoals de A4. -->
 <!-- ek.html v0.301.0 (2026-12-14, Johan): tab ECS ③ — naast «Maak offerte» ook «A4 kostendetail» en (oekene) «✉ Conceptmail aan Jan»: de server maakt drie PDF's — analyse op één A4 (huisstijl van het dossier, taal van het project; /api/ek/a4-mail alleen_pdf), de offerte ECS (/api/ecs/pdf, server ≥ 15.575.0) en het kostendetail (intern, NL) — en zet een concept in Outlook (johan@fluctus.net) aan Jan, de adviseur van het dossier (/api/ek/concept-mail). Er wordt niets verstuurd. -->
 <!-- ek.html v0.300.0 (2026-12-14, Johan): KEUZES TAB ECS IN HET DOSSIER — elke wijziging gaat (na 1,2 s) naar de server (POST /api/ecs/keuzes, server ≥ 15.574.0); bij het openen haalt de tab de keuzes uit het dossier (nieuwste wint). Keuzes die enkel in deze browser stonden en nog niet in het dossier, gaan er bij het openen in; een oudere lokale versie blijft als reserve in EK_ECS_<token>_lokaal. Melding «✓ in het dossier» bovenaan de tab. -->
 <!-- ek.html v0.299.1 (2026-12-14, Johan): ÉÉN TAAL = DE TAAL VAN HET PROJECT — de tab ECS en de offerte volgen de dossiertaal (de taalknop bovenaan EK); taalknoppen in de tab en «Taal offerte» in ③ weg. -->
@@ -1254,7 +1255,7 @@
 <script src="ec-contact.js?v=1.1.0"></script>
 <script src="fr-ec-seg.js?v=1.4.31"></script>
 <script src="en-ec-seg.js?v=1.0.46"></script>
-<script src="ecs-i18n.js?v=1.1.4"></script>   <!-- v0.298.0: FR/EN tab ECS + offerte ECS -->
+<script src="ecs-i18n.js?v=1.1.5"></script>   <!-- v0.298.0: FR/EN tab ECS + offerte ECS -->
 <script src="i18n-ec.js?v=0.3.1"></script>
 <script>/* v0.202.0: globale drietalige helper + vaste knoplabels buiten de vertaallaag */ window._ek3=function(nl,fr,en){ var L=window.EC_LANG; return L==='fr'?fr:(L==='en'?en:nl); };
 document.addEventListener('DOMContentLoaded', function(){ try{ if(window.EC_LANG==='fr'||window.EC_LANG==='en'){ var b=document.getElementById('btn-off-opvragen'); if(b) b.textContent=window._ek3('📨 Offerte aanvragen','📨 Demander une offre','📨 Request a quote'); } }catch(e){} });</script>
@@ -7814,6 +7815,24 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
     };
   }
   window._ekOffTabel=function(){ try{ tabel(); }catch(x){} };
+  // v0.302.0 (Johan 14-12): ALLES ALIGNEREN OP DE OFFERTE ECS — de offerte uit de tab ECS als offerte in het dossier (server ≥ 15.576.0),
+  //   doorrekenen met haar eigen prijs en kiezen. Daarna volgen antwoordkaart, A4, rapport en de kerncijfers van de tab ECS die offerte.
+  window._ekOffEcsSync=async function(data, pdf, naam, opStatus){
+    var tk=(typeof TOKEN!=='undefined'&&TOKEN)||''; if(!tk) throw new Error('geen dossier');
+    if(!pdf && (!window._RAP_PAYLOAD || typeof _offSimCel!=='function')) throw new Error('doe eerst de simulatie');
+    var body={ token:tk, data:data }; if(pdf){ body.pdf_b64=pdf; body.naam=naam||''; }
+    var j=await post('/api/ecs/offerte-sync', body); window._EK_OFF=j.offertes||[];
+    var o=window._EK_OFF.filter(function(x){ return x.id===j.id; })[0]; if(!o) throw new Error('offerte niet terug gevonden');
+    if(pdf) return { id:j.id, cel:CEL[sleutel(o)]||null };   // enkel het bestand bijgezet: de gegevens zijn dezelfde
+    try{ window._ekOffRender(); }catch(eR){}
+    var t0=Date.now(); while(CEL[sleutel(o)]===undefined){ if(Date.now()-t0>180000) throw new Error('de offerte rekent te lang (> 3 min)'); if(opStatus) opStatus(Math.round((Date.now()-t0)/1000)); if(!BEZIG) rekenen(); await new Promise(function(r){ setTimeout(r,1000); }); }
+    var c=CEL[sleutel(o)]; if(!c) throw new Error('de offerte kon niet doorgerekend worden');
+    window._EK_OFF_KEUZE=j.id; tabel();
+    try{ if(window._ekOffInRooster) window._ekOffInRooster(j.id); }catch(eOr){}
+    try{ if(window._ekOffKeuzeBewaar) window._ekOffKeuzeBewaar(j.id); }catch(eOb){}
+    try{ window._ekKaartHerteken&&window._ekKaartHerteken(); }catch(eK){}
+    return { id:j.id, cel:c, nieuw:!!j.nieuw };
+  };
   window._ekOffRender=function(herreken){
     var card=el('off-card'); if(!card) return;
     if(!zichtbaar()){ card.classList.add('hidden'); return; }
@@ -11685,7 +11704,7 @@ window._ekAmb=(function(){
     if(c.dc && dcM(s).vapel) compNaam.laad_vapel='VAPEL DC-laadpaal · '+c.dc+' × '+dcM(s).kw+' kW';
     if(nb){ var bmD=batM(s,c.bkwh); if(bmD.ds) dsComp.batt_uhome=dsUrl(bmD.ds); if(bmD.merk==='Uhome') compNaam.batt_uhome=(nb>1?nb+' × ':'')+bmD.off; }
     if(o.nob) comp.push(o.lsKast?'nob_ls':'nob_eme'); comp.push(o.ems==='Voltmasters'?'ems_voltmasters':'ems_eniris'); if(c.dc) comp.push(dcM(s).lib); if(c.ac) comp.push('laad_ac22');
-    var nCfg=null; try{ var H=window.HM; if(H&&H.realRows&&H.realCols) nCfg=H.realRows.length*H.realCols.length; }catch(e){}
+    var nCfg=null; try{ var H=window.HM; if(H&&H.rows&&H.cols&&typeof _cellAt==='function'){ var nC=0; H.rows.forEach(function(ry){ H.cols.forEach(function(cx){ if(_cellAt(H,ry,cx)) nC++; }); }); nCfg=nC||null; } if(!nCfg && H&&H.realRows&&H.realCols) nCfg=H.realRows.length*H.realCols.length; }catch(e){}   // v0.302.0: zelfde telling als de A4 (doorgerekende cellen)
     var proj=(c.plan==='project'&&c.bespProj!=null);
     return { v:1, lang:offT(s), profiel:(d.profiel?'gemeten':'slp'), nr:nr, datum:iso(nu), geldig:iso(vd), dossier:code, ctx:(s.ctx||ctxAuto(d)), concept:!s.vast,
       klant:{ naam:(s.klant_naam||'').trim()||d.klant||'', contact:(s.klant_contact||'').trim(), adres:adres, mail:(s.klant_mail||'').trim()||mail, tel:(s.klant_tel||'').trim()||tel },
@@ -11860,29 +11879,33 @@ window._ekAmb=(function(){
     if(ev.type==='change'||t.type==='range'||t.type==='checkbox'||t.tagName==='SELECT') render(); }
   function klik(ev){ var a=ev.target.closest&&ev.target.closest('[data-act]'); if(!a) return; ev.preventDefault(); var act=a.getAttribute('data-act');
     if(act==='taal'){ try{ window.ECS_I18N && window.ECS_I18N.zetTaal(a.getAttribute('data-t')||'nl'); }catch(eT){} var kt=el('sec-ecs'); if(kt) kt._sig=''; render(); return; }   // v0.298.0
-    if(act==='mailjan'){ var sm=S(), cm=combo(); if(!cm){ alertLoos('Nog geen resultaat.'); return; } var dm=dossier(), om=ontwerp(sm,cm,dm), Pm=prijsOL(sm,cm,dm,om);   // v0.301.0
+    if(act==='mailjan'){ var sm=S(), cm=combo(); if(!cm){ alertLoos('Nog geen resultaat.'); return; } var dm, om, Pm;   // v0.301.0 · v0.302.0: eerst alles aligneren op de offerte
       var stm=el('ecs-mail-st'), zet=function(t,kl){ var x=el('ecs-mail-st'); if(x){ x.textContent=trt(t); x.className='ecs-noot'+(kl?' '+kl:''); } }; a.disabled=true; var k0=el('sec-ecs'); if(k0) k0._mailBezig=true;
       (async function(){ var fout=[], bij=[];
         try{ var hd=Object.assign({'Content-Type':'application/json'}, (await _ekAuthHeaders())||{});
           var srv=async function(p,b){ var r=await fetch(API+p,{ method:'POST', headers:hd, body:JSON.stringify(b) }), j=await r.json().catch(function(){ return {}; }); if(!r.ok||!j||!j.ok) throw new Error((j&&j.error)||('HTTP '+r.status)); return j; };
-          var data=offerteData(sm,cm,dm,om,Pm), klant=(data.klant&&data.klant.naam)||dm.klant||'klant', code=data.dossier||'', LG={nl:'NL',fr:'FR',en:'EN'}[data.lang]||'NL';
+          var AL=await aligneer(zet, '⏳ 1/5 —'); sm=AL.s; cm=AL.c; dm=AL.d; om=AL.o; Pm=AL.P;
+          var data=AL.D, klant=(data.klant&&data.klant.naam)||dm.klant||'klant', code=data.dossier||'', LG={nl:'NL',fr:'FR',en:'EN'}[data.lang]||'NL';
           var BN=function(t){ var dt=new Date(), p=function(n){ return (n<10?'0':'')+n; }; return ''+dt.getFullYear()+p(dt.getMonth()+1)+p(dt.getDate())+'_'+String(klant).replace(/[\\/:*?"<>|_]+/g,' ').trim().replace(/\s+/g,'-').slice(0,60)+'_'+t+'.pdf'; };
-          zet('⏳ 1/4 — analyse op één A4 (± 20 s)…');
+          zet('⏳ 2/5 — analyse op één A4 (± 20 s)…');
           try{ var c4=(typeof _ekStuCel==='function')?_ekStuCel():null; if(c4 && typeof _ekOnbHaal==='function'){ try{ await _ekOnbHaal(c4); }catch(eO){} }
             var D4=window._ekA4Data?window._ekA4Data():null; if(!D4) throw new Error('geen A4-gegevens (doe eerst de simulatie)'); try{ D4.foto=_ekA4Foto(); }catch(eF){} try{ delete D4.meta; }catch(eM){}
+            try{ if(D4.rooster && D4.rooster.n && data.kpi) data.kpi.nConfig=D4.rooster.n; }catch(eN){}   // v0.302.0: zelfde aantal combinaties als de A4
             var j4=await srv('/api/ek/a4-mail',{ token:tok(), data:D4, alleen_pdf:true }); bij.push({ naam:BN('Analyse-A4'), b64:j4.pdf_b64, t:'Analyse op één A4 (besparing en terugverdientijd, huisstijl ECS, '+LG+')' }); }catch(e1){ fout.push('A4: '+e1.message); }
-          zet('⏳ 2/4 — offerte ECS (± 20 s)…');
-          try{ var jo=await srv('/api/ecs/pdf',{ token:tok(), soort:'offerte', data:data }); bij.push({ naam:BN('Offerte-ECS-'+String(data.nr||'').replace(/[^A-Za-z0-9-]+/g,'')), b64:jo.pdf_b64, t:'Offerte ECS '+(data.nr||'')+(data.concept?' (concept)':'')+', '+LG+(data.backup&&data.backup.v?' — met de back-up '+data.backup.naam+(data.backup.in?' inbegrepen':' als optie'):'') }); }catch(e2){ fout.push('offerte: '+e2.message); }
-          zet('⏳ 3/4 — kostendetail (± 10 s)…');
+          zet('⏳ 3/5 — offerte ECS (± 20 s)…');
+          try{ var jo=await srv('/api/ecs/pdf',{ token:tok(), soort:'offerte', data:data }); try{ await window._ekOffEcsSync(syncData(data), jo.pdf_b64, BN('Offerte-ECS-'+String(data.nr||'').replace(/[^A-Za-z0-9-]+/g,''))); }catch(eSy){}   // v0.302.0: het PDF-bestand bij de offerte in het dossier
+            bij.push({ naam:BN('Offerte-ECS-'+String(data.nr||'').replace(/[^A-Za-z0-9-]+/g,'')), b64:jo.pdf_b64, t:'Offerte ECS '+(data.nr||'')+(data.concept?' (concept)':'')+', '+LG+(data.backup&&data.backup.v?' — met de back-up '+data.backup.naam+(data.backup.in?' inbegrepen':' als optie'):'') }); }catch(e2){ fout.push('offerte: '+e2.message); }
+          zet('⏳ 4/5 — kostendetail (± 10 s)…');
           try{ var jk=await srv('/api/ecs/pdf',{ token:tok(), soort:'html', html:kostA4HTML(sm,cm,dm,om,Pm,'nl') }); bij.push({ naam:BN('Kostendetail-intern'), b64:jk.pdf_b64, t:'Kostendetail (intern, enkel voor jou): raming per post, kostprijs, en een kolom voor je verkoopprijs' }); }catch(e3){ fout.push('kostendetail: '+e3.message); }
           if(!bij.length) throw new Error(fout.join(' · '));
-          zet('⏳ 4/4 — concept in Outlook…');
+          zet('⏳ 5/5 — concept in Outlook…');
           var vk=(data.tot&&data.tot.excl)||0, K=data.kpi||{}, E=function(x){ return esc(x); }, ER=function(x){ return '€ '+f0(x); };
           var html='<p>Dag Jan,</p><p>Voor <b>'+E(klant)+'</b>'+(code?' ('+E(code)+')':'')+' vind je in bijlage:</p><ol>'+bij.map(function(x){ return '<li><b>'+E(x.naam)+'</b><br>'+E(x.t)+'</li>'; }).join('')+'</ol>'+
             '<table style="border-collapse:collapse;font-size:14px"><tr><td style="padding:2px 14px 2px 0;color:#555">Verkoopprijs offerte</td><td><b>'+ER(vk)+'</b> excl. btw</td></tr>'+
             '<tr><td style="padding:2px 14px 2px 0;color:#555">Raming ontwerplogica</td><td>'+ER(Pm.tot)+(Pm.kostN?' · gekende kostprijs '+ER(Pm.kost):'')+'</td></tr>'+
             (K.besp?'<tr><td style="padding:2px 14px 2px 0;color:#555">Besparing jaar 1</td><td>'+ER(K.besp)+(K.tvt?' · terugverdientijd '+f1(K.tvt)+' jaar':'')+'</td></tr>':'')+
             (data.backup&&data.backup.v?'<tr><td style="padding:2px 14px 2px 0;color:#555">Back-up bij netuitval</td><td>'+E(data.backup.naam)+' · '+ER(data.backup.eur)+(data.backup.in?' (in de prijs)':' (optie, niet in de prijs)')+'</td></tr>':'')+'</table>'+
+            '<p>Alles is gealigneerd op de offerte: de A4, de besparing en de terugverdientijd rekenen met de configuratie en de prijs van offerte '+E(data.nr||'')+'.</p>'+
             '<p>Kan je de verkoopprijs nakijken (het kostendetail heeft een kolom om je eigen prijzen in te vullen) en laten weten of de offerte zo naar de klant mag? Dan zet ik ze definitief.</p>'+
             (fout.length?'<p style="color:#8a1f1f">Niet gelukt: '+E(fout.join(' · '))+'</p>':'')+'<p>Groeten,<br>Johan</p>';
           var onderwerp='ECS '+klant+(code?' ('+code+')':'')+' — A4, offerte '+(data.nr||'')+' en kostendetail';
@@ -11897,6 +11920,14 @@ window._ekAmb=(function(){
     else if(act==='pan-auto'){ var sp=S(); sp.pan_n=''; sp.pan_basis=''; bewaar(sp); render(); }
     else if(act==='eme-demo'){ var sd=S(), v=EME_VOORBEELD.demasure; for(var kk in v) sd[kk]=v[kk]; bewaar(sd); render(); }
     else if(act==='offerte'){ var so=S(), co=combo(); if(!co){ alertLoos('Nog geen resultaat.'); return; } var dd=dossier(), oo=ontwerp(so,co,dd), PP=prijsOL(so,co,dd,oo);
+      if(window._ekOffEcsSync){   // v0.302.0: eerst alles aligneren op de offerte (venster vooraf openen tegen de pop-upblokker)
+        var wo=window.open('about:blank', '_blank'); if(!wo){ alertLoos('Pop-up geblokkeerd: sta pop-ups toe voor deze site.'); return; }
+        try{ wo.document.write('<p style="font:15px Helvetica,Arial,sans-serif;color:#1C415C;padding:40px">⏳ '+esc(trt('De offerte wordt in het dossier gezet en doorgerekend…'))+'</p>'); }catch(eW){}
+        var zo=function(t,kl){ var x=el('ecs-mail-st'); if(x){ x.textContent=trt(t); x.className='ecs-noot'+(kl?' '+kl:''); } }, ko=el('sec-ecs'); if(ko) ko._mailBezig=true; a.disabled=true;
+        (async function(){ try{ var AO=await aligneer(zo); localStorage.setItem('ECS_OFFERTE_DATA', JSON.stringify(AO.D)); window.__ecsOfferteData=AO.D; wo.location.href=location.origin+'/apps/ecs-offerte.html?v='+Date.now();
+            zo('✓ Offerte gealigneerd: A4, rapport en offerte rekenen met dezelfde configuratie en prijs.', 'ok'); }
+          catch(e){ try{ wo.close(); }catch(eC){} zo('Lukte niet: '+(e.message||e), 'nee'); }
+          a.disabled=false; var k1=el('sec-ecs'); if(k1){ k1._mailBezig=false; k1._sig=''; } })(); return; }
       var data=null; try{ data=offerteData(so,co,dd,oo,PP); localStorage.setItem('ECS_OFFERTE_DATA', JSON.stringify(data)); }catch(eD){ data=null; }
       if(data){ window.__ecsOfferteData=data; var wn=window.open('/apps/ecs-offerte.html?v='+Date.now(), '_blank'); if(!wn) alertLoos('Pop-up geblokkeerd: sta pop-ups toe voor deze site.'); return; }
       var w=window.open('', '_blank'); if(!w){ alertLoos('Pop-up geblokkeerd: sta pop-ups toe voor deze site.'); return; } w.document.open(); w.document.write(offerteHTML(so,co,dd,oo,PP)); w.document.close(); }
@@ -11918,6 +11949,19 @@ window._ekAmb=(function(){
     else if(act==='vast'){ var s=S(), c=combo()||{}, eind=num(s.eind)||(+c.inv||0); if(!eind){ alertLoos('Geen verkoopprijs.'); return; }
       var d=dossier(), o=ontwerp(s,c,d), vm=(o.ems==='Voltmasters')?(950+(o.tc5?1750:0)):0, aank=(o.nob?num(s.eme_eur):0)+vm+num(s.rest_eur), ok=(num(s.rest_eur)>0||num(s.eme_eur)>0);
       s.vast={ datum:new Date().toLocaleString('nl-BE'), eind:eind, mp:(ok?(eind-aank)/eind*100:null) }; bewaar(s); render(); } }
+  // v0.302.0 (Johan 14-12): ALLES ALIGNEREN OP DE OFFERTE ECS — vóór offerte, A4 en conceptmail: de offerte uit deze tab komt als offerte in het
+  //   dossier (tab Offertes, server ≥ 15.576.0), wordt doorgerekend met haar eigen configuratie en prijs en gekozen. Daarna rekenen antwoordkaart,
+  //   A4, rapport en de kerncijfers van deze tab (besparing, terugverdientijd) met die offerte.
+  function syncData(D){ var C=D.config||{}, cc=combo()||{}, x={ referentie:String(D.nr||''), datum:String(D.datum||'').slice(0,20), pv_kwp:Math.round((+C.pvNieuw||0)*10)/10, batt_kw:Math.round((+C.bkw||0)*10)/10, batt_kwh:Math.round(+C.bkwh||0), totaal:Math.round((D.tot&&D.tot.excl)||0) };
+    if(cc.ac>0) x.ac=cc.ac; if(cc.dc>0) x.dc=cc.dc; return x; }
+  async function aligneer(zet, stap){
+    if(!window._ekOffEcsSync) throw new Error('de tab Offertes is nog niet geladen');
+    var s=S(), c=combo(); if(!c) throw new Error('nog geen resultaat'); var d=dossier(), o=ontwerp(s,c,d), P=prijsOL(s,c,d,o), D=offerteData(s,c,d,o,P);
+    if(!(D.tot&&D.tot.excl>0)) throw new Error('geen verkoopprijs');
+    var r=await window._ekOffEcsSync(syncData(D), null, '', function(sec){ zet((stap||'⏳')+' offerte in het dossier zetten en doorrekenen… '+sec+' s'); });
+    s=S(); c=combo(); if(!c) throw new Error('nog geen resultaat'); d=dossier(); o=ontwerp(s,c,d); P=prijsOL(s,c,d,o);
+    return { s:s, c:c, d:d, o:o, P:P, D:offerteData(s,c,d,o,P), id:r.id };
+  }
   function alertLoos(t){ var k=el('sec-ecs'); if(!k) return; var p=document.createElement('div'); p.className='ecs-noot nee'; p.textContent=trt(t); k.appendChild(p); setTimeout(function(){ try{ p.remove(); }catch(e){} }, 3000); }
   setInterval(function(){ try{ var d=el('dash'); if(!d||d.classList.contains('hidden')) return; kaart(); if(d.getAttribute('data-tab')==='e'){ var a=document.activeElement; if(a && a.closest && a.closest('#sec-ecs') && (a.type==='number'||a.type==='text')) return; render(); } }catch(e){} }, 1500);
 })();
