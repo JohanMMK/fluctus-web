@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
+<!-- ek.html v0.300.0 (2026-12-14, Johan): KEUZES TAB ECS IN HET DOSSIER — elke wijziging gaat (na 1,2 s) naar de server (POST /api/ecs/keuzes, server ≥ 15.574.0); bij het openen haalt de tab de keuzes uit het dossier (nieuwste wint). Keuzes die enkel in deze browser stonden en nog niet in het dossier, gaan er bij het openen in; een oudere lokale versie blijft als reserve in EK_ECS_<token>_lokaal. Melding «✓ in het dossier» bovenaan de tab. -->
 <!-- ek.html v0.299.1 (2026-12-14, Johan): ÉÉN TAAL = DE TAAL VAN HET PROJECT — de tab ECS en de offerte volgen de dossiertaal (de taalknop bovenaan EK); taalknoppen in de tab en «Taal offerte» in ③ weg. -->
 <!-- ek.html v0.299.0 (2026-12-14, Johan): tab ECS — BACK-UP BIJ NETUITVAL als keuze in ② (vervangt «Omschakelbord eilandbedrijf»): variant Start (omvormer + bypasskast, ≤ 30 kVA zonder netontkoppelbord) / Basis / Comfort / Pro / Premium (omschakelbord), als optie of inbegrepen in de totaalprijs, eigen prijs (standaard de prijsindicatie uit de brochure noodstroom), plaatsing in de prijs ja/nee, reserve in de batterij (%). Gaat naar de offerte (D.backup → 3 pagina's back-up in ecs-offerte 1.5.0), naar het detail per post (inbegrepen) of als optie onder het totaal, en naar het A4 kostendetail. Oude keuze «eiland» = Comfort. -->
 <!-- ek.html v0.298.0 (2026-12-14, Johan): tab ECS — (1) knop «🖨 A4 kostendetail» naast «Detail per post»: A4 (ECS-stijl, intern) met per post de raming, de kostprijs, marge op kost en een lege kolom «Uw verkoopprijs», plus hulp bij de prijszetting (kostbasis ÷ (1 − marge) voor 10–30 %, aankoop uit ③, posten op te vragen, jaarlijkse licentie, vak voor de gekozen prijs); (2) de tab in NL / FR / EN (knoppen bovenaan, eigen keuze in deze browser, standaard de schermtaal) via ecs-i18n.js 1.0.0; (3) «Taal offerte» in ③ (standaard de dossiertaal) → de offerte ECS (ecs-offerte 1.4.0) in het Nederlands, Frans of Engels. De aanvraag aan EME blijft Nederlands. -->
@@ -1252,7 +1253,7 @@
 <script src="ec-contact.js?v=1.1.0"></script>
 <script src="fr-ec-seg.js?v=1.4.31"></script>
 <script src="en-ec-seg.js?v=1.0.46"></script>
-<script src="ecs-i18n.js?v=1.1.1"></script>   <!-- v0.298.0: FR/EN tab ECS + offerte ECS -->
+<script src="ecs-i18n.js?v=1.1.2"></script>   <!-- v0.298.0: FR/EN tab ECS + offerte ECS -->
 <script src="i18n-ec.js?v=0.3.1"></script>
 <script>/* v0.202.0: globale drietalige helper + vaste knoplabels buiten de vertaallaag */ window._ek3=function(nl,fr,en){ var L=window.EC_LANG; return L==='fr'?fr:(L==='en'?en:nl); };
 document.addEventListener('DOMContentLoaded', function(){ try{ if(window.EC_LANG==='fr'||window.EC_LANG==='en'){ var b=document.getElementById('btn-off-opvragen'); if(b) b.textContent=window._ek3('📨 Offerte aanvragen','📨 Demander une offre','📨 Request a quote'); } }catch(e){} });</script>
@@ -11254,7 +11255,22 @@ window._ekAmb=(function(){
   function tok(){ try{ return TOKEN||''; }catch(e){ return ''; } }
   function key(){ return 'EK_ECS_'+(tok()||'zonder'); }
   function laad(){ try{ return JSON.parse(localStorage.getItem(key())||'{}')||{}; }catch(e){ return {}; } }
-  function bewaar(o){ try{ localStorage.setItem(key(), JSON.stringify(o)); }catch(e){} }
+  // v0.300.0: keuzes in het dossier (server) — lokaal blijft de snelle kopie
+  var KS={ tok:'', ts:0, bezig:false, server:null, fout:'' }, _ksT=null;
+  function ksPush(o){ var t=tok(); if(!t) return; (async function(){ try{ var hd=(await _ekAuthHeaders())||{}; hd['Content-Type']='application/json';
+      var r=await fetch(API+'/api/ecs/keuzes',{ method:'POST', headers:hd, body:JSON.stringify({ token:t, keuzes:o, ts:o._ts||Date.now() }) }), j=await r.json().catch(function(){ return {}; });
+      if(!r.ok||!j.ok) throw new Error(j.error||('HTTP '+r.status)); KS.server=j.ecs_keuzes||KS.server; KS.fout=''; }catch(e){ KS.fout=String(e.message||e); } try{ var k=el('sec-ecs'); if(k) k._sig=''; }catch(e2){} })(); }
+  function ksLaad(force){ var t=tok(); if(!t||KS.bezig) return; if(!force && KS.tok===t && Date.now()-KS.ts<60000) return; KS.bezig=true;
+    (async function(){ try{ var hd=(await _ekAuthHeaders())||{}; delete hd['Content-Type'];
+      var r=await fetch(API+'/api/ecs/eme-offertes?token='+encodeURIComponent(t)+'&cb='+Date.now(),{ headers:hd, cache:'no-store' }), j=await r.json().catch(function(){ return {}; });
+      if(!r.ok||!j.ok) throw new Error(j.error||('HTTP '+r.status));
+      var SK=j.ecs_keuzes||null, L0=laad(); KS.server=SK;
+      if(SK&&SK.data){ if(!(+L0._ts>=+SK.ts)){ if(Object.keys(L0).length && !L0._ts){ try{ localStorage.setItem(key()+'_lokaal', JSON.stringify(L0)); }catch(e){} }
+          try{ localStorage.setItem(key(), JSON.stringify(Object.assign({}, SK.data, { _ts:SK.ts }))); }catch(e){} }
+        else if(+L0._ts>+SK.ts) ksPush(L0); }
+      else if(Object.keys(L0).length){ if(!L0._ts){ L0._ts=Date.now(); try{ localStorage.setItem(key(), JSON.stringify(L0)); }catch(e){} } ksPush(L0); }   // nog niets in het dossier → deze browser zet het erin
+      KS.fout=''; }catch(e){ KS.fout=String(e.message||e); } KS.tok=t; KS.ts=Date.now(); KS.bezig=false; try{ var k=el('sec-ecs'); if(k) k._sig=''; render(); }catch(e2){} })(); }
+  function bewaar(o){ o._ts=Date.now(); try{ localStorage.setItem(key(), JSON.stringify(o)); }catch(e){} clearTimeout(_ksT); _ksT=setTimeout(function(){ ksPush(o); }, 1200); }
   var DEF={ eme_nr:'', eme_cfg:'', eme_lt:'', dak:'plat', hyb:100, batt:'Uhome', hyb_k:'', str_k:'', dc_model:'', ems:'', paneel:'', pan_n:'', pan_basis:'', bestvar:'B100', bidi:false, bidi_kw:0, publiek:'prive', aansl:'batterij', kabel:false, kabel_m:0, uren:100, bu:'', bu_wijze:'optie', bu_eur:'', bu_res:25, bu_plaats:'', eiland:false, eiland_soort:'kritisch', kongestie:false, eme_eur:'', rest_eur:'', marge:'', eind:'', vast:null, ctx:'', uk:'', ik3_opg:'', eme_nr_s4:'', eme_eur_s4:'', meer_s4:'', eme_keuze:'', eme_var:'', off_nr:'', klant_naam:'', klant_contact:'', klant_mail:'', klant_tel:'', res_n:0, res_a:'' };
   function S(){ var s=laad(); for(var k in DEF){ if(!(k in s)) s[k]=DEF[k]; } return s; }
 
@@ -11707,9 +11723,10 @@ window._ekAmb=(function(){
     return k; }
 
   function render(){
-    var k=kaart(); if(!k) return; var s=S(), c=combo(), d=dossier();
+    var k=kaart(); if(!k) return; ksLaad(false); var s=S(), c=combo(), d=dossier();   // v0.300.0
     var _tl=TL(), h='<h2 style="margin:0 0 4px">ECS — keuzes per project</h2>'+
-      '<p class="ecs-noot" style="font-size:13px;margin:0 0 6px">Van een combinatie uit het rooster naar een offerte, volgens «Ontwerplogica C&amp;I-installaties v0» (4.4). Jan komt op drie momenten aan bod: <b>① de factuur</b>, <b>② de ontwerpkeuze</b> en <b>③ de definitieve offerte</b>. Al de rest beslist het systeem. <i>Prototype: de keuzes worden in deze browser bewaard; de koppeling met EME volgt.</i> <a href="/apps/ontwerplogica.html" target="_blank" rel="noopener">🧩 Ontwerplogica: vragen, regels en prijzen →</a></p>';
+      '<p class="ecs-noot" style="font-size:13px;margin:0 0 6px">Van een combinatie uit het rooster naar een offerte, volgens «Ontwerplogica C&amp;I-installaties v0» (4.4). Jan komt op drie momenten aan bod: <b>① de factuur</b>, <b>② de ontwerpkeuze</b> en <b>③ de definitieve offerte</b>. Al de rest beslist het systeem. <i>De keuzes worden in het dossier bewaard.</i> <a href="/apps/ontwerplogica.html" target="_blank" rel="noopener">🧩 Ontwerplogica: vragen, regels en prijzen →</a></p>'+
+      (function(){ var sv=(KS.tok===tok())?KS.server:null; if(KS.fout && KS.tok===tok()) return '<p class="ecs-noot nee" style="margin:0 0 6px">⚠ Keuzes niet bewaard in het dossier ('+esc(KS.fout)+') — ze staan wel in deze browser.</p>'; return sv&&sv.ts?'<p class="ecs-noot ok" style="margin:0 0 6px;font-weight:400">✓ Keuzes bewaard in het dossier · '+new Date(sv.ts).toLocaleString('nl-BE')+(sv.door?' · '+esc(sv.door):'')+'</p>':''; })();
     // ① factuur
     h+='<div class="ecs-st"><h3><span class="nr">1</span>Factuur elektriciteit</h3>'+
       '<div class="ecs-g"><label>Klant</label><div>'+esc(d.klant||'—')+'</div>'+
