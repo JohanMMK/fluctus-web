@@ -2009,3 +2009,11 @@ window.EC_FR_FN.unshift(
   [/^Dit financieringsdossier \+ het volledige (.+)-rapport$/, function (m) { return 'Ce dossier de financement + le rapport ' + m[1] + ' complet'; }]
 );
 })();
+// v1.4.31 (2026-12-14): verzwaring = raming, aparte offerte (klantrapport 0.128.0, ek-a4 1.15.0)
+Object.assign(window.EC_FR_SEG, {
+  "− Vermeden verzwaring (raming)": "− Renforcement évité (estimation)",
+  "Netverzwaring als je laadt zonder eigen infrastructuur (raming)": "Renforcement du réseau si vous rechargez sans infrastructure propre (estimation)",
+  "⚠ de aansluiting van {#} kVA is te klein · verzwaring nodig (aparte offerte netbeheerder)": "⚠ le raccordement de {#} kVA est trop petit · renforcement nécessaire (offre séparée du gestionnaire de réseau)",
+  "Die verzwaring zou ± € {#} kosten (raming). Met slim laden is ze niet nodig.": "Ce renforcement coûterait ± € {#} (estimation). Avec une recharge intelligente, il n’est pas nécessaire.",
+  "Reken op een verzwaring van ± € {#} (raming).": "Comptez sur un renforcement de ± € {#} (estimation)."
+});
