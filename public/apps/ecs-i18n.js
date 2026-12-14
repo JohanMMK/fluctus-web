@@ -1,6 +1,6 @@
-/* ecs-i18n.js v1.0.0 (2026-12-14, Johan): FR/EN voor de tab ECS (ek.html ≥ 0.298.0) en de offerte ECS (ecs-offerte.html ≥ 1.4.0).
+/* ecs-i18n.js v1.1.1 (2026-12-14, Johan): taal = taal van het project (geen eigen keuze meer). v1.1.0 (2026-12-14, Johan): + back-up bij netuitval (ek 0.299.0). v1.0.0 (2026-12-14, Johan): FR/EN voor de tab ECS (ek.html ≥ 0.298.0) en de offerte ECS (ecs-offerte.html ≥ 1.4.0).
    Bron = NL. Vertaling per tekstfragment (langste eerst, op woordgrenzen), enkel in tekst en in placeholder/title/alt — nooit in waarden of code.
-   ECS_I18N.html(html, taal) · ECS_I18N.tekst(tekst, taal) · ECS_I18N.taal() = taal van de tab ECS (localStorage EK_ECS_TAAL, anders EC_LANG).
+   ECS_I18N.html(html, taal) · ECS_I18N.tekst(tekst, taal) · ECS_I18N.taal() = taal van het project (_EK_DOS_LANG, anders EC_LANG).
    Een fragment dat niet in de lijst staat blijft NL (geen half vertaalde woorden). Nieuwe teksten in de tab: hier [nl, fr, en] toevoegen. */
 (function(){
 'use strict';
@@ -194,6 +194,19 @@ var D=[
 ["Montage en installatiewerk","Montage et travaux d'installation","Mounting and installation work"],["jaar product","ans produit","years product"],["jaar vermogen","ans puissance","years power"],["verlengbaar tot 10 jaar","extensible à 10 ans","extendable to 10 years"],
 ["bij akkoord op de offerte","à l'acceptation de l'offre","on acceptance of the quote"],["in functie van de vooruitgang der werken","en fonction de l'avancement des travaux","according to the progress of the works"],["na ingebruikname","après la mise en service","after commissioning"],
 ["(driefasig, hoogspanning)","(triphasé, haute tension)","(three-phase, high voltage)"],["Solis stringomvormer","Onduleur string Solis","Solis string inverter"],["Batterij","Batterie","Battery"],
+// ── back-up bij netuitval (ek 0.299.0)
+["Back-up bij netuitval","Alimentation de secours","Backup power"],["Back-up","Secours","Backup"],["back-up","secours","backup"],["variant","variante","variant"],["ca.","env.","approx."],
+["omvormer schakelt zelf (< 10 ms) + bypasskast","l'onduleur bascule lui-même (< 10 ms) + coffret de bypass","inverter switches itself (< 10 ms) + bypass box"],["omschakelbord, manueel","tableau de commutation, manuel","changeover board, manual"],["omschakelbord, automatisch met PLC","tableau de commutation, automatique avec automate","changeover board, automatic with PLC"],
+["omschakelbord, automatisch en op afstand","tableau de commutation, automatique et à distance","changeover board, automatic and remote"],["omschakelbord, automatisch","tableau de commutation, automatique","changeover board, automatic"],
+["als optie (niet in de totaalprijs)","en option (pas dans le prix total)","as an option (not in the total price)"],["inbegrepen in de totaalprijs","inclus dans le prix total","included in the total price"],["plaatsing en aansluiting in de prijs","placement et raccordement compris dans le prix","installation and connection included in the price"],["reserve batterij","réserve batterie","battery reserve"],
+["leeg = prijsindicatie uit de brochure noodstroom","vide = prix indicatif de la brochure alimentation de secours","empty = indicative price from the backup brochure"],["(bord geleverd en getest, zonder plaatsing)","(tableau livré et testé, sans placement)","(board supplied and tested, without installation)"],["(kast, geplaatst en getest)","(coffret, placé et testé)","(box, installed and tested)"],
+["in de offerte komen 3 pagina's back-up in de stijl van de context","l'offre reçoit 3 pages de secours dans le style du contexte","the quote gets 3 backup pages in the style of the context"],
+["⚠ Start werkt enkel zonder netontkoppelbord (≤ 30 kVA, R11): kies een bord (Basis tot Premium)","⚠ Start ne fonctionne que sans tableau de découplage (≤ 30 kVA, R11) : choisissez un tableau (Basis à Premium)","⚠ Start only works without a grid disconnection board (≤ 30 kVA, R11): choose a board (Basis to Premium)"],
+["⚠ Start = de back-up-uitgang van één omvormer; bij meer omvormers een bord kiezen","⚠ Start = la sortie de secours d'un seul onduleur ; avec plusieurs onduleurs, choisissez un tableau","⚠ Start = the backup output of one inverter; with several inverters choose a board"],
+["⚠ de borden zijn voorzien tot 80 A (± 55 kVA); groter op aanvraag","⚠ les tableaux sont prévus jusqu'à 80 A (± 55 kVA) ; plus grand sur demande","⚠ the boards are designed up to 80 A (± 55 kVA); larger on request"],
+["Totaal offerte (met back-up)","Total de l'offre (avec secours)","Quote total (with backup)"],["verkoopprijs","prix de vente","selling price"],["Optie (niet in de raming):","Option (pas dans l'estimation) :","Option (not in the estimate):"],["Optie (niet in het totaal):","Option (pas dans le total) :","Option (not in the total):"],
+["prijs ECS","prix ECS","ECS price"],["prijsindicatie brochure noodstroom","prix indicatif brochure alimentation de secours","indicative price backup brochure"],["met plaatsing","avec placement","with installation"],["zonder plaatsing","sans placement","without installation"],
+["omschakelbord voor eilandbedrijf, variant","tableau de commutation pour fonctionnement en îlot, variante","changeover board for island mode, variant"],["optie, prijs onder het totaal","option, prix sous le total","option, price below the total"],
 // ── A4 kostendetail (ek.html 0.298.0)
 ["🖨 A4 kostendetail","🖨 A4 détail des coûts","🖨 A4 cost detail"],["Kostendetail voor de verkoopprijs","Détail des coûts pour le prix de vente","Cost detail for the selling price"],["Intern document ECS-POWER — niet voor de klant","Document interne ECS-POWER — pas pour le client","Internal ECS-POWER document — not for the customer"],
 ["Kostendetail","Détail des coûts","Cost detail"],["Dossier","Dossier","File"],["Datum","Date","Date"],["Installatie","Installation","Installation"],["Verkoopprijs nu","Prix de vente actuel","Current selling price"],["Gekende kostprijs","Prix de revient connu","Known cost price"],
@@ -222,11 +235,11 @@ var ENT={amp:'&',lt:'<',gt:'>',quot:'"','#39':"'",nbsp:' '};
 function dec(s){ return s.replace(/&(amp|lt|gt|quot|#39|nbsp);/g, function(m,e){ return ENT[e]; }); }
 function enc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function html(h, t){ t=t||taal(); if(t!=='fr'&&t!=='en') return h;
-  return String(h).replace(/(<(script|style)\b[\s\S]*?<\/\2>)|(<[A-Za-z\/!][^>]*>)|([^<]+|<)/g, function(m, sc, sn, tag, tx){
+  return String(h).replace(/(<(script|style)\b[\s\S]*?<\/\2>)|(<[A-Za-z\/!][^>]*>)|((?:[^<]|<(?![A-Za-z\/!]))+)/g, function(m, sc, sn, tag, tx){
     if(sc) return sc;
     if(tag) return tag.replace(/\b(placeholder|title|alt|aria-label)="([^"]*)"/g, function(m2,a,v){ return a+'="'+enc(tekst(dec(v),t)).replace(/"/g,'&quot;')+'"'; });
     if(!/[A-Za-z]/.test(tx)) return tx; var d=dec(tx), r=tekst(d,t); return r===d?tx:enc(r); }); }
-function taal(){ var t=''; try{ t=localStorage.getItem('EK_ECS_TAAL')||''; }catch(e){} if(t!=='nl'&&t!=='fr'&&t!=='en'){ t=(window.EC_LANG==='fr'||window.EC_LANG==='en')?window.EC_LANG:'nl'; } return t; }
+function taal(){ var t=''; try{ t=window._EK_DOS_LANG||window.EC_LANG||'nl'; }catch(e){} return (t==='fr'||t==='en')?t:'nl'; }   // v1.1.1: altijd de taal van het project
 function zetTaal(t){ try{ localStorage.setItem('EK_ECS_TAAL', t); }catch(e){} }
-window.ECS_I18N={ versie:'1.0.0', lijst:D, tekst:tekst, html:html, taal:taal, zetTaal:zetTaal };
+window.ECS_I18N={ versie:'1.1.1', lijst:D, tekst:tekst, html:html, taal:taal, zetTaal:zetTaal };
 })();
