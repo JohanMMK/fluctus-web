@@ -1,4 +1,4 @@
-/* ecs-i18n.js v1.1.3 (2026-12-14, Johan): + conceptmail aan Jan (ek 0.301.0). v1.1.2 (2026-12-14, Johan): + keuzes in het dossier (ek 0.300.0). v1.1.1 (2026-12-14, Johan): taal = taal van het project (geen eigen keuze meer). v1.1.0 (2026-12-14, Johan): + back-up bij netuitval (ek 0.299.0). v1.0.0 (2026-12-14, Johan): FR/EN voor de tab ECS (ek.html ≥ 0.298.0) en de offerte ECS (ecs-offerte.html ≥ 1.4.0).
+/* ecs-i18n.js v1.1.4 (2026-12-14, Johan): + title knop A4 kostendetail. v1.1.3 (2026-12-14, Johan): + conceptmail aan Jan (ek 0.301.0). v1.1.2 (2026-12-14, Johan): + keuzes in het dossier (ek 0.300.0). v1.1.1 (2026-12-14, Johan): taal = taal van het project (geen eigen keuze meer). v1.1.0 (2026-12-14, Johan): + back-up bij netuitval (ek 0.299.0). v1.0.0 (2026-12-14, Johan): FR/EN voor de tab ECS (ek.html ≥ 0.298.0) en de offerte ECS (ecs-offerte.html ≥ 1.4.0).
    Bron = NL. Vertaling per tekstfragment (langste eerst, op woordgrenzen), enkel in tekst en in placeholder/title/alt — nooit in waarden of code.
    ECS_I18N.html(html, taal) · ECS_I18N.tekst(tekst, taal) · ECS_I18N.taal() = taal van het project (_EK_DOS_LANG, anders EC_LANG).
    Een fragment dat niet in de lijst staat blijft NL (geen half vertaalde woorden). Nieuwe teksten in de tab: hier [nl, fr, en] toevoegen. */
@@ -212,7 +212,7 @@ var D=[
 ["prijs ECS","prix ECS","ECS price"],["prijsindicatie brochure noodstroom","prix indicatif brochure alimentation de secours","indicative price backup brochure"],["met plaatsing","avec placement","with installation"],["zonder plaatsing","sans placement","without installation"],
 ["omschakelbord voor eilandbedrijf, variant","tableau de commutation pour fonctionnement en îlot, variante","changeover board for island mode, variant"],["optie, prijs onder het totaal","option, prix sous le total","option, price below the total"],
 // ── A4 kostendetail (ek.html 0.298.0)
-["🖨 A4 kostendetail","🖨 A4 détail des coûts","🖨 A4 cost detail"],["Kostendetail voor de verkoopprijs","Détail des coûts pour le prix de vente","Cost detail for the selling price"],["Intern document ECS-POWER — niet voor de klant","Document interne ECS-POWER — pas pour le client","Internal ECS-POWER document — not for the customer"],
+["🖨 A4 kostendetail","🖨 A4 détail des coûts","🖨 A4 cost detail"],["A4 met de kosten per post, om de verkoopprijs te bepalen","A4 avec les coûts par poste, pour fixer le prix de vente","A4 with the costs per item, to set the selling price"],["Kostendetail voor de verkoopprijs","Détail des coûts pour le prix de vente","Cost detail for the selling price"],["Intern document ECS-POWER — niet voor de klant","Document interne ECS-POWER — pas pour le client","Internal ECS-POWER document — not for the customer"],
 ["Kostendetail","Détail des coûts","Cost detail"],["Dossier","Dossier","File"],["Datum","Date","Date"],["Installatie","Installation","Installation"],["Verkoopprijs nu","Prix de vente actuel","Current selling price"],["Gekende kostprijs","Prix de revient connu","Known cost price"],
 ["Raming zonder kostprijs","Estimation sans prix de revient","Estimate without cost price"],["Kostbasis (indicatief)","Base de coûts (indicative)","Cost basis (indicative)"],["Uw verkoopprijs","Votre prix de vente","Your selling price"],["Raming (verkoop)","Estimation (vente)","Estimate (sales)"],["Eenheidsprijs","Prix unitaire","Unit price"],
 ["Marge op kost","Marge sur coût","Margin on cost"],["Hulp bij de prijszetting","Aide à la fixation du prix","Pricing aid"],
@@ -245,5 +245,5 @@ function html(h, t){ t=t||taal(); if(t!=='fr'&&t!=='en') return h;
     if(!/[A-Za-z]/.test(tx)) return tx; var d=dec(tx), r=tekst(d,t); return r===d?tx:enc(r); }); }
 function taal(){ var t=''; try{ t=window._EK_DOS_LANG||window.EC_LANG||'nl'; }catch(e){} return (t==='fr'||t==='en')?t:'nl'; }   // v1.1.1: altijd de taal van het project
 function zetTaal(t){ try{ localStorage.setItem('EK_ECS_TAAL', t); }catch(e){} }
-window.ECS_I18N={ versie:'1.1.3', lijst:D, tekst:tekst, html:html, taal:taal, zetTaal:zetTaal };
+window.ECS_I18N={ versie:'1.1.4', lijst:D, tekst:tekst, html:html, taal:taal, zetTaal:zetTaal };
 })();
