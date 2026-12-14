@@ -1,4 +1,4 @@
-/* ecs-i18n.js v1.1.2 (2026-12-14, Johan): + keuzes in het dossier (ek 0.300.0). v1.1.1 (2026-12-14, Johan): taal = taal van het project (geen eigen keuze meer). v1.1.0 (2026-12-14, Johan): + back-up bij netuitval (ek 0.299.0). v1.0.0 (2026-12-14, Johan): FR/EN voor de tab ECS (ek.html ≥ 0.298.0) en de offerte ECS (ecs-offerte.html ≥ 1.4.0).
+/* ecs-i18n.js v1.1.3 (2026-12-14, Johan): + conceptmail aan Jan (ek 0.301.0). v1.1.2 (2026-12-14, Johan): + keuzes in het dossier (ek 0.300.0). v1.1.1 (2026-12-14, Johan): taal = taal van het project (geen eigen keuze meer). v1.1.0 (2026-12-14, Johan): + back-up bij netuitval (ek 0.299.0). v1.0.0 (2026-12-14, Johan): FR/EN voor de tab ECS (ek.html ≥ 0.298.0) en de offerte ECS (ecs-offerte.html ≥ 1.4.0).
    Bron = NL. Vertaling per tekstfragment (langste eerst, op woordgrenzen), enkel in tekst en in placeholder/title/alt — nooit in waarden of code.
    ECS_I18N.html(html, taal) · ECS_I18N.tekst(tekst, taal) · ECS_I18N.taal() = taal van het project (_EK_DOS_LANG, anders EC_LANG).
    Een fragment dat niet in de lijst staat blijft NL (geen half vertaalde woorden). Nieuwe teksten in de tab: hier [nl, fr, en] toevoegen. */
@@ -195,6 +195,9 @@ var D=[
 ["bij akkoord op de offerte","à l'acceptation de l'offre","on acceptance of the quote"],["in functie van de vooruitgang der werken","en fonction de l'avancement des travaux","according to the progress of the works"],["na ingebruikname","après la mise en service","after commissioning"],
 ["(driefasig, hoogspanning)","(triphasé, haute tension)","(three-phase, high voltage)"],["Solis stringomvormer","Onduleur string Solis","Solis string inverter"],["Batterij","Batterie","Battery"],
 ["De keuzes worden in het dossier bewaard.","Les choix sont enregistrés dans le dossier.","Choices are saved in the file."],["✓ Keuzes bewaard in het dossier","✓ Choix enregistrés dans le dossier","✓ Choices saved in the file"],["⚠ Keuzes niet bewaard in het dossier (","⚠ Choix non enregistrés dans le dossier (","⚠ Choices not saved in the file ("],["— ze staan wel in deze browser.","— ils sont bien dans ce navigateur.","— they are in this browser."],
+["✉ Conceptmail aan Jan","✉ Brouillon de mail à Jan","✉ Draft mail to Jan"],["Concept in Outlook aan Jan met de A4, de offerte en het kostendetail (er wordt niets verstuurd)","Brouillon dans Outlook pour Jan avec l'A4, l'offre et le détail des coûts (rien n'est envoyé)","Draft in Outlook to Jan with the A4, the quote and the cost detail (nothing is sent)"],
+["⏳ 1/4 — analyse op één A4 (± 20 s)…","⏳ 1/4 — analyse sur une A4 (± 20 s)…","⏳ 1/4 — one-page A4 analysis (± 20 s)…"],["⏳ 2/4 — offerte ECS (± 20 s)…","⏳ 2/4 — offre ECS (± 20 s)…","⏳ 2/4 — ECS quote (± 20 s)…"],["⏳ 3/4 — kostendetail (± 10 s)…","⏳ 3/4 — détail des coûts (± 10 s)…","⏳ 3/4 — cost detail (± 10 s)…"],["⏳ 4/4 — concept in Outlook…","⏳ 4/4 — brouillon dans Outlook…","⏳ 4/4 — draft in Outlook…"],
+["Lukte niet:","Échec :","Failed:"],["✓ Concept klaar in","✓ Brouillon prêt dans","✓ Draft ready in"],["aan","pour","to"],["bijlagen","pièces jointes","attachments"],["niet gelukt","échec","failed"],["open het concept","ouvrir le brouillon","open the draft"],
 // ── back-up bij netuitval (ek 0.299.0)
 ["Back-up bij netuitval","Alimentation de secours","Backup power"],["Back-up","Secours","Backup"],["back-up","secours","backup"],["variant","variante","variant"],["ca.","env.","approx."],
 ["omvormer schakelt zelf (< 10 ms) + bypasskast","l'onduleur bascule lui-même (< 10 ms) + coffret de bypass","inverter switches itself (< 10 ms) + bypass box"],["omschakelbord, manueel","tableau de commutation, manuel","changeover board, manual"],["omschakelbord, automatisch met PLC","tableau de commutation, automatique avec automate","changeover board, automatic with PLC"],
@@ -242,5 +245,5 @@ function html(h, t){ t=t||taal(); if(t!=='fr'&&t!=='en') return h;
     if(!/[A-Za-z]/.test(tx)) return tx; var d=dec(tx), r=tekst(d,t); return r===d?tx:enc(r); }); }
 function taal(){ var t=''; try{ t=window._EK_DOS_LANG||window.EC_LANG||'nl'; }catch(e){} return (t==='fr'||t==='en')?t:'nl'; }   // v1.1.1: altijd de taal van het project
 function zetTaal(t){ try{ localStorage.setItem('EK_ECS_TAAL', t); }catch(e){} }
-window.ECS_I18N={ versie:'1.1.2', lijst:D, tekst:tekst, html:html, taal:taal, zetTaal:zetTaal };
+window.ECS_I18N={ versie:'1.1.3', lijst:D, tekst:tekst, html:html, taal:taal, zetTaal:zetTaal };
 })();
