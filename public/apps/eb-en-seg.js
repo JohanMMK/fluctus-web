@@ -1,4 +1,4 @@
-/* eb-en-seg.js v1.2.6 — Energie-Bezoek (zonnescan.html) EN: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
+/* eb-en-seg.js v1.2.7 (15-12: kost per MWh incl. afschrijving en exploitatie) · v1.2.6 — Energie-Bezoek (zonnescan.html) EN: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
    Gegenereerd uit /tmp/claude-0/ebi18n (tr1.py + tr2.py, bouw_seg.py). Zelfde formaat als en-ec-seg.js. */
 window.EC_EN_SEG = {
 "Start": "Start",
@@ -268,6 +268,9 @@ window.EC_EN_SEG = {
 "Dakvlak weggelaten — {#} panelen": "Roof face left out — {#} panels",
 "/MWh": "/MWh",
 "nu € {#} / MWh ·": "now € {#} / MWh ·",
+"nu € {#} / MWh · na: incl. afschrijving en exploitatie ·": "now € {#} / MWh · after: incl. depreciation and operation ·",
+"nu € {#} / MWh · na: incl. afschrijving en exploitatie": "now € {#} / MWh · after: incl. depreciation and operation",
+"stroomkost na de maatregelen, incl. afschrijving en exploitatie": "electricity cost after the measures, incl. depreciation and operation",
 "CREG € {#}": "CREG € {#}",
 "/jaar op eigen zon": "/year on own solar",
 "typisch MS-bedrijf · {#} kVA · batterij {#} kW / {#} kWh": "typical MV business · {#} kVA · battery {#} kW / {#} kWh",
