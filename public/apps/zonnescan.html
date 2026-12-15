@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.32.1  (15-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.33.0  (15-12-2026, Johan)
+     v3.33.0 (b): acties van een nota ook voor COLLEGA'S — de naam op de nota wordt gekoppeld (server ≥ 15.583.0); per actie «→ wie» te wijzigen of te schrappen.
+     v3.33.0 (15-12-2026, Johan): tab Foto's — label «📝 Nota (handgeschreven)»: de foto wordt gelezen als bezoekverslag; het verslag komt in het logboek en elke actie als opvolging in het dossier (server ≥ 15.582.0).
      v3.32.1 (15-12-2026, Johan): tegel kost per MWh zegt «incl. afschrijving en exploitatie» (ek ≥ 0.303.0 rekent zo).
      v3.32.0 (13-12-2026, Johan): Start › projectenlijst — eerst de projectnaam (vet, grote letter), daaronder het projectnummer (gewone letter).
      v3.31.1 (12-12-2026, Johan): tab Zon zonder de knoppen «Kunnen we het zelf laden?» en «Conclusie», tab Laden zonder «Kunnen we het zelf maken?» en «Kunnen we het opslaan?», tab Flex zonder «Factuur en profiel» en «Conclusie».
@@ -1943,20 +1945,20 @@
       lpBewaar();
     });
     // ------------------------------------------------------------ v3.28.0 TAB FOTO'S — per label foto's bij het dossier (cloud) + kenplaat transfo lezen
-    var FT = { L: [], kp: null, label: null, bezig: 0, geladen: null, fout: null };
-    var FT_LS = [['gevel', '🏢 Gebouw / gevel'], ['meterkast', '🔢 Meterkast + teller (EAN)'], ['hoofdschakelaar', '🔌 Hoofdschakelaar / zekering'], ['hoofdbord', '🗄️ Hoofdbord (verdeelbord)'],
+    var FT = { L: [], kp: null, notas: [], personen: [], label: null, bezig: 0, geladen: null, fout: null };
+    var FT_LS = [['nota', '📝 Nota (handgeschreven) → verslag + acties'], ['gevel', '🏢 Gebouw / gevel'], ['meterkast', '🔢 Meterkast + teller (EAN)'], ['hoofdschakelaar', '🔌 Hoofdschakelaar / zekering'], ['hoofdbord', '🗄️ Hoofdbord (verdeelbord)'],
       ['voetpadkast', '🟫 Voetpadkast / aansluitkast'], ['trace', '〰️ Kabeltracé / kokers'], ['dak', '🏠 Dak (zicht + constructie)'], ['pv_bestaand', '☀️ Bestaande PV / omvormers'],
       ['parking', '🅿️ Parking / laadplaats'], ['batterij_plaats', '🔋 Plaats batterij'], ['overig', '📎 Overig']];
-    var FT_MS = [['gevel', '🏢 Gebouw / gevel'], ['cabine_buiten', '⚡ MS-cabine buiten'], ['transfo_kenplaat', '🏷️ Kenplaat transfo'], ['transfo', '🔶 Transformator'],
+    var FT_MS = [['nota', '📝 Nota (handgeschreven) → verslag + acties'], ['gevel', '🏢 Gebouw / gevel'], ['cabine_buiten', '⚡ MS-cabine buiten'], ['transfo_kenplaat', '🏷️ Kenplaat transfo'], ['transfo', '🔶 Transformator'],
       ['cabine_binnen', '🗄️ MS-cabine binnen (cellen)'], ['meetcel', '🔢 Meetcel / teller (EAN)'], ['ls_bord', '🔌 LS-hoofdbord + schakelaar'], ['trace', '〰️ Kabeltracé / kokers'],
       ['dak', '🏠 Dak (zicht + constructie)'], ['pv_bestaand', '☀️ Bestaande PV / omvormers'], ['parking', '🅿️ Parking / laadplaats'], ['batterij_plaats', '🔋 Plaats batterij'], ['overig', '📎 Overig']];
     function ftLabels(){ return NET === 'MS' ? FT_MS : FT_LS; }
     function ftNaam(k){ var x = FT_LS.concat(FT_MS).filter(function(l){ return l[0] === k; })[0]; return x ? x[1] : k; }
     function ftLaad(){
-      var pid = pidNu(); if (!pid){ FT.L = []; FT.kp = null; FT.geladen = null; renderFotos(); return; }
+      var pid = pidNu(); if (!pid){ FT.L = []; FT.kp = null; FT.notas = []; FT.geladen = null; renderFotos(); return; }
       if (FT.geladen === pid) { renderFotos(); return; }
       api('/api/bezoek/fotos?project_id=' + encodeURIComponent(pid)).then(function(j){ if (!j || !j.ok){ FT.fout = (j && (j.error || j.melding)) || 'niet gelukt'; renderFotos(); return; }
-        FT.L = j.fotos || []; FT.kp = j.kenplaat || null; FT.geladen = pid; FT.fout = null; renderFotos(); }).catch(function(e){ FT.fout = e.message; renderFotos(); });
+        FT.L = j.fotos || []; FT.kp = j.kenplaat || null; FT.notas = j.notas || []; FT.personen = j.personen || []; FT.geladen = pid; FT.fout = null; renderFotos(); }).catch(function(e){ FT.fout = e.message; renderFotos(); });
     }
     function renderFotos(){
       var el = $('fotos'); if (!el) return; var pid = pidNu();
@@ -1964,10 +1966,11 @@
       var tel = {}; FT.L.forEach(function(f){ tel[f.label] = (tel[f.label] || 0) + 1; });
       var h = '<div class="sub" style="margin:0 0 8px">Aansluiting <b>' + (NET === 'MS' ? 'MS · eigen cabine' : 'LS · laagspanning') + '</b> (gekozen in Flex). Tik een label om er foto\'s bij te nemen; ze komen meteen bij dossier <b>' + esc(pid) + '</b>.</div>';
       h += '<div class="ftgrid">' + ftLabels().map(function(l){ var k = l[0];
-        return '<div class="ftk' + (k === 'transfo_kenplaat' ? ' kp' : '') + '"><button type="button" data-ftl="' + k + '">' + l[1] + (tel[k] ? '<b>' + tel[k] + '</b>' : '') + '</button>' + (k === 'transfo_kenplaat' ? '<button type="button" class="fti" data-fti="1" aria-label="uitleg">i</button>' : '') + '</div>'; }).join('') + '</div>';
-      if (FT.bezig) h += '<div class="sub" style="margin-top:8px">⏳ ' + FT.bezig + ' foto' + (FT.bezig > 1 ? '\'s' : '') + ' opladen…</div>';
+        return '<div class="ftk' + (k === 'transfo_kenplaat' ? ' kp' : '') + '"' + (k === 'nota' ? ' style="grid-column:1/-1"' : '') + '><button type="button" data-ftl="' + k + '">' + l[1] + (tel[k] ? '<b>' + tel[k] + '</b>' : '') + '</button>' + (k === 'transfo_kenplaat' ? '<button type="button" class="fti" data-fti="1" aria-label="uitleg">i</button>' : '') + '</div>'; }).join('') + '</div>';
+      if (FT.bezig) h += '<div class="sub" style="margin-top:8px">⏳ ' + FT.bezig + ' foto' + (FT.bezig > 1 ? '\'s' : '') + ' opladen' + (FT.label === 'nota' ? ' en lezen (± 20 s)' : '') + '…</div>';
       if (FT.fout) h += '<div class="w" style="margin-top:8px">✗ ' + esc(FT.fout) + '</div>';
       if (NET === 'MS' || FT.kp) h += ftKpHtml();
+      h += ftNotasHtml();
       var per = {}; FT.L.forEach(function(f){ (per[f.label] = per[f.label] || []).push(f); });
       Object.keys(per).forEach(function(k){ h += '<div class="ftsec"><div class="ftt">' + ftNaam(k) + ' · ' + per[k].length + '</div><div class="ftrij">' + per[k].map(function(f){
         return '<div class="ftf"><a href="' + esc(f.url || '#') + '" target="_blank" rel="noopener"><img loading="lazy" src="' + esc(f.url || '') + '" alt=""></a><button type="button" data-ftx="' + esc(f.id) + '" aria-label="weg">✕</button></div>'; }).join('') + '</div></div>'; });
@@ -1978,6 +1981,13 @@
       Array.prototype.forEach.call(el.querySelectorAll('[data-ftx]'), function(b){ b.onclick = function(){
         if (b.getAttribute('data-zeker') !== '1'){ b.setAttribute('data-zeker', '1'); b.textContent = 'weg?'; setTimeout(function(){ if (b.isConnected){ b.removeAttribute('data-zeker'); b.textContent = '✕'; } }, 3000); return; }
         var id = b.getAttribute('data-ftx'); api('/api/bezoek/foto/weg', { project_id: pid, id: id }).then(function(j){ if (j && j.ok){ FT.L = FT.L.filter(function(f){ return f.id !== id; }); if (FT.kp && FT.kp.foto_id === id) FT.kp = null; renderFotos(); } else status('✗ ' + ((j && j.error) || 'niet gelukt'), 3000); }); }; });
+      Array.prototype.forEach.call(el.querySelectorAll('[data-nta]'), function(sl){ sl.onchange = function(){ var k = sl.getAttribute('data-nta').split('|'); sl.disabled = true;
+        api('/api/bezoek/nota/actie', { project_id: pid, foto_id: k[0], nr: +k[1], voor_email: sl.value }).then(function(j){ if (j && j.ok && j.nota){ ftNotaZet(j.nota); status('✓ Actie voor ' + sl.options[sl.selectedIndex].text, 2000); } else status('✗ ' + ((j && j.error) || 'niet gelukt'), 3500); renderFotos(); }); }; });
+      Array.prototype.forEach.call(el.querySelectorAll('[data-ntw]'), function(b){ b.onclick = function(){
+        if (b.getAttribute('data-zeker') !== '1'){ b.setAttribute('data-zeker', '1'); b.textContent = 'schrappen?'; setTimeout(function(){ if (b.isConnected){ b.removeAttribute('data-zeker'); b.textContent = '✕'; } }, 3000); return; }
+        var k = b.getAttribute('data-ntw').split('|'); api('/api/bezoek/nota/actie', { project_id: pid, foto_id: k[0], nr: +k[1], weg: true }).then(function(j){ if (j && j.ok && j.nota) ftNotaZet(j.nota); else status('✗ ' + ((j && j.error) || 'niet gelukt'), 3000); renderFotos(); }); }; });
+      Array.prototype.forEach.call(el.querySelectorAll('[data-ntlees]'), function(b){ b.onclick = function(){ var id = b.getAttribute('data-ntlees'); b.disabled = true; b.textContent = '⏳ lezen…';
+        api('/api/bezoek/foto/lees', { project_id: pid, id: id }).then(function(j){ if (j && j.ok && j.nota) ftNotaZet(j.nota); else status('✗ ' + ((j && j.error) || 'niet gelukt'), 3000); renderFotos(); }); }; });
       var bl = el.querySelector('[data-ftlees]'); if (bl) bl.onclick = function(){ bl.disabled = true; bl.textContent = '⏳ lezen…';
         api('/api/bezoek/foto/lees', { project_id: pid, id: FT.kp.foto_id }).then(function(j){ if (j && j.ok) FT.kp = j.kenplaat; else status('✗ ' + ((j && j.error) || 'niet gelukt'), 3000); renderFotos(); }); };
     }
@@ -1991,6 +2001,28 @@
         (k.kortsluitspanning_pct == null || !k.vermogen_kva ? '<div class="w" style="margin-top:6px">⚠️ ' + (k.kortsluitspanning_pct == null ? 'uk % ' : '') + (!k.vermogen_kva ? (k.kortsluitspanning_pct == null ? 'en vermogen ' : 'vermogen ') : '') + 'niet gelezen — neem een scherpere foto, recht voor de plaat.</div>' : '') +
         (k.opmerking ? '<div class="sub" style="margin-top:4px">' + esc(k.opmerking) + '</div>' : '') +
         '<button type="button" class="knop" data-ftlees="1" style="margin-top:8px;padding:6px 10px">↻ Opnieuw lezen</button></div>';
+    }
+    // v3.33.0: gelezen nota's — verslag, acties (staan als opvolging in het dossier), gegevens, twijfels
+    function ftNotaZet(n){ if (!n || !n.foto_id) return; FT.notas = (FT.notas || []).filter(function(x){ return x.foto_id !== n.foto_id; }).concat([n]); }
+    function ftNotasHtml(){
+      var ids = {}; FT.L.forEach(function(f){ if (f.label === 'nota') ids[f.id] = f; });
+      var L = (FT.notas || []).filter(function(n){ return ids[n.foto_id]; }); if (!L.length) return '';
+      var li = function(a){ return a.length ? '<ul style="margin:4px 0 0 18px;padding:0">' + a.join('') + '</ul>' : ''; };
+      return L.map(function(n){
+        var f = ids[n.foto_id], d = new Date(n.ts || f.ts || Date.now()), wanneer = d.toLocaleDateString('nl-BE') + ' ' + d.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' });
+        var h = '<div class="ftkp' + (n.leesbaar !== false && (n.verslag || []).length ? ' ok' : ' nok') + '" style="margin-top:10px"><b>📝 Nota — bezoekverslag</b> <span class="sub">(' + esc(wanneer) + (n.door_naam ? ' · ' + esc(n.door_naam) : '') + ')</span>';
+        if ((n.verslag || []).length) h += '<div style="margin-top:6px"><b>Verslag</b> <span class="sub">— staat in het logboek</span>' + li(n.verslag.map(function(v){ return '<li>' + esc(v) + '</li>'; })) + '</div>';
+        var AL = (n.acties || []).filter(function(a){ return !a.weg; });
+        if (AL.length) h += '<div style="margin-top:6px"><b>Acties</b> <span class="sub">— staan als opvolging in het dossier; tik op de naam om iemand anders te kiezen</span>' + li(AL.map(function(a){
+          var v = a.voor || {}, opts = (FT.personen || []).slice(); if (v.email && !opts.some(function(p){ return p.email === v.email; })) opts.unshift({ email: v.email, naam: v.naam || v.email });
+          var sel = opts.length ? '<select data-nta="' + esc(n.foto_id) + '|' + a.nr + '" style="font-size:13px;padding:2px 4px;max-width:180px">' + opts.map(function(p){ return '<option value="' + esc(p.email) + '"' + (p.email === v.email ? ' selected' : '') + '>' + esc(p.naam) + '</option>'; }).join('') + '</select>' : '<b>' + esc(v.naam || '—') + '</b>';
+          return '<li style="margin-bottom:4px">' + esc(a.tekst) + (a.wie && v.via === 'fotograaf' ? ' <i>(' + esc(a.wie) + ')</i>' : '') + (a.datum ? ' <span class="sub">· ' + esc(a.datum) + '</span>' : '') +
+            '<br><span class="sub">→ </span>' + sel + ' <button type="button" data-ntw="' + esc(n.foto_id) + '|' + a.nr + '" style="font-size:12px;padding:1px 6px">✕</button></li>'; })) + '</div>';
+        else if (n.leesbaar !== false) h += '<div class="sub" style="margin-top:6px">Geen acties op de nota gevonden.</div>';
+        if ((n.gegevens || []).length) h += '<div style="margin-top:6px"><b>Gegevens</b>' + li(n.gegevens.map(function(g){ return '<li>' + esc(g.veld) + ': <b>' + esc(g.waarde) + '</b></li>'; })) + '</div>';
+        if ((n.onzeker || []).length) h += '<div class="w" style="margin-top:6px">⚠️ ' + n.onzeker.map(esc).join(' · ') + '</div>';
+        if (n.transcriptie) h += '<details style="margin-top:6px"><summary class="sub">Letterlijk gelezen</summary><div style="white-space:pre-wrap;font-size:13px;margin-top:4px">' + esc(n.transcriptie) + '</div></details>';
+        return h + '<button type="button" class="knop" data-ntlees="' + esc(n.foto_id) + '" style="margin-top:8px;padding:6px 10px">↻ Opnieuw lezen</button></div>'; }).join('');
     }
     function ftUitleg(){
       var o = document.createElement('div'); o.className = 'ftmodal';
@@ -2006,9 +2038,9 @@
     }
     function ftVerklein(file){
       return new Promise(function(ok, nok){ var url = URL.createObjectURL(file), im = new Image();
-        im.onload = function(){ var M = 1800, s = Math.min(1, M / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+        im.onload = function(){ var M = FT.label === 'nota' ? 2200 : 1800, s = Math.min(1, M / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
           c.width = Math.round(im.naturalWidth * s); c.height = Math.round(im.naturalHeight * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-          ok(c.toDataURL('image/jpeg', FT.label === 'transfo_kenplaat' ? 0.88 : 0.78).split(',')[1]); };
+          ok(c.toDataURL('image/jpeg', (FT.label === 'transfo_kenplaat' || FT.label === 'nota') ? 0.88 : 0.78).split(',')[1]); };
         im.onerror = function(){ URL.revokeObjectURL(url); nok(new Error('foto niet leesbaar')); }; im.src = url; });
     }
     function ftPositie(){ return new Promise(function(ok){ if (!navigator.geolocation) return ok(null); var t = setTimeout(function(){ ok(null); }, 2500);
@@ -2019,8 +2051,8 @@
         Promise.all([ftVerklein(file), ftPositie()]).then(function(r){
           return api('/api/bezoek/foto', { project_id: pid, label: label, data: r[0], lat: r[1] ? r[1][0] : null, lng: r[1] ? r[1][1] : null, net: NET }); })
           .then(function(j){ FT.bezig--; if (!j || !j.ok){ FT.fout = (j && (j.error || j.melding)) || 'opladen mislukt'; renderFotos(); return; }
-            FT.fout = null; FT.L.push(j.foto); if (j.kenplaat) FT.kp = j.kenplaat; renderFotos();
-            status(label === 'transfo_kenplaat' ? (j.kenplaat && j.kenplaat.kortsluitspanning_pct != null ? '✓ Kenplaat gelezen: uk ' + nf(j.kenplaat.kortsluitspanning_pct, 2) + ' %' : '⚠️ Kenplaat niet goed leesbaar — zie hieronder') : '✓ Foto bij het dossier', 2500); })
+            FT.fout = null; FT.L.push(j.foto); if (j.kenplaat) FT.kp = j.kenplaat; if (j.nota) ftNotaZet(j.nota); renderFotos();
+            status(label === 'nota' ? (j.nota && (j.nota.verslag || []).length ? '✓ Nota gelezen: ' + j.nota.verslag.length + ' punten, ' + (j.nota.acties || []).length + ' acties in het dossier' : '⚠️ Nota niet goed leesbaar — zie hieronder') : label === 'transfo_kenplaat' ? (j.kenplaat && j.kenplaat.kortsluitspanning_pct != null ? '✓ Kenplaat gelezen: uk ' + nf(j.kenplaat.kortsluitspanning_pct, 2) + ' %' : '⚠️ Kenplaat niet goed leesbaar — zie hieronder') : '✓ Foto bij het dossier', 2500); })
           .catch(function(e){ FT.bezig--; FT.fout = e.message; renderFotos(); }); });
     }
     function planLaden(){ clearTimeout(LADEN_T); LADEN_T = setTimeout(berekenLaden, 500); }
