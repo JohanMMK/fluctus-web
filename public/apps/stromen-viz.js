@@ -1,5 +1,5 @@
 /* ============================================================================================================
-   stromen-viz.js v1.4.0 (16-12-2026, Johan) — v1.4.0: kruis symmetrisch; laadpalen links onder het gebouw (symmetrisch rond de linkerarm). v1.3.0: v1.3.0: widget presentatie-indeling (knoppenEl/voetEl/maxH; klok en maand onder het beeld). v1.2.0: v1.2.0: vector-iconen i.p.v. letters (PDF), labels op 30 % vanaf de bron. v1.1.0: v1.1.0: o.vul (svg vult het vak: A4) en o.geenEmoji (PDF). ENERGIESTROMEN: kruis/ster + twee donuts. Gedeeld door het Energie-Bezoek (Conclusie,
+   stromen-viz.js v1.5.0 (16-12-2026, Johan) — v1.5.0: dynamisch = echte voorbeelddag per maand (zonnige werkdag met laden; server ≥ 15.591.0). v1.4.0: v1.4.0: kruis symmetrisch; laadpalen links onder het gebouw (symmetrisch rond de linkerarm). v1.3.0: v1.3.0: widget presentatie-indeling (knoppenEl/voetEl/maxH; klok en maand onder het beeld). v1.2.0: v1.2.0: vector-iconen i.p.v. letters (PDF), labels op 30 % vanaf de bron. v1.1.0: v1.1.0: o.vul (svg vult het vak: A4) en o.geenEmoji (PDF). ENERGIESTROMEN: kruis/ster + twee donuts. Gedeeld door het Energie-Bezoek (Conclusie,
    dynamisch met het legplan), het energierapport (bijlage 1, jaar) en het A4 (jaar). Data = server _ekStromen (≥ 15.589.0):
      { jaar:{pv_geb,pv_ev,pv_bat,pv_net,net_bat,bat_geb,bat_ev,bat_net,net_geb,net_ev,bat_last_zon,bat_last_net,bat_net_zon,bat_net_net,pv_afgeregeld} (kWh),
        maand:[12×{…}] (kWh, jan..dec), dag:{ sleutels:[10 eerste], maand:[12][10][96] } (gemiddeld kW per kwartier, lokale klok), ev:bool }
@@ -13,25 +13,27 @@
     nl: { zon: 'Zonnepanelen', geb: 'Gebouw', ev: 'Laadpalen', bat: 'Batterij', net: 'Net', kruis: 'Stromen', prod: '% van de productie', verbr: '% van het verbruik',
       dyn: 'Dynamisch (per kwartier)', mnd: 'Per maand', jr: 'Jaar', autoc: 'zelf verbruikt', autar: 'zelf voorzien', afg: 'Afgeregeld (injectie kost geld)',
       s_pvgeb: 'Zon → gebouw', s_pvev: 'Zon → laadpalen', s_pvbat: 'Zon → batterij', s_pvnet: 'Zon → net', s_batz: 'Batterij (zonnestroom)', s_batn: 'Batterij (netstroom)',
-      s_net: 'Net', s_netgeb: 'Net → gebouw', s_netev: 'Net → laadpalen', nu: 'nu', jaar: 'per jaar', maand: 'deze maand', mengvat: 'Herkomst batterijstroom: verdeeld naar verhouding van wat erin ging (zon of net).',
+      s_net: 'Net', s_netgeb: 'Net → gebouw', s_netev: 'Net → laadpalen', nu: 'nu', vbd: 'voorbeelddag', WD: ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'], jaar: 'per jaar', maand: 'deze maand', mengvat: 'Herkomst batterijstroom: verdeeld naar verhouding van wat erin ging (zon of net).',
       M: ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'] },
     fr: { zon: 'Panneaux solaires', geb: 'Bâtiment', ev: 'Bornes', bat: 'Batterie', net: 'Réseau', kruis: 'Flux', prod: '% de la production', verbr: '% de la consommation',
       dyn: 'Dynamique (par quart d’heure)', mnd: 'Par mois', jr: 'Année', autoc: 'autoconsommé', autar: 'autosuffisant', afg: 'Écrêté (l’injection coûte)',
       s_pvgeb: 'Soleil → bâtiment', s_pvev: 'Soleil → bornes', s_pvbat: 'Soleil → batterie', s_pvnet: 'Soleil → réseau', s_batz: 'Batterie (solaire)', s_batn: 'Batterie (réseau)',
-      s_net: 'Réseau', s_netgeb: 'Réseau → bâtiment', s_netev: 'Réseau → bornes', nu: 'maintenant', jaar: 'par an', maand: 'ce mois', mengvat: 'Origine de l’électricité de la batterie : au prorata de ce qui y est entré (soleil ou réseau).',
+      s_net: 'Réseau', s_netgeb: 'Réseau → bâtiment', s_netev: 'Réseau → bornes', nu: 'maintenant', vbd: 'journée type', WD: ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'], jaar: 'par an', maand: 'ce mois', mengvat: 'Origine de l’électricité de la batterie : au prorata de ce qui y est entré (soleil ou réseau).',
       M: ['jan', 'fév', 'mar', 'avr', 'mai', 'jun', 'jul', 'aoû', 'sep', 'oct', 'nov', 'déc'] },
     en: { zon: 'Solar panels', geb: 'Building', ev: 'Chargers', bat: 'Battery', net: 'Grid', kruis: 'Flows', prod: '% of production', verbr: '% of consumption',
       dyn: 'Dynamic (per quarter hour)', mnd: 'Per month', jr: 'Year', autoc: 'self-consumed', autar: 'self-sufficient', afg: 'Curtailed (export costs money)',
       s_pvgeb: 'Solar → building', s_pvev: 'Solar → chargers', s_pvbat: 'Solar → battery', s_pvnet: 'Solar → grid', s_batz: 'Battery (solar)', s_batn: 'Battery (grid)',
-      s_net: 'Grid', s_netgeb: 'Grid → building', s_netev: 'Grid → chargers', nu: 'now', jaar: 'per year', maand: 'this month', mengvat: 'Origin of battery power: pro rata of what went in (solar or grid).',
+      s_net: 'Grid', s_netgeb: 'Grid → building', s_netev: 'Grid → chargers', nu: 'now', vbd: 'sample day', WD: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], jaar: 'per year', maand: 'this month', mengvat: 'Origin of battery power: pro rata of what went in (solar or grid).',
       M: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] } };
   function tt(o) { return T[(o && o.lang) || 'nl'] || T.nl; }
   function nf(v, d) { return (+v || 0).toLocaleString('nl-BE', { maximumFractionDigits: d || 0, minimumFractionDigits: d || 0 }); }
   function hoev(v, eenh) { v = +v || 0; if (eenh === 'kW') return nf(v, v < 10 ? 1 : 0) + ' kW'; if (v >= 1000) return nf(v / 1000, v >= 100000 ? 0 : 1) + ' MWh'; return nf(v) + ' kWh'; }
   // ── waarden voor een selectie: jaar / maand m / kwartier q van een gemiddelde dag in maand m
+  // v1.5.0 (Johan 16-12): per kwartier een ECHTE VOORBEELDDAG (server ≥ 15.591.0: dag.voorbeeld) — het gemiddelde smeert korte laadbeurten uit
+  function dagReeks(S, m) { var D = S.dag || {}; return (D.voorbeeld && D.voorbeeld[m]) ? D.voorbeeld[m] : (D.maand && D.maand[m]) || []; }
   function waarden(S, modus, m, q) {
     var o = {}, K = ['pv_geb', 'pv_ev', 'pv_bat', 'pv_net', 'net_bat', 'bat_geb', 'bat_ev', 'bat_net', 'net_geb', 'net_ev'], src, eenh = 'kWh';
-    if (modus === 'kwartier' && S.dag && S.dag.maand && S.dag.maand[m]) { var A = S.dag.maand[m], ks = S.dag.sleutels || K; ks.forEach(function (k, i) { o[k] = +((A[i] || [])[q]) || 0; }); eenh = 'kW';
+    if (modus === 'kwartier' && S.dag && S.dag.maand && S.dag.maand[m]) { var A = dagReeks(S, m), ks = S.dag.sleutels || K; ks.forEach(function (k, i) { o[k] = +((A[i] || [])[q]) || 0; }); eenh = 'kW';
       var mm = S.maand[m] || {}, bz = (+mm.bat_last_zon || 0), bn = (+mm.bat_last_net || 0), fz = (bz + bn) > 0 ? bz / (bz + bn) : 1, nz = (+mm.bat_net_zon || 0), nn = (+mm.bat_net_net || 0), fzn = (nz + nn) > 0 ? nz / (nz + nn) : 1;
       var bl = o.bat_geb + o.bat_ev; o.bat_last_zon = bl * fz; o.bat_last_net = bl * (1 - fz); o.bat_net_zon = o.bat_net * fzn; o.bat_net_net = o.bat_net * (1 - fzn); o.pv_afgeregeld = 0; }
     else { src = modus === 'maand' ? (S.maand && S.maand[m]) || {} : (S.jaar || {}); K.concat(['bat_last_zon', 'bat_last_net', 'bat_net_zon', 'bat_net_net']).forEach(function (k) { o[k] = +src[k] || 0; });
@@ -114,7 +116,8 @@
     var $ = function (c) { return el.querySelector('.' + c); }, KQ = function (sel) { return KE.querySelectorAll(sel); };
     function klok(q) { var h = Math.floor(q / 4), mi = (q % 4) * 15; return h + ':' + ('0' + mi).slice(-2); }
     // vaste schaal per maand (kwartier) of per selectie → de banden ademen mee met de dag
-    function maxMaand(m) { var A = (S.dag && S.dag.maand && S.dag.maand[m]) || [], mx = 0; A.forEach(function (r) { r.forEach(function (v) { if (+v > mx) mx = +v; }); }); return mx || 1; }
+    function vbDag(m) { var d = S.dag && S.dag.voorbeeld && S.dag.voorbeeld_datum && S.dag.voorbeeld_datum[m]; if (!d) return ''; var x = new Date(d + 'T12:00:00Z'); return L.WD[x.getUTCDay()] + ' ' + x.getUTCDate() + ' ' + L.M[x.getUTCMonth()]; }
+    function maxMaand(m) { var A = dagReeks(S, m), mx = 0; A.forEach(function (r) { r.forEach(function (v) { if (+v > mx) mx = +v; }); }); return mx || 1; }
     function teken() {
       if (!document.body.contains(el)) { stop(); return; }
       var V = waarden(S, st.mo, st.m, st.q), out = $('sv-out');
@@ -122,7 +125,7 @@
       Array.prototype.forEach.call(KQ('[data-mo]'), function (b) { var a = b.getAttribute('data-mo') === st.mo; b.style.background = a ? '#F2A900' : '#fff'; b.style.color = a ? '#1F3864' : '#1F3864'; b.style.fontWeight = a ? '700' : '400'; });
       Array.prototype.forEach.call(el.querySelectorAll('.sv-mnd span'), function (s) { var a = +s.getAttribute('data-m') === st.m; s.style.fontWeight = a ? '800' : '400'; s.style.color = a ? '#1F3864' : '#5b6b85'; });
       $('sv-mnd').style.display = (st.mo === 'jaar' || o.klokExtern) ? 'none' : 'flex';   // v1.3.0: met het legplan kiest het legplan de maand if (!o.klokExtern) $('sv-klok').style.display = st.mo === 'kwartier' ? 'flex' : 'none';
-      $('sv-titel').textContent = st.mo === 'kwartier' ? (L.M[st.m] + ' · ' + klok(st.q) + ' (' + L.nu + ', kW)') : st.mo === 'maand' ? L.M[st.m] + ' (' + L.maand + ')' : L.jr + ' (' + L.jaar + ')';
+      $('sv-titel').textContent = st.mo === 'kwartier' ? (vbDag(st.m) || L.M[st.m]) + ' · ' + klok(st.q) + ' (' + (vbDag(st.m) ? L.vbd : L.nu) + ', kW)' : st.mo === 'maand' ? L.M[st.m] + ' (' + L.maand + ')' : L.jr + ' (' + L.jaar + ')';
       if (st.v === 'kruis') out.innerHTML = sterSvg(V, { lang: o.lang, max: st.mo === 'kwartier' ? maxMaand(st.m) : null, maxH: o.maxH });
       else out.innerHTML = '<div style="display:flex;justify-content:center">' + donutSvg(V, st.v, { lang: o.lang, w: o.maxH ? 170 : 200, breed: 300 }) + '</div>';
       if (!o.klokExtern && st.mo === 'kwartier' && window.LZ && window.LZ.zon) { try { var Z = window.LZ.zon(o.lat || 50.85, o.lon || 4.4, st.m), qq = (st.q - 4 * window.LZ.zomeruur(st.m) + 96) % 96; window.LZ.tekenZon($('sv-zon'), Z.sa[qq], Z.az[qq], { w: 90, h: 58 }); } catch (e) {} }
@@ -138,5 +141,5 @@
     teken(); if (!o.klokExtern && st.mo === 'kwartier') speel();
     return { zet: function (m, q) { st.m = m; st.q = q; teken(); }, stop: stop, teken: teken, staat: st };
   }
-  window.SV = { versie: '1.4.0', waarden: waarden, sterSvg: sterSvg, donutSvg: donutSvg, widget: widget, KL: KL };
+  window.SV = { versie: '1.5.0', waarden: waarden, sterSvg: sterSvg, donutSvg: donutSvg, widget: widget, KL: KL };
 })();
