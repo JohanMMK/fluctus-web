@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.35.0  (16-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.35.1  (16-12-2026, Johan)
+     v3.35.1 (16-12-2026, Johan): stromen — zonder geladen Zon-tab het BEWAARDE legplan van het dossier (server ≥ 15.590.0 geeft beeldset mee).
      v3.35.0 (16-12-2026, Johan): energiestromen in PRESENTATIE-indeling — knoppen bovenaan, legplan en stromen direct onder elkaar (elk ± 1/3 schermhoogte),
        daaronder de klok en de maand, dan de tegels en de uitleg (legplan-zon 1.2.0, stromen-viz 1.3.0).
      v3.34.0 (16-12-2026, Johan): onderaan de Conclusie «⚡ Waar gaat de stroom naartoe?» — legplan met de zon (LZ 1.1.0) en eronder kruis/ster of donuts
@@ -2554,15 +2555,21 @@
       var el = $('stromen-blok'), j = SVS.d; if (!el || !j || !window.SV) return;
       var c = (j.stromen && j.stromen.combo) || {}, bron = j.bron === 'compas' ? 'de combinatie die in Energie-Compas gekozen en doorgerekend is' : j.bron === 'compas-invoer' ? 'de invoer van Energie-Compas' + (j.keuze ? ' en de gekozen combinatie' : ' met het startadvies') : 'het startadvies voor een typisch bedrijf (' + esc(j.net || NET || '') + (j.toegang_kva ? ' · ' + nf(j.toegang_kva) + ' kVA' : '') + ')';
       var bs = null; try { bs = legplanBeeld(); if (!(bs && bs.panelen && bs.panelen.length)) bs = null; } catch (e) { bs = null; }
+      if (!bs && j.beeldset && j.beeldset.panelen && j.beeldset.panelen.length) bs = j.beeldset;   // v3.35.1: het bewaarde legplan van het dossier (Zon-tab niet geladen)
+      // v3.35.1: het dakbeeld en de instraling laden nog (na het openen van het dossier) → wachten en dan opnieuw tekenen met het legplan
+      clearInterval(SVS.wacht); SVS.wacht = null; var lpKomt = !bs && R && R.lagen && R.lagen.flux;
+      if (lpKomt){ var n0 = 0; SVS.wacht = setInterval(function(){ n0++; var b2 = null; try { b2 = legplanBeeld(); } catch (e) {}
+        if (b2 && b2.panelen && b2.panelen.length){ clearInterval(SVS.wacht); SVS.wacht = null; if (SVS.d === j && $('stromen-blok')) stromenTeken(); }
+        else if (n0 > 60 || SVS.d !== j){ clearInterval(SVS.wacht); SVS.wacht = null; var h0 = $('sv-lpw'); if (h0) h0.remove(); } }, 3000); }
       el.innerHTML = '<h3 style="margin:14px 0 6px;font-size:17px;color:#1F3864">⚡ Waar gaat de stroom naartoe?</h3>' +
         '<div class="sub" style="margin-bottom:8px">' + nf(c.pv_kwp || 0) + ' kWp zonnepanelen' + ((c.batt_kwh || 0) > 0 ? ' · batterij ' + nf(c.batt_kw || 0) + ' kW / ' + nf(c.batt_kwh || 0) + ' kWh' : '') + ' — volgens ' + bron + '.</div>' +
-        '<div id="sv-knop"></div>' + (bs ? '<div id="sv-lp"></div>' : '<div id="sv-w"></div>') + '<div id="sv-voet"></div>';
+        '<div id="sv-knop"></div>' + (lpKomt ? '<div id="sv-lpw" class="sub" style="margin:4px 0">⏳ Het legplan met de zon wordt geladen (dakbeeld en schaduw)…</div>' : '') + (bs ? '<div id="sv-lp"></div>' : '<div id="sv-w"></div>') + '<div id="sv-voet"></div>';
       // v3.35.0 (Johan 16-12): PRESENTATIE op één scherm — keuzeknoppen bovenaan, dan het legplan en DIRECT eronder de stromen,
       //   dan klok (dag) en maand, en pas daarna de tegels en de uitleg.
-      try { if (SVS.lp && SVS.lp.stop) SVS.lp.stop(); } catch (e) {}
+      try { if (SVS.lp && SVS.lp.stop) SVS.lp.stop(); } catch (e) {} var vSt = null; try { vSt = SVS.w && SVS.w.staat; if (SVS.w && SVS.w.stop) SVS.w.stop(); } catch (e) {}   // v3.35.1: keuze (kruis/donut, modus) blijft bij hertekenen
       var wEl = bs ? document.createElement('div') : $('sv-w'), mh = bs ? '34vh' : '52vh';
-      if (bs && window.LZ) SVS.lp = LZ.speler($('sv-lp'), bs, { tussen: wEl, maxH: mh, opTijd: function(m, q){ var w = SVS.w; if (!w) return; var mo = w.staat.mo; if (mo === 'jaar') return; if (mo === 'maand' && w.staat.m === m) return; w.zet(m, q); } });
-      SVS.w = SV.widget(wEl, j.stromen, { lang: 'nl', klokExtern: !!bs, knoppenEl: $('sv-knop'), voetEl: $('sv-voet'), maxH: mh, lat: LOC ? LOC.lat : null, lon: LOC ? LOC.lng : null, opMaand: function(m){ try { if (SVS.lp && SVS.lp.zetMaand) SVS.lp.zetMaand(m); } catch (e) {} } });
+      if (bs && window.LZ) SVS.lp = LZ.speler($('sv-lp'), bs, { tussen: wEl, maxH: mh, maand: vSt ? vSt.m : undefined, opTijd: function(m, q){ var w = SVS.w; if (!w) return; var mo = w.staat.mo; if (mo === 'jaar') return; if (mo === 'maand' && w.staat.m === m) return; w.zet(m, q); } });
+      SVS.w = SV.widget(wEl, j.stromen, { lang: 'nl', weergave: vSt ? vSt.v : undefined, modus: vSt ? vSt.mo : undefined, maand: vSt ? vSt.m : undefined, klokExtern: !!bs, knoppenEl: $('sv-knop'), voetEl: $('sv-voet'), maxH: mh, lat: LOC ? LOC.lat : null, lon: LOC ? LOC.lng : null, opMaand: function(m){ try { if (SVS.lp && SVS.lp.zetMaand) SVS.lp.zetMaand(m); } catch (e) {} } });
     }
     function renderConclusie(){
       var el = $('concl'); if (!el) return;
