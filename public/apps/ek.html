@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
+<!-- ek.html v0.312.0 (2026-12-17, Johan): A4 ZONDER RAPPORTCIJFERS (Twenty Three: geen stromen, geen taart, «Met onbalans: enkel met een batterij», besparing van de cel) — het rapport van de combinatie werd weggegooid als het rooster intussen herrekende (nieuw invoer-object). Nu: zelfde invoer = aanvaarden, en _ekA4Klaar() wacht tot het rapport er is (A4-knop, mail, ECS-mails) en haalt opnieuw op na een herberekening. -->
 <!-- ek.html v0.311.0 (2026-12-16, Johan): A4-KNOP — het tabblad sloot stil als de browseropslag vol zat (± 5 MB: gemeentekaarten, rapporten) of de combinatie nog niet klaar was. Nu: opslag opruimen (oude kaart-/rapportcaches) en opnieuw; anders doorgeven via window.name (ek-a4 ≥ 1.18.1); bij een fout een melding in het tabblad. -->
 <!-- ek.html v0.310.0 (2026-12-16, Johan): A4 — (1) «Waar de besparing vandaan komt» toont de VERMEDEN DIESEL (bruto, min wat blijft); de rest van de besparing naar verhouding over zon/netkosten/spotmarkt; (2) dossiernummer + projectnaam mee naar de A4 (D.dossier). -->
 <!-- ek.html v0.309.0 (2026-12-16, Johan): DIESELGENERATOR in de kost per MWh — «nu» = (stroomfactuur + diesel + huur) ÷ (netafname + stroom uit de generator), «na» deelt ook door die MWh; «factuur daarna» telt de diesel van vandaag mee (de besparing bevat de vermeden diesel). Was bij Twenty Three € 233 → − € 247. -->
@@ -3591,13 +3592,14 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
     // v0.192.0: ook een offerte-cel — met de invoer van de offerte (vroeger: onbalans en besparing van het advies → A4 ≠ offerterapport)
     if(!(pv>0||kwh>0)) return Promise.resolve(null); if(m[k] && m[k].extra!=null && _ekRapBesp(a)) return Promise.resolve(m[k]);
     if(_ekOnbProm[k]) return _ekOnbProm[k];
-    var P=window._RAP_PAYLOAD; _ekOnbBezig[k]=1; _ekOnbSig='';
+    var P=window._RAP_PAYLOAD, _Psig=''; try{ _Psig=JSON.stringify(P); }catch(eS){} _ekOnbBezig[k]=1; _ekOnbSig='';
+    var _zelfde=function(){ if(window._RAP_PAYLOAD===P) return true; try{ return !!_Psig && JSON.stringify(window._RAP_PAYLOAD)===_Psig; }catch(eZ){ return false; } };   // v0.312.0: zelfde invoer, nieuw object (rooster herrekend) → resultaat niet weggooien
     var _offB=null; try{ if(a._offId && window._ekOffOpt){ var _oo=window._ekOffOpt(a._offId,''); _offB=(_oo&&_oo.body)||null; } }catch(eOb){}
     var body=Object.assign({}, P, { pv_kwp:pv, batt_kw:kw, batt_kwh:kwh }, _ekVglBody(), _offB||{});
     _ekOnbProm[k]=fetch(API+'/api/energiekompas/bedrijf-rapport',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) })
       .then(function(r){ return r.json().catch(function(){ return {}; }); })
-      .then(function(j){ if(j&&j.ok && window._RAP_PAYLOAD===P) window._ekOnbBewaar(body,j,a); else if(window._RAP_PAYLOAD===P){ var mm=_ekOnbMap(); if(mm) mm[k]={ fout:true }; } })
-      .catch(function(){ var mm=_ekOnbMap(); if(mm && window._RAP_PAYLOAD===P) mm[k]={ fout:true }; })
+      .then(function(j){ if(j&&j.ok && _zelfde()) window._ekOnbBewaar(body,j,a); else if(_zelfde()){ var mm=_ekOnbMap(); if(mm) mm[k]={ fout:true }; } })
+      .catch(function(){ var mm=_ekOnbMap(); if(mm && _zelfde()) mm[k]={ fout:true }; })
       .then(function(){ delete _ekOnbBezig[k]; delete _ekOnbProm[k]; _ekOnbSig=''; try{ _ekStuBesp(); }catch(e){} var mm=_ekOnbMap(); return (mm&&mm[k])||null; });
     return _ekOnbProm[k]; }
   function _ekStuBesp(){ var box=$('stu-besp'); if(!box) return;
@@ -3715,13 +3717,24 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
         var on=''; try{ on=(S&&S.modus==='offerte'&&S.offerte&&S.offerte.data&&S.offerte.data.installateur)||''; }catch(e){}
         return { code:(typeof STATE_CODE!=='undefined'&&STATE_CODE)||'', modus:(S&&S.modus)||'advies', offerte_naam:on, ac:P?(+P.ac||0):0, dc:P?(+P.dc||0):0, dcbuf_kwh:db?(+db.kwh||0):0, dcbuf_kw:db?(+db.kw||0):0, vgl:(window._ekVglTxt?window._ekVglTxt(c):'') }; })() };   // v0.171.0: + vergelijking (laadplein)
   };
+  // v0.312.0 (Johan 17-12, Twenty Three): de A4 pas maken als het rapport van de gekozen combinatie er is (besparing, onbalans, stromen,
+  //   verdienmodellen). Liep het rooster intussen opnieuw (bv. eigen C-factor), dan opnieuw ophalen — max. ± 90 s.
+  window._ekA4Klaar=async function(meld){ var c=null;
+    for(var i=0;i<6;i++){
+      for(var w=0; w<30 && /Berekening loopt/.test(document.body.innerText||''); w++) await new Promise(function(r){ setTimeout(r,1000); });
+      c=_ekStuCel(); if(!c) return null; try{ await _ekOnbHaal(c); }catch(e){}
+      var c2=_ekStuCel(), k=_ekOnbKc(c2), o=(_ekOnbMap()||{})[k], ok=c2===c && _ekRapBesp(c2) && (!(+c2.battKwh>0) || (o && o.extra!=null)) && (!window._ekStromenCel || window._ekStromenCel(c2));
+      if(ok || (o && o.fout && i>=1)) return c2;
+      if(meld) try{ meld('⏳ Het rapport van deze combinatie wordt nog berekend…'); }catch(eM){}
+      await new Promise(function(r){ setTimeout(r,2500); }); }
+    return _ekStuCel(); };
   function _ekA4Foto(){ var i=0; try{ i=((+localStorage.getItem('EK_A4_FOTO')||0)%27)+1; localStorage.setItem('EK_A4_FOTO', String(i)); }catch(e){ i=1+Math.floor(Math.random()*27); } return 'a4-'+('0'+i).slice(-2)+'.jpg'; }   // v0.165.0
   // v0.172.0 (Johan 02-11): tegel «Analyse» in Je documenten — de A4 van de antwoordkaart, in de branding van de partner van het DOSSIER
   //   en met de adviseur van het dossier (zoals de PDF in de mail); ook voor de klant. Onbalans eerst ophalen (zelfde A4 als in de mail).
   window._ekA4Bekijk=async function(){ var st=$('rapport-status'); var c0=null; try{ await window._ekExactSel(); }catch(eEx){} try{ c0=_ekStuCel(); }catch(e0){}   // v0.182.0: eerst exact
     if(!c0 || !window._ekA4Data()){ if(st){ st.style.color='var(--muted)'; st.textContent='Doe eerst een simulatie.'; } return; }
     var win=null; try{ win=window.open('','_blank'); if(win) win.document.body.innerHTML='<p style="font:16px/1.5 Arial,sans-serif;color:#1F3864;padding:40px">De analyse op één A4 wordt klaargezet…</p>'; }catch(eW){ win=null; }
-    try{ await _ekOnbHaal(c0); }catch(eO){}
+    try{ await window._ekA4Klaar(function(t){ try{ if(win && !win.closed) win.document.body.innerHTML='<p style="font:16px/1.5 Arial,sans-serif;color:#1F3864;padding:40px">'+t+'</p>'; }catch(x){} }); }catch(eO){}   // v0.312.0
     // v0.311.0 (Johan 16-12): het venster niet meer stil sluiten — zeg in dat venster wat er misloopt
     var _winMeld=function(t){ try{ if(win && !win.closed) win.document.body.innerHTML='<p style="font:16px/1.5 Arial,sans-serif;color:#8a1f1f;padding:40px">'+t+'</p><p style="font:14px Arial,sans-serif;color:#5A6577;padding:0 40px">U mag dit tabblad sluiten.</p>'; }catch(x){} if(st){ st.style.color='#8a1f1f'; st.textContent=t; } };
     var D=window._ekA4Data(); if(!D){ _winMeld('De A4 kon niet gemaakt worden: de gekozen combinatie is nog niet volledig doorgerekend. Wacht tot de berekening klaar is en probeer opnieuw.'); return; } D.foto=_ekA4Foto(); try{ delete D.meta; }catch(eM0){} try{ D.bestand=window._ekBestand('Analyse-A4'); }catch(eB){}   // v0.175.0: enkel voor de tabtitel (Bewaren als PDF)
@@ -3748,7 +3761,7 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
     if(btn) btn.disabled=true;
     try{ var _mm=_ekOnbMap()||{}, _oo=_mm[_ekOnbKc(c0)];
       if(!(_oo && (_oo.extra!=null || _oo.fout)) && +c0.battKwh>0 && st){ st.style.color='var(--muted)'; st.textContent='⏳ Even geduld: we rekenen eerst door wat je batterij extra oplevert met de onbalans (± 20 s)…'; }
-      await _ekOnbHaal(c0);
+      await window._ekA4Klaar();   // v0.312.0
       var D=window._ekA4Data(); if(!D) throw new Error('doe eerst een simulatie'); D.foto=_ekA4Foto();
       if(st) st.textContent='⏳ De A4 wordt gemaakt en gemaild… (± 20 s)';
       var hd=Object.assign({'Content-Type':'application/json'}, (await _ekAuthHeaders())||{});
@@ -6917,7 +6930,7 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
       try{ await window._ekExactSel(); }catch(eEx){}
       for(var i=0;i<jobs.length;i++){ var J=jobs[i];
         meld('⏳ '+(i+1)+'/'+jobs.length+' — '+J.titel+' wordt opgebouwd op de server… (± 20–40 s per document)');
-        if(J.a4){ try{ var c4=_ekStuCel(); if(c4){ try{ await _ekOnbHaal(c4); }catch(eO4){} var D4=window._ekA4Data(); if(D4){ D4.foto=_ekA4Foto(); try{ delete D4.meta; }catch(eM){}
+        if(J.a4){ try{ var c4=_ekStuCel(); if(c4){ try{ await window._ekA4Klaar(); }catch(eO4){} var D4=window._ekA4Data(); if(D4){ D4.foto=_ekA4Foto(); try{ delete D4.meta; }catch(eM){}
               var j4=await _srv('/api/ek/a4-mail', { token:TOKEN, data:D4, alleen_pdf:true }); map.file(BN(J.titel,'pdf'), _b64Blob(j4.pdf_b64,'application/pdf')); _ZL.push({ soort:'a4', naam:BN(J.titel,'pdf') }); _D4c=D4; _c4c=c4; } } }
             catch(eA4){ _fout.push(J.titel+' ('+(eA4.message||eA4)+')'); } continue; }
         if(J.markt){ try{ meld('⏳ '+(i+1)+'/'+jobs.length+' — «Je profiel verdient meer» wordt opgezocht of aangemaakt (de eerste keer ± 1 à 3 min)…');
@@ -7436,7 +7449,7 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
       var hdr=Object.assign({'Content-Type':'application/json'}, (await _ekAuthHeaders())||{});
       var mail=($('i-mail')&&$('i-mail').value||'').trim();
       // v0.173.0 (Johan 02-11): ook de analyse op één A4 en «Je profiel verdient meer» als aparte PDF in het concept
-      var a4D=null; try{ var c4=_ekStuCel(); if(c4){ try{ await _ekOnbHaal(c4); }catch(eO4){} a4D=window._ekA4Data(); if(a4D) a4D.foto=_ekA4Foto(); } }catch(eA4){ a4D=null; }
+      var a4D=null; try{ var c4=_ekStuCel(); if(c4){ try{ await window._ekA4Klaar(); }catch(eO4){} a4D=window._ekA4Data(); if(a4D) a4D.foto=_ekA4Foto(); } }catch(eA4){ a4D=null; }
       var mid=null; if(TOKEN && !_ekIsPart()){ try{
         if(st) st.textContent='⏳ «Je profiel verdient meer» wordt opgezocht of aangemaakt (de eerste keer ± 1 à 3 min)…';
         var mb=Object.assign({}, window._RAP_PAYLOAD, { pv_kwp:Math.round(_anchorKwp(sel)||0), batt_kw:Math.round(sel.battKw||0), batt_kwh:Math.round(sel.battKwh||0) }, (_rs&&_rs.body)||{}, window._ekMarktExtra?window._ekMarktExtra(sel):{}, { token:TOKEN, klant:(STATE_KLANT||''), project_id:(STATE_CODE||undefined), lang:(window.EC_LANG||'nl') });
@@ -11932,7 +11945,7 @@ window._ekAmb=(function(){
           var data=AL.D, klant=(data.klant&&data.klant.naam)||dm.klant||'klant', code=data.dossier||'', LG={nl:'NL',fr:'FR',en:'EN'}[data.lang]||'NL';
           var BN=function(t){ var dt=new Date(), p=function(n){ return (n<10?'0':'')+n; }; return ''+dt.getFullYear()+p(dt.getMonth()+1)+p(dt.getDate())+'_'+String(klant).replace(/[\\/:*?"<>|_]+/g,' ').trim().replace(/\s+/g,'-').slice(0,60)+'_'+t+'.pdf'; };
           zet('⏳ 2/5 — analyse op één A4 (± 20 s)…');
-          try{ var c4=(typeof _ekStuCel==='function')?_ekStuCel():null; if(c4 && typeof _ekOnbHaal==='function'){ try{ await _ekOnbHaal(c4); }catch(eO){} }
+          try{ var c4=(typeof _ekStuCel==='function')?_ekStuCel():null; if(c4 && typeof _ekOnbHaal==='function'){ try{ await (window._ekA4Klaar?window._ekA4Klaar():_ekOnbHaal(c4)); }catch(eO){} }
             var D4=window._ekA4Data?window._ekA4Data():null; if(!D4) throw new Error('geen A4-gegevens (doe eerst de simulatie)'); try{ D4.foto=_ekA4Foto(); }catch(eF){} try{ delete D4.meta; }catch(eM){}
             try{ if(D4.rooster && D4.rooster.n && data.kpi) data.kpi.nConfig=D4.rooster.n; }catch(eN){}   // v0.302.0: zelfde aantal combinaties als de A4
             var j4=await srv('/api/ek/a4-mail',{ token:tok(), data:D4, alleen_pdf:true }); bij.push({ naam:BN('Analyse-A4'), b64:j4.pdf_b64, t:'Analyse op één A4 (besparing en terugverdientijd, huisstijl ECS, '+LG+')' }); }catch(e1){ fout.push('A4: '+e1.message); }
