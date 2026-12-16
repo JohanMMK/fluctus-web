@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
+<!-- ek.html v0.310.0 (2026-12-16, Johan): A4 — (1) «Waar de besparing vandaan komt» toont de VERMEDEN DIESEL (bruto, min wat blijft); de rest van de besparing naar verhouding over zon/netkosten/spotmarkt; (2) dossiernummer + projectnaam mee naar de A4 (D.dossier). -->
 <!-- ek.html v0.309.0 (2026-12-16, Johan): DIESELGENERATOR in de kost per MWh — «nu» = (stroomfactuur + diesel + huur) ÷ (netafname + stroom uit de generator), «na» deelt ook door die MWh; «factuur daarna» telt de diesel van vandaag mee (de besparing bevat de vermeden diesel). Was bij Twenty Three € 233 → − € 247. -->
 <!-- ek.html v0.308.0 (2026-12-16, Johan): ENERGIESTROMEN (server ≥ 15.589.0) — bedrijf-rapport geeft stromen (zon/gebouw/laadpalen/batterij/net) mee: in het klantrapport (bijlage 1: kruis naast de donuts) en per cel bewaard voor de A4 (twee donuts + kruis, jaar). -->
 <!-- ek.html v0.307.0 (2026-12-16, Johan): STARTADVIES bedrijf (server ≥ 15.588.0): LS 30 kW / 60 kWh + 60 kWp, MS C&I + 200 kWp (begrensd op het legplan) als standaardcel in het rooster — zelfde advies als het Energie-Bezoek; was MS C&I + 150 kWp en LS het beste anker. -->
@@ -3409,7 +3410,14 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
         if(!pv){ arb+=zc; zc=0; } if(!bt){ zc+=arb; arb=0; }
         if(zc) P.push({ k:'zc', v:Math.round(zc) }); if(net) P.push({ k:'net', v:Math.round(net) }); if(arb) P.push({ k:'arb', v:Math.round(arb) }); }
       else { if(bs-net) P.push({ k:(pv&&bt?'zcarb':(pv?'zc':'arb')), v:Math.round(bs-net) }); if(net) P.push({ k:'net', v:Math.round(net) }); }
-      var gn=j&&j.generator&&+j.generator.netto_eur_jaar; if(gn) P.push({ k:'gen', v:Math.round(gn) });
+      // v0.310.0 (Johan 16-12, Twenty Three): DIESEL ZICHTBAAR — de vermeden diesel (bruto, min wat blijft) is het aandeel «generator»;
+      //   de rest van de besparing wordt naar verhouding over zon/netkosten/spotmarkt verdeeld (totaal blijft gelijk).
+      //   Vroeger: generator = netto (diesel − meerkost van die last op het net zonder installatie) → vaak negatief en weg uit de taart.
+      var G=j&&j.generator, gn=G?(+G.netto_eur_jaar||0):0;
+      if(G && (+G.diesel_vermeden_eur_jaar>0)){ var totV=P.reduce(function(t,x){ return t+(+x.v||0); },0)+gn, gv=Math.max(0,(+G.diesel_vermeden_eur_jaar||0)+((G.rest&&+G.rest.rest_pct>1)?0:(+G.huur_eur_jaar||0)));
+        if(gv>totV) gv=Math.max(0,totV); var restV=totV-gv, pos=P.reduce(function(t,x){ return t+Math.max(0,+x.v||0); },0);
+        P=P.map(function(x){ return { k:x.k, v:(x.v>0&&pos>0)?Math.round(x.v*restV/pos):0 }; }).filter(function(x){ return x.v>0; }); if(gv>0) P.push({ k:'gen', v:Math.round(gv) }); }
+      else if(gn) P.push({ k:'gen', v:Math.round(gn) });
       return P.length?P:null; }catch(eV){ return null; } }
   // v0.192.0 (Johan 06-11): onbalans-extra per cel — een offerte (eigen prijzen/parameters) heeft haar eigen onbalans (Schreurs: 10.171 ↔ 8.477)
   var _EK_STR=(typeof WeakMap!=='undefined')?new WeakMap():{ get:function(){ return null; }, set:function(){} };   // v0.308.0
@@ -3697,7 +3705,7 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
     var wat=[]; if(+c.pvKwp>0) wat.push('zonnepanelen'); if(+c.battKwh>0) wat.push('een batterij'); wat.push(evN>0?'slim laden':'slim sturen');
     var wie=_ekIsPart()?'een gezin':'een bedrijf';
     var titel=wat.slice(0,-1).join(', ')+(wat.length>1?' en ':'')+wat[wat.length-1]; titel=titel.charAt(0).toUpperCase()+titel.slice(1)+' voor '+wie+(evT?' met '+evT:'');
-    return { v:1, stromen:(window._ekStromenCel?window._ekStromenCel(c):null), lang:(window.EC_LANG||'nl'), datum:maand[nu.getMonth()]+' '+nu.getFullYear(), titel:titel, klanttype:(_ekIsPart()?'particulier':'bedrijf'),
+    return { v:1, dossier:{ code:(typeof STATE_CODE!=='undefined'&&STATE_CODE)||'', naam:(function(){ try{ return String(($('i-klant')||{}).value||'').trim(); }catch(eK){ return ''; } })() }, stromen:(window._ekStromenCel?window._ekStromenCel(c):null), lang:(window.EC_LANG||'nl'), datum:maand[nu.getMonth()]+' '+nu.getFullYear(), titel:titel, klanttype:(_ekIsPart()?'particulier':'bedrijf'),
       invoer:{ factuur:!!window.STATE_HEEFT_FACTUUR, verbruik_mwh:nv('i-afname'), aansluiting_kw:nv('i-toegang'), kost_eur:nv('i-kost'), best_pv_kwp:nv('i-best-pv'), best_inj_mwh:nv('i-best-inj'), profiel:prof, gemeten:exact, spanning:sp },
       voertuigen:V, rooster:R, keuze:K, sturing:St, bank:B, aftrek:A, verdien:(function(){ try{ var r=_ekRapBesp(c); return (r&&r.verd)?{ posten:_ekVerdLaad(c, r.verd), onb_extra:(St&&St.met)?St.met.extra:null }:null; }catch(eVd){ return null; } })(),   // v0.263.0
       kern:{ pv_kwp:Math.round(+c.pvKwp||0), batt_kwh:Math.round(+c.battKwh||0), batt_kw:Math.round(+c.battKw||0), besp_eur:(bespN!=null?Math.round(bespN):null), tvt:(tvtN!=null&&tvtN<99?Math.round(tvtN*10)/10:null),
