@@ -1,5 +1,5 @@
 /* ============================================================================================================
-   stromen-viz.js v1.1.0 (16-12-2026, Johan) — v1.1.0: o.vul (svg vult het vak: A4) en o.geenEmoji (PDF). ENERGIESTROMEN: kruis/ster + twee donuts. Gedeeld door het Energie-Bezoek (Conclusie,
+   stromen-viz.js v1.2.0 (16-12-2026, Johan) — v1.2.0: vector-iconen i.p.v. letters (PDF), labels op 30 % vanaf de bron. v1.1.0: v1.1.0: o.vul (svg vult het vak: A4) en o.geenEmoji (PDF). ENERGIESTROMEN: kruis/ster + twee donuts. Gedeeld door het Energie-Bezoek (Conclusie,
    dynamisch met het legplan), het energierapport (bijlage 1, jaar) en het A4 (jaar). Data = server _ekStromen (≥ 15.589.0):
      { jaar:{pv_geb,pv_ev,pv_bat,pv_net,net_bat,bat_geb,bat_ev,bat_net,net_geb,net_ev,bat_last_zon,bat_last_net,bat_net_zon,bat_net_net,pv_afgeregeld} (kWh),
        maand:[12×{…}] (kWh, jan..dec), dag:{ sleutels:[10 eerste], maand:[12][10][96] } (gemiddeld kW per kwartier, lokale klok), ev:bool }
@@ -38,6 +38,16 @@
       o.pv_afgeregeld = modus === 'jaar' ? (+((S.jaar || {}).pv_afgeregeld) || 0) : 0; }
     o._eenh = eenh; o._ev = !!S.ev; return o;
   }
+  // v1.2.0: eenvoudige vector-iconen (wit) voor PDF/A4 — geen emoji, geen beginletters (Batterij/Bâtiment)
+  function vIco(k, x, y) {
+    var g = '<g transform="translate(' + x + ',' + y + ')" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
+    if (k === 'zon') { g += '<circle r="6" fill="#fff"/>'; for (var i = 0; i < 8; i++) { var a = i * Math.PI / 4; g += '<line x1="' + (9 * Math.cos(a)).toFixed(1) + '" y1="' + (9 * Math.sin(a)).toFixed(1) + '" x2="' + (13 * Math.cos(a)).toFixed(1) + '" y2="' + (13 * Math.sin(a)).toFixed(1) + '"/>'; } }
+    else if (k === 'geb') g += '<path d="M-10,12 V-6 L0,-12 L10,-6 V12 Z"/><path d="M-4,12 V5 H4 V12"/><line x1="-5" y1="-3" x2="-2" y2="-3"/><line x1="2" y1="-3" x2="5" y2="-3"/>';
+    else if (k === 'bat') g += '<rect x="-7" y="-10" width="14" height="22" rx="2"/><line x1="-3" y1="-13" x2="3" y2="-13"/><path d="M1,-5 L-3,2 H3 L-1,8" stroke-width="1.8"/>';
+    else if (k === 'net') g += '<path d="M-8,13 L0,-12 L8,13 M-5,4 H5 M-7,-5 H7 M-3,-5 L5,13 M3,-5 L-5,13"/>';
+    else g += '<rect x="-8" y="-11" width="12" height="23" rx="2"/><path d="M4,-4 H8 V6 a3,3 0 0 1 -6,0"/><line x1="-5" y1="-6" x2="1" y2="-6"/>';
+    return g + '</g>';
+  }
   // ── ster / kruis: banden van pool naar pool, breedte ∝ waarde
   function sterSvg(V, o) {
     o = o || {}; var L = tt(o), W = o.w || 560, H = o.h || 420, ev = V._ev, eenh = V._eenh || 'kWh', id = 'sv' + Math.random().toString(36).slice(2, 7);
@@ -55,11 +65,11 @@
       var off = (i - F.length / 2) * 6, mxp = cx + off, myp = cy + off * 0.6, d = 'M' + a[0] + ',' + a[1] + ' Q' + mxp + ',' + myp + ' ' + b[0] + ',' + b[1];
       s += '<path d="' + d + '" fill="none" stroke="' + f[3] + '" stroke-width="' + w.toFixed(1) + '" stroke-opacity=".82" stroke-linecap="round"/>';
       s += '<path d="' + d + '" fill="none" stroke="transparent" stroke-width="1" marker-end="url(#' + id + 'p)"/>';
-      var tx = (a[0] + 2 * mxp + b[0]) / 4, ty = (a[1] + 2 * myp + b[1]) / 4, pct = (f[0] === 'zon' && tot.zon > 0) ? ' · ' + Math.round(v / tot.zon * 100) + '%' : '';
+      var tq = 0.3, tx = (1 - tq) * (1 - tq) * a[0] + 2 * tq * (1 - tq) * mxp + tq * tq * b[0], ty = (1 - tq) * (1 - tq) * a[1] + 2 * tq * (1 - tq) * myp + tq * tq * b[1], /* v1.2.0: label op 30 % vanaf de bron */ pct = (f[0] === 'zon' && tot.zon > 0) ? ' · ' + Math.round(v / tot.zon * 100) + '%' : '';
       if (v > mx * 0.06) s += '<text x="' + tx.toFixed(0) + '" y="' + (ty + 3).toFixed(0) + '" font-size="10.5" text-anchor="middle" fill="#14203a" stroke="#fff" stroke-width="3" paint-order="stroke">' + hoev(v, eenh) + pct + '</text>'; });
     var ico = { zon: '☀', geb: '🏢', ev: '🔌', bat: '🔋', net: '⚡' };
     Object.keys(P).forEach(function (k) { var p = P[k], kl = k === 'zon' ? KL.zon : k === 'bat' ? KL.bat : k === 'net' ? '#7A8496' : k === 'ev' ? '#0E8C8C' : '#1F3864';
-      s += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="25" fill="' + kl + '"/>' + (o.geenEmoji ? '<text x="' + p[0] + '" y="' + (p[1] + 6) + '" font-size="16" font-weight="800" text-anchor="middle" fill="#fff">' + L[k].charAt(0) + '</text>' : '<text x="' + p[0] + '" y="' + (p[1] + 7) + '" font-size="20" text-anchor="middle">' + ico[k] + '</text>');   // v1.1.0: PDF/A4 zonder emoji
+      s += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="25" fill="' + kl + '"/>' + (o.geenEmoji ? vIco(k, p[0], p[1]) : '<text x="' + p[0] + '" y="' + (p[1] + 7) + '" font-size="20" text-anchor="middle">' + ico[k] + '</text>');   // v1.1.0: PDF/A4 zonder emoji
       var ly = (k === 'zon') ? p[1] - 32 : p[1] + 42, lx = p[0]; s += '<text x="' + lx + '" y="' + ly + '" font-size="12" font-weight="700" text-anchor="middle" fill="#1F3864">' + L[k] + '</text>'; });
     return s + '</svg>';
   }
@@ -120,5 +130,5 @@
     teken(); if (!o.klokExtern && st.mo === 'kwartier') speel();
     return { zet: function (m, q) { st.m = m; st.q = q; teken(); }, stop: stop, teken: teken, staat: st };
   }
-  window.SV = { versie: '1.1.0', waarden: waarden, sterSvg: sterSvg, donutSvg: donutSvg, widget: widget, KL: KL };
+  window.SV = { versie: '1.2.0', waarden: waarden, sterSvg: sterSvg, donutSvg: donutSvg, widget: widget, KL: KL };
 })();
