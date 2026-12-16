@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
+<!-- ek.html v0.311.0 (2026-12-16, Johan): A4-KNOP — het tabblad sloot stil als de browseropslag vol zat (± 5 MB: gemeentekaarten, rapporten) of de combinatie nog niet klaar was. Nu: opslag opruimen (oude kaart-/rapportcaches) en opnieuw; anders doorgeven via window.name (ek-a4 ≥ 1.18.1); bij een fout een melding in het tabblad. -->
 <!-- ek.html v0.310.0 (2026-12-16, Johan): A4 — (1) «Waar de besparing vandaan komt» toont de VERMEDEN DIESEL (bruto, min wat blijft); de rest van de besparing naar verhouding over zon/netkosten/spotmarkt; (2) dossiernummer + projectnaam mee naar de A4 (D.dossier). -->
 <!-- ek.html v0.309.0 (2026-12-16, Johan): DIESELGENERATOR in de kost per MWh — «nu» = (stroomfactuur + diesel + huur) ÷ (netafname + stroom uit de generator), «na» deelt ook door die MWh; «factuur daarna» telt de diesel van vandaag mee (de besparing bevat de vermeden diesel). Was bij Twenty Three € 233 → − € 247. -->
 <!-- ek.html v0.308.0 (2026-12-16, Johan): ENERGIESTROMEN (server ≥ 15.589.0) — bedrijf-rapport geeft stromen (zon/gebouw/laadpalen/batterij/net) mee: in het klantrapport (bijlage 1: kruis naast de donuts) en per cel bewaard voor de A4 (twee donuts + kruis, jaar). -->
@@ -3721,7 +3722,9 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
     if(!c0 || !window._ekA4Data()){ if(st){ st.style.color='var(--muted)'; st.textContent='Doe eerst een simulatie.'; } return; }
     var win=null; try{ win=window.open('','_blank'); if(win) win.document.body.innerHTML='<p style="font:16px/1.5 Arial,sans-serif;color:#1F3864;padding:40px">De analyse op één A4 wordt klaargezet…</p>'; }catch(eW){ win=null; }
     try{ await _ekOnbHaal(c0); }catch(eO){}
-    var D=window._ekA4Data(); if(!D){ try{ if(win) win.close(); }catch(x){} return; } D.foto=_ekA4Foto(); try{ delete D.meta; }catch(eM0){} try{ D.bestand=window._ekBestand('Analyse-A4'); }catch(eB){}   // v0.175.0: enkel voor de tabtitel (Bewaren als PDF)
+    // v0.311.0 (Johan 16-12): het venster niet meer stil sluiten — zeg in dat venster wat er misloopt
+    var _winMeld=function(t){ try{ if(win && !win.closed) win.document.body.innerHTML='<p style="font:16px/1.5 Arial,sans-serif;color:#8a1f1f;padding:40px">'+t+'</p><p style="font:14px Arial,sans-serif;color:#5A6577;padding:0 40px">U mag dit tabblad sluiten.</p>'; }catch(x){} if(st){ st.style.color='#8a1f1f'; st.textContent=t; } };
+    var D=window._ekA4Data(); if(!D){ _winMeld('De A4 kon niet gemaakt worden: de gekozen combinatie is nog niet volledig doorgerekend. Wacht tot de berekening klaar is en probeer opnieuw.'); return; } D.foto=_ekA4Foto(); try{ delete D.meta; }catch(eM0){} try{ D.bestand=window._ekBestand('Analyse-A4'); }catch(eB){}   // v0.175.0: enkel voor de tabtitel (Bewaren als PDF)
     try{ var mk=window._EK_MERK; if(mk && mk.aan && mk.logo) D.merk={ aan:true, naam:mk.naam||'', logo:mk.logo, kleur:mk.kleur, kleur2:mk.kleur2, ink:mk.ink, font:mk.font||'', web:mk.web||'' };
       var A=window._EK_ADV; if(A && A.email) D.adviseur={ naam:A.naam||'', mail:A.email, tel:A.tel||'' };
       if((!D.merk || !D.adviseur) && _ekAdvView()){ var hd=(await _ekAuthHeaders())||{}; delete hd['Content-Type'];
@@ -3729,8 +3732,14 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
           D.adviseur?null:fetch(API+'/api/ek/wie',{ headers:hd, cache:'no-store' }).then(function(r){ return r.json(); }).catch(function(){ return null; }) ]);
         var mi=rs[0]&&rs[0].merk; if(!D.merk && mi && mi.aan && mi.logo) D.merk={ aan:true, naam:mi.naam||'', logo:mi.logo, kleur:mi.kleur, kleur2:mi.kleur2, ink:mi.ink, font:mi.font||'', web:mi.web||'' };
         var w=rs[1]; if(!D.adviseur && w && w.ingelogd && w.email && w.adviseur) D.adviseur={ naam:w.naam||'', mail:w.email }; } }catch(eM){}
-    try{ localStorage.setItem('EK_A4_DATA', JSON.stringify(D)); }catch(e){ try{ if(win) win.close(); }catch(x){} if(st) st.textContent='Kon de A4 niet klaarzetten (opslag geblokkeerd).'; return; }
-    var u='/apps/ek-a4.html?v='+Date.now(); if(win && !win.closed){ try{ win.location.href=u; }catch(eL){ window.open(u,'_blank'); } } else window.open(u,'_blank'); };
+    // v0.311.0 (Johan 16-12): OPSLAG VOL (de browser bewaart maar ± 5 MB per site; gemeentekaarten en rapporten vullen dat) → eerst
+    //   oude A4/rapport/kaart-caches opruimen en opnieuw; lukt het dan nog niet, de gegevens via de naam van het venster doorgeven (window.name).
+    var _js=JSON.stringify(D), _ok=false;
+    try{ localStorage.setItem('EK_A4_DATA', _js); _ok=true; }catch(e1){
+      try{ localStorage.removeItem('EK_A4_DATA'); for(var _i=localStorage.length-1; _i>=0; _i--){ var _k=localStorage.key(_i)||''; if(/^gk_lp\d*_|^KLANTRAPPORT_DATA$/.test(_k)) localStorage.removeItem(_k); } localStorage.setItem('EK_A4_DATA', _js); _ok=true; }catch(e2){ _ok=false; } }
+    var u='/apps/ek-a4.html?v='+Date.now()+(_ok?'':'&wn=1');
+    if(!_ok){ if(win && !win.closed){ try{ win.name='EKA4:'+_js; }catch(eN){ _winMeld('Kon de A4 niet klaarzetten: de opslag van de browser is vol of geblokkeerd.'); return; } } else { _winMeld('Kon de A4 niet klaarzetten: de opslag van de browser is vol of geblokkeerd.'); return; } }
+    if(win && !win.closed){ try{ win.location.href=u; }catch(eL){ window.open(u,'_blank'); } } else window.open(u,'_blank'); };
   // v0.172.1: zichtbaarheid «Mail de klant-A4» ook ná het laden van het dossier (gate liep soms vóór TOKEN/klanttype gekend waren)
   setInterval(function(){ try{ var vw=$('ek-verwittig-blok'); if(!vw) return; var ok=!!((EK_IS_OEKENE||EK_IS_ADV||EK_PREPADV) && !EK_KLANTVIEW && !_ekIsPart() && TOKEN); if(vw.classList.contains('hidden')===ok) vw.classList.toggle('hidden', !ok); }catch(e){} }, 1000);
   window._ekA4Mail=async function(){ var st=$('verwittig-status')||$('adv-a4-st'), btn=$('btn-a4-klant')||$('adv-a4-mail');   // v0.172.0: knop in de adviseursrij
