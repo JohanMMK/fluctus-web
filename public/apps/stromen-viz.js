@@ -1,5 +1,5 @@
 /* ============================================================================================================
-   stromen-viz.js v1.5.0 (16-12-2026, Johan) — v1.5.0: dynamisch = echte voorbeelddag per maand (zonnige werkdag met laden; server ≥ 15.591.0). v1.4.0: v1.4.0: kruis symmetrisch; laadpalen links onder het gebouw (symmetrisch rond de linkerarm). v1.3.0: v1.3.0: widget presentatie-indeling (knoppenEl/voetEl/maxH; klok en maand onder het beeld). v1.2.0: v1.2.0: vector-iconen i.p.v. letters (PDF), labels op 30 % vanaf de bron. v1.1.0: v1.1.0: o.vul (svg vult het vak: A4) en o.geenEmoji (PDF). ENERGIESTROMEN: kruis/ster + twee donuts. Gedeeld door het Energie-Bezoek (Conclusie,
+   stromen-viz.js v1.6.0 (17-12-2026, Johan) — v1.6.0: SV.legende (kruis + donuts, zelfde kleuren). v1.5.0: v1.5.0: dynamisch = echte voorbeelddag per maand (zonnige werkdag met laden; server ≥ 15.591.0). v1.4.0: v1.4.0: kruis symmetrisch; laadpalen links onder het gebouw (symmetrisch rond de linkerarm). v1.3.0: v1.3.0: widget presentatie-indeling (knoppenEl/voetEl/maxH; klok en maand onder het beeld). v1.2.0: v1.2.0: vector-iconen i.p.v. letters (PDF), labels op 30 % vanaf de bron. v1.1.0: v1.1.0: o.vul (svg vult het vak: A4) en o.geenEmoji (PDF). ENERGIESTROMEN: kruis/ster + twee donuts. Gedeeld door het Energie-Bezoek (Conclusie,
    dynamisch met het legplan), het energierapport (bijlage 1, jaar) en het A4 (jaar). Data = server _ekStromen (≥ 15.589.0):
      { jaar:{pv_geb,pv_ev,pv_bat,pv_net,net_bat,bat_geb,bat_ev,bat_net,net_geb,net_ev,bat_last_zon,bat_last_net,bat_net_zon,bat_net_net,pv_afgeregeld} (kWh),
        maand:[12×{…}] (kWh, jan..dec), dag:{ sleutels:[10 eerste], maand:[12][10][96] } (gemiddeld kW per kwartier, lokale klok), ev:bool }
@@ -141,5 +141,16 @@
     teken(); if (!o.klokExtern && st.mo === 'kwartier') speel();
     return { zet: function (m, q) { st.m = m; st.q = q; teken(); }, stop: stop, teken: teken, staat: st };
   }
-  window.SV = { versie: '1.5.0', waarden: waarden, sterSvg: sterSvg, donutSvg: donutSvg, widget: widget, KL: KL };
+  // v1.6.0 (Johan 17-12): LEGENDE voor kruis + donuts samen (zelfde kleuren), enkel de stromen die er zijn
+  var LG = { nl: { pvgeb: 'Zon → gebouw', pvev: 'Zon → laadpalen', pvbat: 'Zon → batterij', pvnet: 'Zon → net', afg: 'Afgeregeld', batz: 'Batterij → verbruik (zonnestroom)', batn: 'Net → batterij · batterijstroom van het net', batnet: 'Batterij → net', netgeb: 'Net → gebouw', netev: 'Net → laadpalen' },
+    fr: { pvgeb: 'Soleil → bâtiment', pvev: 'Soleil → bornes', pvbat: 'Soleil → batterie', pvnet: 'Soleil → réseau', afg: 'Écrêté', batz: 'Batterie → consommation (solaire)', batn: 'Réseau → batterie · électricité réseau de la batterie', batnet: 'Batterie → réseau', netgeb: 'Réseau → bâtiment', netev: 'Réseau → bornes' },
+    en: { pvgeb: 'Solar → building', pvev: 'Solar → chargers', pvbat: 'Solar → battery', pvnet: 'Solar → grid', afg: 'Curtailed', batz: 'Battery → consumption (solar)', batn: 'Grid → battery · grid power from the battery', batnet: 'Battery → grid', netgeb: 'Grid → building', netev: 'Grid → chargers' } };
+  function legende(V, o) {
+    o = o || {}; var L = LG[o.lang] || LG.nl, bl = (+V.bat_geb || 0) + (+V.bat_ev || 0);
+    var I = [['pvgeb', V.pv_geb, KL.zon], ['pvev', V.pv_ev, '#F7D27E'], ['pvbat', V.pv_bat, KL.bat], ['pvnet', V.pv_net, KL.inj], ['afg', V.pv_afgeregeld, KL.afg],
+      ['batz', V.bat_last_zon != null ? V.bat_last_zon : bl, KL.batL], ['batn', (+V.net_bat || 0) + (+V.bat_last_net || 0), KL.netbat], ['batnet', V.bat_net, KL.batnet], ['netgeb', V.net_geb, KL.net], ['netev', V.net_ev, '#F9CDB3']];
+    var fs = o.fs || 11;
+    return I.filter(function (x) { return (+x[1] || 0) > 0.5; }).map(function (x) { return '<span style="display:inline-flex;align-items:center;gap:4px;margin:1px 9px 1px 0;font-size:' + fs + 'px;color:#334155;white-space:nowrap"><i style="display:inline-block;width:' + Math.round(fs * 1.4) + 'px;height:' + Math.round(fs * 0.55) + 'px;border-radius:3px;background:' + x[2] + '"></i>' + L[x[0]] + '</span>'; }).join('');
+  }
+  window.SV = { versie: '1.6.0', waarden: waarden, sterSvg: sterSvg, donutSvg: donutSvg, widget: widget, legende: legende, KL: KL };
 })();
