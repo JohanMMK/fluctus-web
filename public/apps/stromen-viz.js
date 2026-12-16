@@ -1,5 +1,5 @@
 /* ============================================================================================================
-   stromen-viz.js v1.2.0 (16-12-2026, Johan) — v1.2.0: vector-iconen i.p.v. letters (PDF), labels op 30 % vanaf de bron. v1.1.0: v1.1.0: o.vul (svg vult het vak: A4) en o.geenEmoji (PDF). ENERGIESTROMEN: kruis/ster + twee donuts. Gedeeld door het Energie-Bezoek (Conclusie,
+   stromen-viz.js v1.3.0 (16-12-2026, Johan) — v1.3.0: widget presentatie-indeling (knoppenEl/voetEl/maxH; klok en maand onder het beeld). v1.2.0: v1.2.0: vector-iconen i.p.v. letters (PDF), labels op 30 % vanaf de bron. v1.1.0: v1.1.0: o.vul (svg vult het vak: A4) en o.geenEmoji (PDF). ENERGIESTROMEN: kruis/ster + twee donuts. Gedeeld door het Energie-Bezoek (Conclusie,
    dynamisch met het legplan), het energierapport (bijlage 1, jaar) en het A4 (jaar). Data = server _ekStromen (≥ 15.589.0):
      { jaar:{pv_geb,pv_ev,pv_bat,pv_net,net_bat,bat_geb,bat_ev,bat_net,net_geb,net_ev,bat_last_zon,bat_last_net,bat_net_zon,bat_net_net,pv_afgeregeld} (kWh),
        maand:[12×{…}] (kWh, jan..dec), dag:{ sleutels:[10 eerste], maand:[12][10][96] } (gemiddeld kW per kwartier, lokale klok), ev:bool }
@@ -58,7 +58,7 @@
       .filter(function (f) { return P[f[0]] && P[f[1]]; });
     var mx = o.max || Math.max.apply(null, F.map(function (f) { return +f[2] || 0; }).concat([1e-9])), BW = o.bandMax || 34;
     var tot = { zon: 0, verbr: 0 }; F.forEach(function (f) { if (f[0] === 'zon') tot.zon += +f[2] || 0; if (f[1] === 'geb' || f[1] === 'ev') tot.verbr += +f[2] || 0; });
-    var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" ' + (o.vul ? 'width="100%" height="100%" preserveAspectRatio="xMidYMid meet" style="display:block;font-family:Helvetica,Arial,sans-serif"' : 'width="100%" style="max-width:' + W + 'px;display:block;font-family:system-ui,Arial"') + ' role="img" aria-label="' + L.kruis + '">';
+    var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" ' + (o.vul ? 'width="100%" height="100%" preserveAspectRatio="xMidYMid meet" style="display:block;font-family:Helvetica,Arial,sans-serif"' : 'width="100%" style="max-width:' + W + 'px;' + (o.maxH ? 'max-height:' + o.maxH + ';margin:0 auto;' : '') + 'display:block;font-family:system-ui,Arial"') + ' role="img" aria-label="' + L.kruis + '">';
     s += '<defs><marker id="' + id + 'p" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1F3864" opacity=".55"/></marker></defs>';
     // banden: kwadratische curve via een punt naast het midden (elke band eigen offset zodat ze niet samenvallen)
     F.forEach(function (f, i) { var v = +f[2] || 0; if (!(v > mx * 0.004)) return; var a = P[f[0]], b = P[f[1]], w = Math.max(1.5, BW * Math.sqrt(v / mx));
@@ -97,38 +97,45 @@
   // ── widget (Energie-Bezoek): keuze weergave + modus; klok extern (legplan-speler) of eigen
   function widget(el, S, o) {
     o = o || {}; var L = tt(o), st = { v: o.weergave || 'kruis', mo: o.modus || 'kwartier', m: o.maand != null ? o.maand : new Date().getMonth(), q: 48, t: null, spel: false };
-    var knop = function (grp, k, lbl) { return '<button type="button" data-' + grp + '="' + k + '" style="border:1px solid #C9D6EC;background:#fff;border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer;margin:0 4px 6px 0">' + lbl + '</button>'; };
-    el.innerHTML = '<div class="sv-k">' + knop('v', 'kruis', '✚ ' + L.kruis) + knop('v', 'productie', '◔ ' + L.prod) + knop('v', 'verbruik', '◕ ' + L.verbr) + '</div>' +
-      '<div class="sv-m">' + knop('mo', 'kwartier', L.dyn) + knop('mo', 'maand', L.mnd) + knop('mo', 'jaar', L.jr) + '</div>' +
-      '<div class="sv-klok" style="display:' + (o.klokExtern ? 'none' : 'flex') + ';gap:8px;align-items:center;margin:4px 0 8px"><canvas class="sv-zon"></canvas><button type="button" class="sv-spel" style="font-size:16px;border-radius:10px;padding:5px 12px;border:1px solid #C9D6EC;background:#fff">▶</button><input type="range" class="sv-uur" min="0" max="95" value="48" style="flex:1;accent-color:#F2A900"><b class="sv-t" style="min-width:48px;text-align:right">12:00</b></div>' +
-      '<div class="sv-mnd" style="display:flex;justify-content:space-between;font-size:12.5px;color:#5b6b85;margin:2px 0 8px">' + L.M.map(function (x, i) { return '<span data-m="' + i + '" style="cursor:pointer;padding:2px 3px">' + x + '</span>'; }).join('') + '</div>' +
-      '<div class="sv-titel" style="font-size:13px;color:#5A6577;margin-bottom:4px"></div><div class="sv-out"></div><div style="font-size:11.5px;color:#5A6577;margin-top:6px">' + L.mengvat + '</div>';
-    var $ = function (c) { return el.querySelector('.' + c); };
+    // v1.3.0 (Johan 16-12): presentatie — knoppen compact bovenaan (o.knoppenEl: elders, bv. boven het legplan), dan het beeld,
+    //   dan pas klok en maand (onder het beeld); de uitleg in o.voetEl. o.maxH begrenst de hoogte van het beeld (alles op één scherm).
+    var KE = o.knoppenEl || el, VE = o.voetEl || null;
+    var knop = function (grp, k, lbl) { return '<button type="button" data-' + grp + '="' + k + '" style="border:1px solid #C9D6EC;background:#fff;border-radius:999px;padding:5px 10px;font-size:12.5px;cursor:pointer;margin:0 4px 4px 0;white-space:nowrap">' + lbl + '</button>'; };
+    var knoppen = '<div class="sv-kn" style="display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;margin-bottom:4px"><div class="sv-k">' + knop('v', 'kruis', '✚ ' + L.kruis) + knop('v', 'productie', '◔ ' + L.prod) + knop('v', 'verbruik', '◕ ' + L.verbr) + '</div>' +
+      '<div class="sv-m">' + knop('mo', 'kwartier', L.dyn) + knop('mo', 'maand', L.mnd) + knop('mo', 'jaar', L.jr) + '</div></div>';
+    var noot = '<div style="font-size:11.5px;color:#5A6577;margin-top:6px">' + L.mengvat + '</div>';
+    if (KE !== el) KE.innerHTML = knoppen; if (VE) VE.innerHTML = noot;
+    el.innerHTML = (KE === el ? knoppen : '') +
+      '<div class="sv-titel" style="font-size:12.5px;color:#5A6577;margin:2px 0"></div><div class="sv-out"></div>' +
+      '<div class="sv-klok" style="display:' + (o.klokExtern ? 'none' : 'flex') + ';gap:8px;align-items:center;margin:6px 0 4px"><canvas class="sv-zon"></canvas><button type="button" class="sv-spel" style="font-size:16px;border-radius:10px;padding:5px 12px;border:1px solid #C9D6EC;background:#fff">▶</button><input type="range" class="sv-uur" min="0" max="95" value="48" style="flex:1;accent-color:#F2A900"><b class="sv-t" style="min-width:48px;text-align:right">12:00</b></div>' +
+      '<div class="sv-mnd" style="display:flex;justify-content:space-between;font-size:12.5px;color:#5b6b85;margin:2px 0 4px">' + L.M.map(function (x, i) { return '<span data-m="' + i + '" style="cursor:pointer;padding:2px 3px">' + x + '</span>'; }).join('') + '</div>' +
+      (VE ? '' : noot);
+    var $ = function (c) { return el.querySelector('.' + c); }, KQ = function (sel) { return KE.querySelectorAll(sel); };
     function klok(q) { var h = Math.floor(q / 4), mi = (q % 4) * 15; return h + ':' + ('0' + mi).slice(-2); }
     // vaste schaal per maand (kwartier) of per selectie → de banden ademen mee met de dag
     function maxMaand(m) { var A = (S.dag && S.dag.maand && S.dag.maand[m]) || [], mx = 0; A.forEach(function (r) { r.forEach(function (v) { if (+v > mx) mx = +v; }); }); return mx || 1; }
     function teken() {
       if (!document.body.contains(el)) { stop(); return; }
       var V = waarden(S, st.mo, st.m, st.q), out = $('sv-out');
-      Array.prototype.forEach.call(el.querySelectorAll('[data-v]'), function (b) { var a = b.getAttribute('data-v') === st.v; b.style.background = a ? '#1F3864' : '#fff'; b.style.color = a ? '#fff' : '#1F3864'; });
-      Array.prototype.forEach.call(el.querySelectorAll('[data-mo]'), function (b) { var a = b.getAttribute('data-mo') === st.mo; b.style.background = a ? '#F2A900' : '#fff'; b.style.color = a ? '#1F3864' : '#1F3864'; b.style.fontWeight = a ? '700' : '400'; });
+      Array.prototype.forEach.call(KQ('[data-v]'), function (b) { var a = b.getAttribute('data-v') === st.v; b.style.background = a ? '#1F3864' : '#fff'; b.style.color = a ? '#fff' : '#1F3864'; });
+      Array.prototype.forEach.call(KQ('[data-mo]'), function (b) { var a = b.getAttribute('data-mo') === st.mo; b.style.background = a ? '#F2A900' : '#fff'; b.style.color = a ? '#1F3864' : '#1F3864'; b.style.fontWeight = a ? '700' : '400'; });
       Array.prototype.forEach.call(el.querySelectorAll('.sv-mnd span'), function (s) { var a = +s.getAttribute('data-m') === st.m; s.style.fontWeight = a ? '800' : '400'; s.style.color = a ? '#1F3864' : '#5b6b85'; });
-      $('sv-mnd').style.display = st.mo === 'jaar' ? 'none' : 'flex'; if (!o.klokExtern) $('sv-klok').style.display = st.mo === 'kwartier' ? 'flex' : 'none';
+      $('sv-mnd').style.display = (st.mo === 'jaar' || o.klokExtern) ? 'none' : 'flex';   // v1.3.0: met het legplan kiest het legplan de maand if (!o.klokExtern) $('sv-klok').style.display = st.mo === 'kwartier' ? 'flex' : 'none';
       $('sv-titel').textContent = st.mo === 'kwartier' ? (L.M[st.m] + ' · ' + klok(st.q) + ' (' + L.nu + ', kW)') : st.mo === 'maand' ? L.M[st.m] + ' (' + L.maand + ')' : L.jr + ' (' + L.jaar + ')';
-      if (st.v === 'kruis') out.innerHTML = sterSvg(V, { lang: o.lang, max: st.mo === 'kwartier' ? maxMaand(st.m) : null });
-      else out.innerHTML = '<div style="display:flex;justify-content:center">' + donutSvg(V, st.v, { lang: o.lang, w: 200, breed: 300 }) + '</div>';
+      if (st.v === 'kruis') out.innerHTML = sterSvg(V, { lang: o.lang, max: st.mo === 'kwartier' ? maxMaand(st.m) : null, maxH: o.maxH });
+      else out.innerHTML = '<div style="display:flex;justify-content:center">' + donutSvg(V, st.v, { lang: o.lang, w: o.maxH ? 170 : 200, breed: 300 }) + '</div>';
       if (!o.klokExtern && st.mo === 'kwartier' && window.LZ && window.LZ.zon) { try { var Z = window.LZ.zon(o.lat || 50.85, o.lon || 4.4, st.m), qq = (st.q - 4 * window.LZ.zomeruur(st.m) + 96) % 96; window.LZ.tekenZon($('sv-zon'), Z.sa[qq], Z.az[qq], { w: 90, h: 58 }); } catch (e) {} }
       $('sv-t').textContent = klok(st.q); $('sv-uur').value = st.q;
     }
     function stop() { st.spel = false; clearInterval(st.t); st.t = null; var b = $('sv-spel'); if (b) b.textContent = '▶'; }
     function speel() { st.spel = true; $('sv-spel').textContent = '⏸'; clearInterval(st.t); st.t = setInterval(function () { st.q = st.q >= 88 ? 16 : st.q + 1; teken(); }, 180); }
-    Array.prototype.forEach.call(el.querySelectorAll('[data-v]'), function (b) { b.onclick = function () { st.v = b.getAttribute('data-v'); teken(); }; });
-    Array.prototype.forEach.call(el.querySelectorAll('[data-mo]'), function (b) { b.onclick = function () { st.mo = b.getAttribute('data-mo'); if (st.mo !== 'kwartier') stop(); else if (!o.klokExtern && !st.spel) speel(); teken(); }; });
+    Array.prototype.forEach.call(KQ('[data-v]'), function (b) { b.onclick = function () { st.v = b.getAttribute('data-v'); teken(); }; });
+    Array.prototype.forEach.call(KQ('[data-mo]'), function (b) { b.onclick = function () { st.mo = b.getAttribute('data-mo'); if (st.mo !== 'kwartier') stop(); else if (!o.klokExtern && !st.spel) speel(); teken(); }; });
     Array.prototype.forEach.call(el.querySelectorAll('.sv-mnd span'), function (s) { s.onclick = function () { st.m = +s.getAttribute('data-m'); if (o.opMaand) o.opMaand(st.m); teken(); }; });
     $('sv-uur').oninput = function () { st.q = +this.value; stop(); teken(); };
     $('sv-spel').onclick = function () { if (st.spel) stop(); else speel(); };
     teken(); if (!o.klokExtern && st.mo === 'kwartier') speel();
     return { zet: function (m, q) { st.m = m; st.q = q; teken(); }, stop: stop, teken: teken, staat: st };
   }
-  window.SV = { versie: '1.2.0', waarden: waarden, sterSvg: sterSvg, donutSvg: donutSvg, widget: widget, KL: KL };
+  window.SV = { versie: '1.3.0', waarden: waarden, sterSvg: sterSvg, donutSvg: donutSvg, widget: widget, KL: KL };
 })();

@@ -1,5 +1,5 @@
 /* ============================================================================================================
-   legplan-zon.js v1.1.0 (16-12-2026, Johan) — v1.1.0: speler meldt het tijdstip (o.opTijd(maand, klokKwartier)) → energiestromen lopen mee.
+   legplan-zon.js v1.2.0 (16-12-2026, Johan) — v1.2.0: o.tussen (energiestromen direct onder het legplan, vóór klok en maand) + o.maxH. v1.1.0: speler meldt het tijdstip (o.opTijd(maand, klokKwartier)) → energiestromen lopen mee.
    v1.0.1 (30-11-2026, Johan) — groene naald in de zon weg.
    v1.0.0 (30-11-2026, Johan) — gedeeld door zonnescan, Energie-Compas (tab Legplan) en het klantrapport.
    - LZ.zon(lat, lon, m): zonnestand per kwartier (standaardtijd UTC+1) op de 15e van maand m: G (gewicht), sa (sin hoogte), az
@@ -93,8 +93,10 @@
   // ── speler (EC): dag laten lopen, maand kiezen, zon links boven
   function speler(el, data, o) {
     o = o || {}; var st = { m: o.maand != null ? o.maand : new Date().getMonth(), q: 48, spel: true, t: null, R: null, img: null };
-    el.innerHTML = '<div style="position:relative"><canvas class="lz-cv" style="width:100%;height:auto;display:block;border-radius:10px;background:#3A4150"></canvas>' +
-      '<canvas class="lz-zon" style="position:absolute;left:8px;top:8px;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,.35)"></canvas></div>' +
+    // v1.2.0 (Johan 16-12): o.tussen = element dat direct onder het legplan komt (energiestromen), vóór klok en maand; o.maxH begrenst de hoogte
+    var cvSt = o.maxH ? 'width:auto;max-width:100%;max-height:' + o.maxH + ';height:auto' : 'width:100%;height:auto';
+    el.innerHTML = '<div style="' + (o.maxH ? 'display:flex;justify-content:center' : '') + '"><div style="position:relative' + (o.maxH ? ';display:inline-block;max-width:100%' : '') + '"><canvas class="lz-cv" style="' + cvSt + ';display:block;border-radius:10px;background:#3A4150"></canvas>' +
+      '<canvas class="lz-zon" style="position:absolute;left:8px;top:8px;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,.35)"></canvas></div></div><div class="lz-tussen"></div>' +
       '<div style="display:flex;gap:10px;align-items:center;margin-top:10px"><button type="button" class="lz-spel" style="font-size:18px;border-radius:10px;padding:6px 14px;border:1px solid #C9D6EC;background:#fff;cursor:pointer">⏸</button>' +
       '<input type="range" class="lz-uur" min="16" max="88" step="1" value="48" style="flex:1;accent-color:#F2A900"><b class="lz-klok" style="min-width:52px;text-align:right;font-size:18px">12:00</b></div>' +
       '<input type="range" class="lz-maand" min="0" max="11" step="1" style="width:100%;margin-top:8px;accent-color:#1F3864">' +
@@ -105,13 +107,14 @@
         '<div style="background:#FFF7DB;border-radius:10px;padding:7px">Westkant<b class="lz-w" style="display:block;font-size:18px;color:#1F3864">–</b>kW per kWp</div>' +
         '<div style="background:#FFF7DB;border-radius:10px;padding:7px">Dak levert nu<b class="lz-kw" style="display:block;font-size:18px;color:#1F3864">–</b>kW (± AC)</div></div>' +
       '<div style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px;color:#5b6b85"><span>0</span><div style="flex:1;height:10px;border-radius:6px;background:' + grad() + '"></div><span class="lz-max">–</span></div>';
+    if (o.tussen) try { el.querySelector('.lz-tussen').appendChild(o.tussen); } catch (eTu) {}
     var $ = function (c) { return el.querySelector('.' + c); }, cv = $('lz-cv'), zc = $('lz-zon'), kwp = +data.kwp || data.panelen.length * ((+data.paneel_w || 400) / 1000), ac = +data.ac || 0.85;
     function prep() { if (!st.R || st.R.Z.m !== st.m) { st.R = dagReeks(data, st.m); var mx = 0; st.R.E.forEach(function (E) { for (var q = 16; q < 92; q++) if (E[q] > mx) mx = E[q]; }); st.R.max = mx || 1; } }
     function teken() {
       if (!document.body.contains(el)) { stop(); return; }
       prep(); var R = st.R, q = (st.q - 4 * zomeruur(st.m) + 96) % 96;
       var so = tekenMoment(cv, data, st.img, R.Z, q, R.max, R.E);
-      var w = Math.min(130, Math.max(96, el.clientWidth * 0.26)); tekenZon(zc, R.Z.sa[q], R.Z.az[q], { w: w, h: Math.round(w * 0.65) });
+      var w = Math.min(130, Math.max(o.maxH ? 72 : 96, (o.maxH ? (cv.clientWidth || el.clientWidth) : el.clientWidth) * 0.26)); tekenZon(zc, R.Z.sa[q], R.Z.az[q], { w: w, h: Math.round(w * 0.65) });
       var gem = function (a) { return a[1] ? (a[0] / a[1]).toFixed(2).replace('.', ',') : '–'; }, ow = so.O[1] || so.W[1];
       $('lz-klok').textContent = klok(q, st.m); $('lz-t').textContent = klok(q, st.m);
       $('lz-ol').textContent = ow ? 'Oostkant' : 'Panelen'; $('lz-o').textContent = so.O[1] ? gem(so.O) : (!ow ? gem(so.X) : '–'); $('lz-w').textContent = so.W[1] ? gem(so.W) : '–';
@@ -129,5 +132,5 @@
     laadBeeld(data).then(function (img) { st.img = img; teken(); if (o.speel !== false) speel(); });
     return { stop: stop, teken: teken, zetMaand: function (m) { st.m = m; $('lz-maand').value = m; teken(); } };
   }
-  window.LZ = { versie: '1.1.0', zon: zon, rb: rb, zomeruur: zomeruur, tekenZon: tekenZon, speler: speler, beeld: beeld, maxOver: maxOver, klok: klok, MND: MND, IJZER: IJZER, grad: grad };
+  window.LZ = { versie: '1.2.0', zon: zon, rb: rb, zomeruur: zomeruur, tekenZon: tekenZon, speler: speler, beeld: beeld, maxOver: maxOver, klok: klok, MND: MND, IJZER: IJZER, grad: grad };
 })();
