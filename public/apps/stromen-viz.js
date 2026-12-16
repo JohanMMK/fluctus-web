@@ -1,5 +1,5 @@
 /* ============================================================================================================
-   stromen-viz.js v1.3.0 (16-12-2026, Johan) — v1.3.0: widget presentatie-indeling (knoppenEl/voetEl/maxH; klok en maand onder het beeld). v1.2.0: v1.2.0: vector-iconen i.p.v. letters (PDF), labels op 30 % vanaf de bron. v1.1.0: v1.1.0: o.vul (svg vult het vak: A4) en o.geenEmoji (PDF). ENERGIESTROMEN: kruis/ster + twee donuts. Gedeeld door het Energie-Bezoek (Conclusie,
+   stromen-viz.js v1.4.0 (16-12-2026, Johan) — v1.4.0: kruis symmetrisch; laadpalen links onder het gebouw (symmetrisch rond de linkerarm). v1.3.0: v1.3.0: widget presentatie-indeling (knoppenEl/voetEl/maxH; klok en maand onder het beeld). v1.2.0: v1.2.0: vector-iconen i.p.v. letters (PDF), labels op 30 % vanaf de bron. v1.1.0: v1.1.0: o.vul (svg vult het vak: A4) en o.geenEmoji (PDF). ENERGIESTROMEN: kruis/ster + twee donuts. Gedeeld door het Energie-Bezoek (Conclusie,
    dynamisch met het legplan), het energierapport (bijlage 1, jaar) en het A4 (jaar). Data = server _ekStromen (≥ 15.589.0):
      { jaar:{pv_geb,pv_ev,pv_bat,pv_net,net_bat,bat_geb,bat_ev,bat_net,net_geb,net_ev,bat_last_zon,bat_last_net,bat_net_zon,bat_net_net,pv_afgeregeld} (kWh),
        maand:[12×{…}] (kWh, jan..dec), dag:{ sleutels:[10 eerste], maand:[12][10][96] } (gemiddeld kW per kwartier, lokale klok), ev:bool }
@@ -51,7 +51,7 @@
   // ── ster / kruis: banden van pool naar pool, breedte ∝ waarde
   function sterSvg(V, o) {
     o = o || {}; var L = tt(o), W = o.w || 560, H = o.h || 420, ev = V._ev, eenh = V._eenh || 'kWh', id = 'sv' + Math.random().toString(36).slice(2, 7);
-    var cx = W / 2, cy = H / 2, P = { zon: [cx, 50], net: [cx, H - 50], geb: [70, cy], bat: [W - 70, cy], ev: [W * 0.2, H - 62] };
+    var cx = W / 2, cy = H / 2, dy = Math.round(Math.min(90, H * 0.19)), P = { zon: [cx, 50], net: [cx, H - 50], geb: [70, ev ? cy - dy : cy], bat: [W - 70, cy], ev: [70, cy + dy] };   // v1.4.0: zuiver kruis; met laadpalen links gebouw en laadpalen onder elkaar, symmetrisch rond de (onzichtbare) linkerarm
     if (!ev) delete P.ev;
     var F = [['zon', 'geb', V.pv_geb, KL.zon], ['zon', 'ev', V.pv_ev, KL.zon], ['zon', 'bat', V.pv_bat, KL.bat], ['zon', 'net', V.pv_net, KL.inj], ['net', 'bat', V.net_bat, KL.netbat],
       ['bat', 'geb', V.bat_geb, KL.batL], ['bat', 'ev', V.bat_ev, KL.batL], ['bat', 'net', V.bat_net, KL.batnet], ['net', 'geb', V.net_geb, KL.net], ['net', 'ev', V.net_ev, KL.net]]
@@ -66,7 +66,8 @@
       s += '<path d="' + d + '" fill="none" stroke="' + f[3] + '" stroke-width="' + w.toFixed(1) + '" stroke-opacity=".82" stroke-linecap="round"/>';
       s += '<path d="' + d + '" fill="none" stroke="transparent" stroke-width="1" marker-end="url(#' + id + 'p)"/>';
       var tq = 0.3, tx = (1 - tq) * (1 - tq) * a[0] + 2 * tq * (1 - tq) * mxp + tq * tq * b[0], ty = (1 - tq) * (1 - tq) * a[1] + 2 * tq * (1 - tq) * myp + tq * tq * b[1], /* v1.2.0: label op 30 % vanaf de bron */ pct = (f[0] === 'zon' && tot.zon > 0) ? ' · ' + Math.round(v / tot.zon * 100) + '%' : '';
-      if (v > mx * 0.06) s += '<text x="' + tx.toFixed(0) + '" y="' + (ty + 3).toFixed(0) + '" font-size="10.5" text-anchor="middle" fill="#14203a" stroke="#fff" stroke-width="3" paint-order="stroke">' + hoev(v, eenh) + pct + '</text>'; });
+      var an = b[0] < a[0] - 5 ? 'end' : b[0] > a[0] + 5 ? 'start' : 'middle', tx2 = tx + (an === 'end' ? -5 : an === 'start' ? 5 : 0);   /* v1.4.0: label naast de band, naar de kant van de bestemming */
+      if (v > mx * 0.06) s += '<text x="' + tx2.toFixed(0) + '" y="' + (ty + 3).toFixed(0) + '" font-size="10.5" text-anchor="' + an + '" fill="#14203a" stroke="#fff" stroke-width="3" paint-order="stroke">' + hoev(v, eenh) + pct + '</text>'; });
     var ico = { zon: '☀', geb: '🏢', ev: '🔌', bat: '🔋', net: '⚡' };
     Object.keys(P).forEach(function (k) { var p = P[k], kl = k === 'zon' ? KL.zon : k === 'bat' ? KL.bat : k === 'net' ? '#7A8496' : k === 'ev' ? '#0E8C8C' : '#1F3864';
       s += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="25" fill="' + kl + '"/>' + (o.geenEmoji ? vIco(k, p[0], p[1]) : '<text x="' + p[0] + '" y="' + (p[1] + 7) + '" font-size="20" text-anchor="middle">' + ico[k] + '</text>');   // v1.1.0: PDF/A4 zonder emoji
@@ -137,5 +138,5 @@
     teken(); if (!o.klokExtern && st.mo === 'kwartier') speel();
     return { zet: function (m, q) { st.m = m; st.q = q; teken(); }, stop: stop, teken: teken, staat: st };
   }
-  window.SV = { versie: '1.3.0', waarden: waarden, sterSvg: sterSvg, donutSvg: donutSvg, widget: widget, KL: KL };
+  window.SV = { versie: '1.4.0', waarden: waarden, sterSvg: sterSvg, donutSvg: donutSvg, widget: widget, KL: KL };
 })();
