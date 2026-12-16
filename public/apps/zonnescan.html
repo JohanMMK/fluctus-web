@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.35.1  (16-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.36.0  (16-12-2026, Johan)
+     v3.36.0 (16-12-2026, Johan): DAKRAND KIEZEN per dakvlak (menu van het vlak) — plat: «Uitlijnen op» een rand (zuid-/noordrand → rijen haaks erop, oost-/westrand → evenwijdig; panelen
+       oost-west), bewaard als v.rand; hellend: «Onderste dakrand» (goot) = de rand waar de panelen naartoe kijken (was «Richting»).
      v3.35.1 (16-12-2026, Johan): stromen — zonder geladen Zon-tab het BEWAARDE legplan van het dossier (server ≥ 15.590.0 geeft beeldset mee).
      v3.35.0 (16-12-2026, Johan): energiestromen in PRESENTATIE-indeling — knoppen bovenaan, legplan en stromen direct onder elkaar (elk ± 1/3 schermhoogte),
        daaronder de klok en de maand, dan de tegels en de uitleg (legplan-zon 1.2.0, stromen-viz 1.3.0).
@@ -2922,7 +2924,7 @@
     //   een paneel weg/erbij het raster niet meer verschuift. Elk paar heeft een sleutel «rij_kolom»; uit = weg, bij = erbij (geforceerd).
     //   Geeft { rho, a, hb, T, paren: [[u, vW, vO, sleutel], …], geest: [[u, vW, vO, sleutel], …] (lege plekken naast een paar), anker }.
     function evLegPlat(Pxy, OBxy, cx){
-      var q = Math.PI / 2, rho = ((evAs(Pxy) % q) + q) % q; if (rho > q / 2) rho -= q;
+      var q = Math.PI / 2, rho = (((cx.as != null ? cx.as : evAs(Pxy)) % q) + q) % q; if (rho > q / 2) rho -= q;   // v3.36.0: cx.as = koers van de gekozen rand (Johan: uitlijnen op een dakrand)
       var T = evUV(rho), Q = Pxy.map(function(p){ return T.uv(p[0], p[1]); }), OB = OBxy.map(function(O){ return O.map(function(p){ return T.uv(p[0], p[1]); }); }), b = evGrenzen(Q);
       var a = cx.paneel_h / 2, bp = cx.paneel_b * Math.cos(OW.tilt * D2R), hb = bp / 2, stapU = cx.paneel_h + OW.langs, paarB = 2 * bp + OW.rug, rij = paarB + OW.paar, rand = cx.rand;
       var fMed = evFluxMed(Q, T, cx), memo = {}, uit = cx.uit || {}, bij = cx.bij || {};
@@ -3022,7 +3024,7 @@
         var c = evMidden(v.pts), Fr = evFrame(c[0], c[1]), Pxy = v.pts.map(function(q){ return Fr.xy(q[0], q[1]); });
         var OBxy = ob.map(function(o){ return o.pts.map(function(q){ return Fr.xy(q[0], q[1]); }); });
         var opt = { paneel_h: cx.paneel_h, paneel_b: cx.paneel_b, rand: v.t === 'plat' ? EV.randPlat : EV.randHellend, flux: VIS.flux ? function(x, y){ var ll = Fr.ll(x, y); return cx.fluxLL(ll[0], ll[1]); } : null,
-          anker: v.anker || null, uit: v.uit || {}, bij: v.bij || {} };   // v3.22.0
+          anker: v.anker || null, uit: v.uit || {}, bij: v.bij || {}, as: (v.t === 'plat' && v.rand != null) ? v.rand * D2R : null };   // v3.22.0 · v3.36.0: as = gekozen rand (buitennormaal ≡ rand, mod 90°)
         var llR = function(xy){ var ll = Fr.ll(xy[0], xy[1]); return [Math.round(ll[0] * 1e7) / 1e7, Math.round(ll[1] * 1e7) / 1e7]; };
         if (v.t === 'plat'){
           var r = evLegPlat(Pxy, OBxy, opt), basis = 10000000 + v.id * 100000; v.anker = r.anker;
@@ -3073,6 +3075,13 @@
       L2.sort(function(x, y){ return y.len - x.len; }); var uit = [];
       L2.forEach(function(x){ if (!uit.some(function(u){ return Math.abs(((u - x.az + 540) % 360) - 180) < 10; })) uit.push(x.az); });
       return uit; }
+    // v3.36.0 (Johan 16-12): de randen van een vlak met hun buitennormaal (welke kant ze uitkijken) en lengte — samengeteld per richting
+    function evRanden(v){
+      var c = evMidden(v.pts), Fr = evFrame(c[0], c[1]), P = v.pts.map(function(q){ return Fr.xy(q[0], q[1]); }), ccw = evOppTeken(P) > 0, uit = [];
+      for (var i = 0; i < P.length; i++){ var a = P[i], b = P[(i + 1) % P.length], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.sqrt(dx * dx + dy * dy); if (len < 1.5) continue;
+        var nE = ccw ? dy : -dy, nN = ccw ? -dx : dx, az = Math.round(((Math.atan2(nE, nN) / D2R) % 360 + 360) % 360);
+        var z = uit.filter(function(u){ return Math.abs(((u.az - az + 540) % 360) - 180) < 10; })[0]; if (z) z.len += len; else uit.push({ az: az, len: len }); }
+      return uit.sort(function(x, y){ return y.len - x.len; }); }
     var EV_WIND = ['N', 'NO', 'O', 'ZO', 'Z', 'ZW', 'W', 'NW'];
     function evWind(az){ return EV_WIND[Math.round(((az % 360) + 360) % 360 / 45) % 8]; }
     // ---- standaard bij een nieuw vlak: ligt het op een hellend Google-vlak, dan die richting en helling; anders plat
@@ -3096,7 +3105,7 @@
     // ---- bewaren: per gebouw in deze browser + in de staat van het bezoek (server)
     function evSleutel(){ var c = R && R.gebouw && R.gebouw.kader; return c ? 'zscan_eigen_' + [c[0][0], c[0][1], c[1][0], c[1][1]].map(function(x){ return (+x).toFixed(5); }).join('_') : null; }
     function evSer(){ return TEK.map(function(v){ var o = { id: v.id, k: v.k, auto: v.auto ? 1 : undefined, geb: v.auto ? v.geb : undefined, pts: v.pts.map(function(q){ return [Math.round(q[0] * 1e7) / 1e7, Math.round(q[1] * 1e7) / 1e7]; }) };
-      if (evIsVlak(v)){ o.t = v.t; o.az = v.az; o.h = v.h; if (v.anker) o.anker = v.anker; var U = Object.keys(v.uit || {}), B = Object.keys(v.bij || {}); if (U.length) o.uit = U; if (B.length) o.bij = B; } return o; }); }
+      if (evIsVlak(v)){ o.t = v.t; o.az = v.az; o.h = v.h; if (v.rand != null) o.rand = v.rand; if (v.anker) o.anker = v.anker; var U = Object.keys(v.uit || {}), B = Object.keys(v.bij || {}); if (U.length) o.uit = U; if (B.length) o.bij = B; } return o; }); }
     function evBewaar(){ var k = evSleutel(); if (k){ EV_MEM = { k: k, l: evSer(), auto: EV_AUTO ? 1 : 0, slot: SLOT ? 1 : 0 }; EV_KEY = k; } try { if (k) localStorage.setItem(k, JSON.stringify({ ts: Date.now(), l: evSer(), auto: EV_AUTO ? 1 : 0, slot: SLOT ? 1 : 0 })); } catch (e) {} staatLater(); }   // v3.22.0: met tijdstip
     function evLaden(){
       TEK = []; TEK_N = 0; var L2 = null, k = evSleutel();
@@ -3110,7 +3119,7 @@
       EV_KEY = k;
       (L2 || []).forEach(function(o){ if (!o || !Array.isArray(o.pts) || o.pts.length < 3 || (o.k !== 'vlak' && o.k !== 'obst')) return;
         var v = { id: +o.id || (TEK_N + 1), k: o.k, pts: o.pts.map(function(q){ return [+q[0], +q[1]]; }) }; if (o.auto){ v.auto = true; v.geb = o.geb || null; }
-        if (v.k === 'vlak'){ v.t = o.t === 'hellend' ? 'hellend' : 'plat'; v.az = +o.az || 180; v.h = Math.max(5, Math.min(70, +o.h || 30));
+        if (v.k === 'vlak'){ v.t = o.t === 'hellend' ? 'hellend' : 'plat'; v.az = +o.az || 180; v.h = Math.max(5, Math.min(70, +o.h || 30)); if (o.rand != null && isFinite(+o.rand)) v.rand = +o.rand;
           if (o.anker && o.anker.c != null) v.anker = { c: +o.anker.c, mr: o.anker.mr != null ? +o.anker.mr : undefined, ou: +o.anker.ou || 0, ov: +o.anker.ov || 0, g: o.anker.g ? 1 : undefined }; v.uit = {}; v.bij = {};
           (o.uit || []).forEach(function(k){ v.uit[k] = 1; }); (o.bij || []).forEach(function(k){ v.bij[k] = 1; }); }
         TEK.push(v); TEK_N = Math.max(TEK_N, v.id); });
@@ -3424,7 +3433,7 @@
       var pw = R.gebouw.paneel_w / 1000, div = L.DomUtil.create('div'); div.style.cssText = 'display:flex;flex-direction:column;gap:7px;min-width:220px;font-size:13px';
       var h = '<b style="font-size:14px">' + (evIsVlak(v) ? '✏️ ' : '▭ ') + esc(evNaam(v)) + '</b>';
       if (SLOT){   // v3.25.0: vergrendeld → enkel kijken
-        h += evIsVlak(v) ? '<div>' + (v.t === 'plat' ? 'plat oost-west 10° · liggend' : v.h + '° ' + evWind(v.az) + ' · staand') + '<br>' + nf(v.n || 0) + ' panelen · ' + nf((v.n || 0) * pw, 1) + ' kWp · ' + nf((v.kwh || 0) * (R.ac_factor || 0.85) / 1000, 1) + ' MWh/jaar</div>' : '<div>Obstakel: hier komen geen panelen.</div>';
+        h += evIsVlak(v) ? '<div>' + (v.t === 'plat' ? 'plat oost-west 10° · liggend' + (v.rand != null ? ' · langs de ' + evWind(v.rand) + '-rand' : '') : v.h + '° ' + evWind(v.az) + ' · staand · goot = ' + evWind(v.az) + '-rand') + '<br>' + nf(v.n || 0) + ' panelen · ' + nf((v.n || 0) * pw, 1) + ' kWp · ' + nf((v.kwh || 0) * (R.ac_factor || 0.85) / 1000, 1) + ' MWh/jaar</div>' : '<div>Obstakel: hier komen geen panelen.</div>';
         div.innerHTML = h + '<button type="button" class="knop" data-m="ontgrendel" style="padding:7px">🔓 Legplan aanpassen</button>'; L.DomEvent.disableClickPropagation(div); div.addEventListener('click', function(e){ e.stopPropagation(); });
         L.popup({ closeButton: true, autoPan: true, maxWidth: 280 }).setLatLng(ll || evMidden(v.pts)).setContent(div).openOn(map);
         div.querySelector('[data-m="ontgrendel"]').onclick = function(){ slotZet(false); }; return; }
@@ -3432,8 +3441,12 @@
         var vl = vlakken().filter(function(x){ return x.v === 'e' + v.id; })[0], weg = !!WEG['e' + v.id];
         h += '<div>' + nf(v.n || 0) + ' panelen · ' + nf((v.n || 0) * pw, 1) + ' kWp · ' + nf((v.kwh || 0) * (R.ac_factor || 0.85) / 1000, 1) + ' MWh/jaar' + (v.geschat ? '<br><small>opbrengst geraamd (buiten het dakbeeld van Google)</small>' : '') + '</div>' +
           '<div style="display:flex;gap:6px"><button type="button" class="knop' + (v.t === 'plat' ? ' n' : '') + '" data-m="plat" style="flex:1;padding:7px">Plat (oost-west)</button><button type="button" class="knop' + (v.t === 'hellend' ? ' n' : '') + '" data-m="hellend" style="flex:1;padding:7px">Hellend (staand)</button></div>';
-        if (v.t === 'hellend'){ var R2 = evRichtingen(v); if (R2.indexOf(v.az) < 0) R2.unshift(v.az);
-          h += '<label style="display:flex;gap:6px;align-items:center">Richting <select data-m="az" style="flex:1;padding:5px">' + R2.map(function(a){ return '<option value="' + a + '"' + (a === v.az ? ' selected' : '') + '>' + evWind(a) + ' · ' + a + '°</option>'; }).join('') + '</select></label>' +
+        var RA = evRanden(v), raLbl = function(r){ return evWind(r.az) + '-rand · ' + nf(r.len) + ' m'; };   // v3.36.0
+        if (v.t === 'plat'){
+          h += '<label style="display:flex;gap:6px;align-items:center">Uitlijnen op <select data-m="rand" style="flex:1;padding:5px"><option value="">automatisch (langste randen)</option>' + RA.map(function(r){ return '<option value="' + r.az + '"' + (v.rand != null && Math.abs(((r.az - v.rand + 540) % 360) - 180) < 10 ? ' selected' : '') + '>' + raLbl(r) + '</option>'; }).join('') + '</select></label>' +
+            '<small style="color:#5b6b85">Zuid- of noordrand → rijen haaks op die rand; oost- of westrand → rijen evenwijdig ermee (panelen oost-west).</small>'; }
+        if (v.t === 'hellend'){ var R2 = RA.map(function(r){ return r.az; }); if (R2.indexOf(v.az) < 0) R2.unshift(v.az);
+          h += '<label style="display:flex;gap:6px;align-items:center">Onderste dakrand <select data-m="az" style="flex:1;padding:5px">' + R2.map(function(a){ var r = RA.filter(function(x){ return x.az === a; })[0]; return '<option value="' + a + '"' + (a === v.az ? ' selected' : '') + '>' + (r ? raLbl(r) : evWind(a) + '-rand') + ' · panelen naar ' + evWind(a) + '</option>'; }).join('') + '</select></label>' +
             '<label style="display:flex;gap:6px;align-items:center">Helling <input data-m="h" type="number" min="5" max="70" step="1" value="' + v.h + '" style="width:70px;padding:5px"> °</label>'; }
         var na_ = Object.keys(v.uit || {}).length + Object.keys(v.bij || {}).length;
         h += '<button type="button" class="knop n" data-m="panelen" style="padding:7px">▦ Panelen aanpassen' + (na_ ? ' (' + na_ + ')' : '') + '</button>' +
@@ -3453,6 +3466,7 @@
         else if (m === 'weg'){ map.closePopup(pop); wisselVlak('e' + v.id); }
         else if (m === 'wis'){ map.closePopup(pop); TEK = TEK.filter(function(x){ return x !== v; }); delete WEG['e' + v.id]; wegBewaar(); evHerreken(); evBewaar(); status(evIsVlak(v) ? 'Vlak verwijderd' : 'Obstakel verwijderd', 2000); } }; });
       var sa = div.querySelector('select[data-m="az"]'); if (sa) sa.onchange = function(){ v.az = +sa.value; evRasterNieuw(v); opnieuw(); };
+      var sr = div.querySelector('select[data-m="rand"]'); if (sr) sr.onchange = function(){ v.rand = sr.value === '' ? null : +sr.value; evRasterNieuw(v); opnieuw(); };   // v3.36.0
       var ih = div.querySelector('input[data-m="h"]'); if (ih) ih.onchange = function(){ var x = Math.round(+ih.value); if (!(x >= 5 && x <= 70)) { ih.value = v.h; return; } v.h = x; evRasterNieuw(v); opnieuw(); };
       try { $('kaart').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
     }
