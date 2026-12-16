@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
+<!-- ek.html v0.307.0 (2026-12-16, Johan): STARTADVIES bedrijf (server ≥ 15.588.0): LS 30 kW / 60 kWh + 60 kWp, MS C&I + 200 kWp (begrensd op het legplan) als standaardcel in het rooster — zelfde advies als het Energie-Bezoek; was MS C&I + 150 kWp en LS het beste anker. -->
 <!-- ek.html v0.303.0 (2026-12-15, Johan): (1) kost per MWh all-in = factuur na + afschrijving (netto-investering ÷ horizon) + exploitatie, zoals het energierapport (was enkel de factuur → negatief bij Vandenhende) — label rooster «Kost per MWh, alle verbruik, incl. afschrijving en exploitatie», A4 zegt het uitdrukkelijk; (2) aligneren haalt eerst het rapport van de offerte op → productie per maand en zelfverbruik uit de simulatie in de offerte, zelfde besparing als de A4; (3) de statuslijn van offerte/conceptmail blijft staan na het hertekenen van de tab. -->
 <!-- ek.html v0.302.0 (2026-12-14, Johan): ALLES ALIGNEREN OP DE OFFERTE ECS — «Maak offerte» en «✉ Conceptmail aan Jan» zetten eerst de offerte uit de tab ECS als offerte in het dossier (tab Offertes, server ≥ 15.576.0 POST /api/ecs/offerte-sync), rekenen ze door met haar eigen configuratie en prijs en kiezen ze; daarna volgen A4, rapport, besparing en terugverdientijd die offerte. De server-PDF van de offerte wordt het offertebestand in het dossier. Aantal combinaties in de offerte = zoals de A4. -->
 <!-- ek.html v0.301.0 (2026-12-14, Johan): tab ECS ③ — naast «Maak offerte» ook «A4 kostendetail» en (oekene) «✉ Conceptmail aan Jan»: de server maakt drie PDF's — analyse op één A4 (huisstijl van het dossier, taal van het project; /api/ek/a4-mail alleen_pdf), de offerte ECS (/api/ecs/pdf, server ≥ 15.575.0) en het kostendetail (intern, NL) — en zet een concept in Outlook (johan@fluctus.net) aan Jan, de adviseur van het dossier (/api/ek/concept-mail). Er wordt niets verstuurd. -->
@@ -3065,17 +3066,20 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
       var _sr=best?best._ry:(realRows[0]||0), _sc=_snap(best?best._cx:0), _sel=_cellAt(HM,_sr,_sc); if(_sel) HM.sel=_sel; }catch(e){}
     // v0.62.0 (Johan): BEDRIJF OP MS → standaardcel = 1 C&I-batterij-eenheid (BATT_EENHEID_KW/KWH, config of project-override) — v0.220.0: + 150 kWp PV.
     //   Bestaat die rij niet exact in het rooster, dan de dichtstbijzijnde batterij-rij (kW>0). Particulier/LS: ongewijzigd.
-    try{ if(!_ekIsPart() && String((payload&&payload.spanning)||'')==='MS'){
-      var _kCI=KEY(BATT_EENHEID_KW,BATT_EENHEID_KWH), _rCI=(realRows.indexOf(_kCI)>=0)?_kCI:null;
-      if(_rCI==null){ var _bd=Infinity; realRows.forEach(function(k){ var m=battMap[k]; if(!m||!(m.kw>0)) return; var d=Math.abs(m.kw-BATT_EENHEID_KW)+Math.abs(m.kwh-BATT_EENHEID_KWH)/10; if(d<_bd){ _bd=d; _rCI=k; } }); }
-      // v0.220.0 (Johan 18-11): + 150 kWp zonnepanelen bij de C&I-eenheid (was: zonder PV). Kolom 150 kWp toevoegen als het rooster ze niet heeft;
-      //   lukt die cel niet, dan de PV-kolom (> 0) die het dichtst bij 150 kWp ligt.
-      if(_rCI!=null){ var _PVCI=150, _ci=null;
-        try{ if(pvCols.indexOf(_PVCI)<0){ pvCols.push(_PVCI); pvCols.sort(function(x,y){ return x-y; }); } }catch(ePc){}
-        _ci=_cellAt(HM,_rCI,_PVCI);
-        if(!_ci){ var _bdp=Infinity; pvCols.forEach(function(cx){ if(!(cx>0)) return; var c2=_cellAt(HM,_rCI,cx), d2=Math.abs(cx-_PVCI); if(c2 && d2<_bdp){ _bdp=d2; _ci=c2; } }); }
+    // v0.307.0 (Johan 16-12): STARTADVIES voor elk bedrijf (server ≥ 15.588.0, sw.start_advies) — LS: 30 kW / 60 kWh + 60 kWp, MS: de C&I-eenheid
+    //   + 200 kWp; PV telkens begrensd op het legplan. Zelfde advies als in het Bezoek. Maatwerk = een andere cel kiezen (bewaard als keuze).
+    //   Oudere server zonder start_advies → MS: C&I + 150 kWp (zoals v0.220.0), LS: ongewijzigd (beste anker).
+    try{ var _SA=(sw&&sw.start_advies)||null, _isMS=String((payload&&payload.spanning)||'')==='MS';
+      if(!_ekIsPart() && (_SA || _isMS)){
+      var _tKw=_SA?(+_SA.kw||0):BATT_EENHEID_KW, _tKwh=_SA?(+_SA.kwh||0):BATT_EENHEID_KWH, _PVCI=_SA?(+_SA.pv||0):150;
+      var _kCI=KEY(_tKw,_tKwh), _rCI=(realRows.indexOf(_kCI)>=0)?_kCI:null;
+      if(_rCI==null){ var _bd=Infinity; realRows.forEach(function(k){ var m=battMap[k]; if(!m||!(m.kw>0)) return; var d=Math.abs(m.kw-_tKw)+Math.abs(m.kwh-_tKwh)/10; if(d<_bd){ _bd=d; _rCI=k; } }); }
+      if(_rCI!=null){ var _ci=null;
+        try{ if(_PVCI>0 && pvCols.indexOf(_PVCI)<0){ pvCols.push(_PVCI); pvCols.sort(function(x,y){ return x-y; }); } }catch(ePc){}
+        _ci=_PVCI>0?_cellAt(HM,_rCI,_PVCI):null;
+        if(!_ci && _PVCI>0){ var _bdp=Infinity; pvCols.forEach(function(cx){ if(!(cx>0)) return; var c2=_cellAt(HM,_rCI,cx), d2=Math.abs(cx-_PVCI); if(c2 && d2<_bdp){ _bdp=d2; _ci=c2; } }); }
         if(!_ci) _ci=_cellAt(HM,_rCI,0);
-        if(_ci){ HM.sel=_ci; HM.best=_ci; } }
+        if(_ci){ HM.sel=_ci; HM.best=_ci; HM._startAdvies=_SA||{ net:'MS', kw:_tKw, kwh:_tKwh, pv:_PVCI }; } }
     } }catch(e){}
     HM.compute=function(ry,cx,done){ var key=ry+'|'+cx; if(HM.computed[key]){ done&&done(HM.computed[key]); return; }
       var _m=HM.battMap[ry]||{kw:0,kwh:0};
