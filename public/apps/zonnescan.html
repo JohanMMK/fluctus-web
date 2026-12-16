@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.33.0  (15-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.34.0  (16-12-2026, Johan)
+     v3.34.0 (16-12-2026, Johan): onderaan de Conclusie «⚡ Waar gaat de stroom naartoe?» — legplan met de zon (LZ 1.1.0) en eronder kruis/ster of donuts
+       (% van de productie / % van het verbruik), dynamisch per kwartier (standaard), per maand of per jaar (stromen-viz.js, server ≥ 15.589.0 /api/solar/stromen).
      v3.33.0 (b): acties van een nota ook voor COLLEGA'S — de naam op de nota wordt gekoppeld (server ≥ 15.583.0); per actie «→ wie» te wijzigen of te schrappen.
      v3.33.0 (15-12-2026, Johan): tab Foto's — label «📝 Nota (handgeschreven)»: de foto wordt gelezen als bezoekverslag; het verslag komt in het logboek en elke actie als opvolging in het dossier (server ≥ 15.582.0).
      v3.32.1 (15-12-2026, Johan): tegel kost per MWh zegt «incl. afschrijving en exploitatie» (ek ≥ 0.303.0 rekent zo).
@@ -630,7 +632,7 @@
     </section>
     <section class="blok" id="b-concl">
       <div class="bkop"><span class="n">6</span>✅ Conclusie</div>
-      <div class="binh"><div class="pad conc" id="concl"></div>
+      <div class="binh"><div class="pad conc" id="concl"></div><div class="pad" id="stromen-blok"></div>
         <div class="kaartje" id="ec-kaart"><h2>📁 Dossier in Energie-Compas</h2>
           <!-- v3.31.2: keuze Nieuw/Bestaand weg, enkel nieuw dossier -->
           <div id="ec-nieuw">
@@ -703,7 +705,8 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="/apps/legplan-zon.js"></script>
+  <script src="/apps/legplan-zon.js?v=1.1.0"></script>
+  <script src="/apps/stromen-viz.js?v=1.1.0"></script>
   <script src="/apps/ec-contact.js?v=1.1.0"></script>
   <script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
   <script>
@@ -2530,8 +2533,35 @@
         ['Dynamisch contract', 'Spotprijs per kwartier, gewogen met ' + (j.advies_profiel ? 'een standaardprofiel (industrieel met zomerreces)' : 'uw gemeten profiel') + ': gemiddeld ± ' + eur(dy.spot_eur_mwh) + ' / MWh, plus ± ' + eur(dy.opslag_eur_mwh) + ' / MWh opslag en ' + eur(dy.vast_eur_maand) + ' vaste kost per maand.'],
         ['Geen advies', 'Wij raden geen leverancier aan. Dit is een vergelijking op dezelfde periode. Vraagt de klant een contact, dan kan de adviseur het adres van een andere adviseur doorgeven.']]));
       return h + '</div>'; }
+    // v3.34.0 (16-12-2026, Johan): ENERGIESTROMEN onderaan de Conclusie — het legplan met de zon die opkomt en ondergaat (LZ.speler) en eronder
+    //   kruis/ster (zon · gebouw · laadpalen · batterij · net) of de donuts (% van de productie / % van het verbruik); dynamisch per kwartier
+    //   (standaard: kruis, dynamisch), per maand of per jaar. Server ≥ 15.589.0: POST /api/solar/stromen — eerst de stromen die Compas voor de
+    //   gekozen combinatie rekende (dezelfde cijfers als het rapport), anders het startadvies (LS 30/60 + 60 kWp, MS C&I + 200 kWp).
+    var SVS = { sig: null, d: null, bezig: false, fout: null, w: null, lp: null };
+    function stromenHaal(){
+      var el = $('stromen-blok'); if (!el || !LOC || !R) return;
+      var t = battSig(); t.project_id = pidNu() || undefined; var sig = JSON.stringify(t);
+      if (sig === SVS.sig && (SVS.d || SVS.bezig || SVS.fout)) return;
+      SVS.sig = sig; SVS.d = null; SVS.fout = null; SVS.bezig = true;
+      el.innerHTML = '<h3 style="margin:14px 0 6px;font-size:17px;color:#1F3864">⚡ Waar gaat de stroom naartoe?</h3><div class="sub">⏳ De stromen per kwartier worden berekend (± 20 s)…</div>';
+      api('/api/solar/stromen', t).then(function(j){ if (sig !== SVS.sig) return; SVS.bezig = false;
+        if (!j || !j.ok || !j.stromen){ SVS.fout = (j && (j.melding || j.error)) || 'Niet gelukt'; el.innerHTML = '<div class="w">✗ Stromen: ' + esc(SVS.fout) + '</div>'; return; }
+        SVS.d = j; stromenTeken(); }).catch(function(e){ SVS.bezig = false; SVS.fout = e.message; el.innerHTML = '<div class="w">✗ Stromen: ' + esc(e.message) + '</div>'; });
+    }
+    function stromenTeken(){
+      var el = $('stromen-blok'), j = SVS.d; if (!el || !j || !window.SV) return;
+      var c = (j.stromen && j.stromen.combo) || {}, bron = j.bron === 'compas' ? 'de combinatie die in Energie-Compas gekozen en doorgerekend is' : j.bron === 'compas-invoer' ? 'de invoer van Energie-Compas' + (j.keuze ? ' en de gekozen combinatie' : ' met het startadvies') : 'het startadvies voor een typisch bedrijf (' + esc(j.net || NET || '') + (j.toegang_kva ? ' · ' + nf(j.toegang_kva) + ' kVA' : '') + ')';
+      var bs = null; try { bs = legplanBeeld(); if (!(bs && bs.panelen && bs.panelen.length)) bs = null; } catch (e) { bs = null; }
+      el.innerHTML = '<h3 style="margin:14px 0 6px;font-size:17px;color:#1F3864">⚡ Waar gaat de stroom naartoe?</h3>' +
+        '<div class="sub" style="margin-bottom:8px">' + nf(c.pv_kwp || 0) + ' kWp zonnepanelen' + ((c.batt_kwh || 0) > 0 ? ' · batterij ' + nf(c.batt_kw || 0) + ' kW / ' + nf(c.batt_kwh || 0) + ' kWh' : '') + ' — volgens ' + bron + '.</div>' +
+        (bs ? '<div id="sv-lp" style="margin-bottom:12px"></div>' : '') + '<div id="sv-w"></div>';
+      try { if (SVS.lp && SVS.lp.stop) SVS.lp.stop(); } catch (e) {}
+      SVS.w = SV.widget($('sv-w'), j.stromen, { lang: 'nl', klokExtern: !!bs, lat: LOC ? LOC.lat : null, lon: LOC ? LOC.lng : null, opMaand: function(m){ try { if (SVS.lp && SVS.lp.zetMaand) SVS.lp.zetMaand(m); } catch (e) {} } });
+      if (bs && window.LZ) SVS.lp = LZ.speler($('sv-lp'), bs, { opTijd: function(m, q){ var w = SVS.w; if (!w) return; var mo = w.staat.mo; if (mo === 'jaar') return; if (mo === 'maand' && w.staat.m === m) return; w.zet(m, q); } });
+    }
     function renderConclusie(){
       var el = $('concl'); if (!el) return;
+      if (TAB === 'b-concl') { try { stromenHaal(); } catch (eSv) { console.warn('stromen', eSv); } }
       if (!R){ el.innerHTML = '<div class="nav" style="padding:0"><button class="knop p groot" type="button" data-naar="b-pv">☀️ Eerst de zonnescan</button></div>'; return; }
       var EKK = ekKpi(); if (TAB === 'b-concl') ekKpiVers();
       if (EKK){ if (TAB === 'b-concl') cvHaal();

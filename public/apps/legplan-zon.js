@@ -1,5 +1,6 @@
 /* ============================================================================================================
-   legplan-zon.js v1.0.1 (30-11-2026, Johan) — v1.0.1: groene naald in de zon weg.
+   legplan-zon.js v1.1.0 (16-12-2026, Johan) — v1.1.0: speler meldt het tijdstip (o.opTijd(maand, klokKwartier)) → energiestromen lopen mee.
+   v1.0.1 (30-11-2026, Johan) — groene naald in de zon weg.
    v1.0.0 (30-11-2026, Johan) — gedeeld door zonnescan, Energie-Compas (tab Legplan) en het klantrapport.
    - LZ.zon(lat, lon, m): zonnestand per kwartier (standaardtijd UTC+1) op de 15e van maand m: G (gewicht), sa (sin hoogte), az
    - LZ.tekenZon(cv, sa, az, opts): klein venster met hemel, horizon en een zon in Energie-Compas-stijl (kompaspunten als stralen)
@@ -117,6 +118,7 @@
       var n = data.panelen.length || 1, tot = so.O[0] + so.W[0] + so.X[0]; $('lz-kw').textContent = Math.round(tot / n * kwp * ac).toLocaleString('nl-BE');
       $('lz-max').textContent = R.max.toFixed(2).replace('.', ',') + ' kW/kWp';
       Array.prototype.forEach.call(el.querySelectorAll('.lz-mnd span'), function (s) { var a = +s.getAttribute('data-m') === st.m; s.style.fontWeight = a ? '800' : '400'; s.style.color = a ? '#1F3864' : '#5b6b85'; });
+      if (o.opTijd) try { o.opTijd(st.m, st.q); } catch (eT) {}   // v1.1.0
     }
     function stop() { st.spel = false; clearInterval(st.t); st.t = null; var b = $('lz-spel'); if (b) b.textContent = '▶'; }
     function speel() { st.spel = true; $('lz-spel').textContent = '⏸'; clearInterval(st.t); st.t = setInterval(function () { st.q = st.q >= 88 ? 16 : st.q + 1; $('lz-uur').value = st.q; teken(); }, 160); }
@@ -125,7 +127,7 @@
     Array.prototype.forEach.call(el.querySelectorAll('.lz-mnd span'), function (s) { s.onclick = function () { st.m = +s.getAttribute('data-m'); $('lz-maand').value = st.m; teken(); }; });
     $('lz-spel').onclick = function () { if (st.spel) stop(); else speel(); };
     laadBeeld(data).then(function (img) { st.img = img; teken(); if (o.speel !== false) speel(); });
-    return { stop: stop, teken: teken };
+    return { stop: stop, teken: teken, zetMaand: function (m) { st.m = m; $('lz-maand').value = m; teken(); } };
   }
-  window.LZ = { versie: '1.0.1', zon: zon, rb: rb, zomeruur: zomeruur, tekenZon: tekenZon, speler: speler, beeld: beeld, maxOver: maxOver, klok: klok, MND: MND, IJZER: IJZER, grad: grad };
+  window.LZ = { versie: '1.1.0', zon: zon, rb: rb, zomeruur: zomeruur, tekenZon: tekenZon, speler: speler, beeld: beeld, maxOver: maxOver, klok: klok, MND: MND, IJZER: IJZER, grad: grad };
 })();
