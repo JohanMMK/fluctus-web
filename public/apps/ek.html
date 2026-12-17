@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
+<!-- ek.html v0.335.0 (2026-12-17, Johan, Clarys): ROOSTER MET VASTE KOSTEN — met een gekozen ECS-offerte rekent elke cel van het rooster met de vaste kosten van de offerte (netontkoppelbord, ALSB, Voltmasters, studie, uren, keuring, klein materiaal, maatwerk; incl. contingency en marge, «vast_eur», server ≥ 15.605.0) + een variabel deel (PV en batterij volgens onze raming × factor zodat de offertecel exact de offerteprijs krijgt). Vroeger schaalde één factor alles mee: een batterij zonder PV leek € 85k (Clarys) terwijl ze met dezelfde vaste kosten ± € 118k kost. Laadpalen blijven op het gemiddelde prijsniveau. Zonder vast_eur (oudere offerte, andere installateur): zoals vroeger. Tab ECS: geen regel «EMS Eniris» meer als de sturing in de Solis zit; nieuw veld «Licentie Voltmasters €/jaar» (leeg = listprijs), bv. als Voltmasters ook de bestaande PV stuurt. -->
 <!-- ek.html v0.334.0 (2026-12-17, Johan): tab ECS — NETONTKOPPELBORD OP DE AANSLUITING (nieuw veld «Aansluitvermogen (kVA)» = hoofdzekering, leeg = toegangsvermogen; bord = aansluitvermogen + 20 % zoals EME, de vraag aan EME noemt de kale aansluiting): op LS met meer vermogen achter het bord dan de aansluiting (+ 20 %) wordt het bord (klasse, stroom, vertrek ALSB, kabel) gedimensioneerd op de aansluiting × 1,2 (keuze «op het vermogen achter het bord» blijft); injectiebeperking (MRA4) als het vermogen de aansluiting overschrijdt; eCON+2.0 enkel met een extern EMS (Voltmasters); nieuwe EMS-keuze «Solis — sturing in de omvormer». -->
 <!-- ek.html v0.333.0 (2026-12-17, Johan): tab ECS — post «Voorziening maatwerk» (bedrag + omschrijving) naast klein materiaal; telt mee als kostprijs, in de contingency en dus in de verkoopprijs met de normale marge. -->
 <!-- ek.html v0.332.0 (2026-12-17, Johan): tab ECS — knop «✉ Naar Jan om na te kijken»: enkel de kostendetail-mail aan Jan (kostendetail + A4 + samenvatting + link naar de pagina ECS), eerst aligneren, dan ✕ Annuleren / ✉ Versturen. -->
@@ -3216,10 +3217,12 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
   function _ekOffNiveau(){ if(_EK_OFFNIV.bezig) return null; try{ var oid=window._EK_OFF_KEUZE; if(!oid || !window._ekSelectie) return null;
       _EK_OFFNIV.bezig=true; var S=null; try{ S=window._ekSelectie(); }finally{ _EK_OFFNIV.bezig=false; }
       var c=(S&&S.modus==='offerte')?S.cel:null; if(!c || !(+c.capex_pvbatt>0)) return null;
-      var pv=Math.round((+_anchorKwp(c)||+c.pvKwp||0)*10)/10, kwh=+c.battKwh||0, key=oid+'|'+c.capex_pvbatt+'|'+pv+'|'+kwh+'|'+(+c.battKw||0);
+      var pv=Math.round((+_anchorKwp(c)||+c.pvKwp||0)*10)/10, kwh=+c.battKwh||0, key=oid+'|'+c.capex_pvbatt+'|'+pv+'|'+kwh+'|'+(+c.battKw||0)+'|'+(+(((S.offerte||{}).data||{}).vast_eur)||0);   // v0.335.0: + vaste kosten
       if(_EK_OFFNIV.k===key) return _EK_OFFNIV.v;
       var raw=_invTotRaw(pv, kwh, 0, 0).tot, f=raw>0?(+c.capex_pvbatt)/raw:0, o=S.offerte||{}, d=o.data||{};
       var v=(f>=0.4 && f<=2.5)?{ f:f, c:{ pv:pv, battKw:+c.battKw||0, battKwh:kwh, prijsTot:Math.round(+c.capex_pvbatt), bron:'offerte', naam:(d.installateur||'')+(d.referentie?' '+d.referentie:'') } }:null;
+      // v0.335.0 (Johan 17-12, Clarys): VASTE KOSTEN van de offerte (vast_eur, uit de tab ECS) apart → cel = vast + kv × raming(cel); de offertecel blijft exact de offerteprijs
+      if(v){ var _vE=+d.vast_eur||0, _cap=+c.capex_pvbatt; if(_vE>0 && _vE<0.85*_cap && raw>0){ var _kv=(_cap-_vE)/raw; if(_kv>=0.2 && _kv<=2.5){ v.vast=Math.round(_vE); v.kv=_kv; v.c.vast=v.vast; } } }
       _EK_OFFNIV.k=key; _EK_OFFNIV.v=v; return v; }catch(e){ _EK_OFFNIV.bezig=false; return null; } }
   window._ekOffNiveau=_ekOffNiveau;
   function _ekPrijsNiveau(){ try{ var _O=_ekOffNiveau(); if(_O) return (Math.abs(_O.f-1)<1e-4)?null:_O; var L=(CUSTOM_COMBOS||[]).filter(function(c){ return c && +c.prijsTot>0 && +c.prijsFactor>0; }); if(!L.length) return null;
@@ -3231,7 +3234,8 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
         if(!best) return +c.prijsFactor||0; vz=Math.max(0,+best.verzwaring_eenmalig||0); }
       return Math.max(0,(+c.prijsTot)-vz)/raw; }catch(e){ return +c.prijsFactor||0; } }
   window._ekPrijsNiveau=_ekPrijsNiveau;
-  function _cellPF(a){ if(!a) return 1; if(a._offerte||a._offId) return 1; /* v0.315.0: een offerte-cel draagt de offerteprijs zelf — geen prijsfactor van een «Pas aan»-combinatie met dezelfde kWp/kW erbovenop (Twenty Three: € 250.000 werd € 286.006) */ if(a._custom) return +a._prijsFactor||1; var _Of=_ekOffNiveau(); if(_Of) return _Of.f; /* v0.316.0: gekozen offerte leidend, ook voor cellen die op een «Pas aan»-combinatie lijken */ try{ var c=_comboVan(_anchorKwp(a), +a.battKw||0); if(c && +c.prijsFactor>0){ var fc=(+c.prijsTot>0)?_ekNivF(c, a):0; return (fc>0)?fc:+c.prijsFactor; } }catch(e){} var N=_ekPrijsNiveau(); return N?N.f:1; }   // v0.273.1: eigen bedrag herrekend (geen verouderde factor)
+  function _cellPF(a){ if(!a) return 1; if(a._offerte||a._offId) return 1; /* v0.315.0: een offerte-cel draagt de offerteprijs zelf — geen prijsfactor van een «Pas aan»-combinatie met dezelfde kWp/kW erbovenop (Twenty Three: € 250.000 werd € 286.006) */ if(a._custom) return +a._prijsFactor||1; var _Of=_ekOffNiveau(); if(_Of){ if(_Of.vast>0 && _Of.kv>0){ var _rw=_invTotRaw(Math.round((+_anchorKwp(a)||0)*10)/10, +a.battKwh||0, 0, 0).tot; if(_rw>0) return (_Of.vast+_Of.kv*_rw)/_rw; } return _Of.f; } /* v0.335.0: vaste kosten + variabel deel · v0.316.0: gekozen offerte leidend, ook voor cellen die op een «Pas aan»-combinatie lijken */ try{ var c=_comboVan(_anchorKwp(a), +a.battKw||0); if(c && +c.prijsFactor>0){ var fc=(+c.prijsTot>0)?_ekNivF(c, a):0; return (fc>0)?fc:+c.prijsFactor; } }catch(e){} var N=_ekPrijsNiveau(); return N?N.f:1; }   // v0.273.1: eigen bedrag herrekend (geen verouderde factor)
+  function _cellPFlp(a){ try{ if(a && !a._custom && !(a._offerte||a._offId)){ var _O=_ekOffNiveau(); if(_O && _O.vast>0) return _O.f; } }catch(e){} return _cellPF(a); }   // v0.335.0: laadpalen op het gemiddelde prijsniveau (niet de per-cel factor met de vaste kosten)
   function _customExtra(a){ if(!a) return 0; var f=_cellPF(a); if(Math.abs(f-1)<1e-6) return 0;
     var pvKwp=Math.round(_anchorKwp(a)*10)/10, battKwh=(+a.battKwh||0), ac=a._custom?(a._ac!=null?a._ac:_acDefault()):0, dc=a._custom?(a._dc!=null?a._dc:0):0;   // v0.273.0: gewone cel → enkel PV + batterij (laadpalen apart × factor)
     return Math.round(_invTotRaw(pvKwp, battKwh, ac, dc).tot*(f-1)); }
@@ -3252,7 +3256,7 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
     if(a._custom && a.capex!=null) return Math.round((+a.capex||0)+_customExtra(a));   // v0.67.4: backend-capex + eigen meerprijs
     // v0.33.4 (Johan): TOTALE investering = de backend-capex (anker PV+batterij + laadpalen), zodat "Totale investering" = het
     //   PV+batterij-getal (capex_pvbatt) + de laadpalen, overal consistent. Custom cel → eigen frontend-prijszetting.
-    if(!a._custom && a.capex!=null){ var _fN=_cellPF(a); return Math.round((+a.capex||0)+_customExtra(a)+(Math.abs(_fN-1)>1e-6?(+a.capex_laadpalen||0)*(_fN-1):0)); }   // v0.273.0: prijsniveau ook op de laadpalen
+    if(!a._custom && a.capex!=null){ var _fN=_cellPFlp(a); return Math.round((+a.capex||0)+_customExtra(a)+(Math.abs(_fN-1)>1e-6?(+a.capex_laadpalen||0)*(_fN-1):0)); }   // v0.273.0: prijsniveau ook op de laadpalen
     var pvKwp=Math.round(_anchorKwp(a)*10)/10, battKwh=(+a.battKwh||0);
     if(a._custom){ return _invTotMajor(pvKwp, battKwh, (a._ac!=null?a._ac:_acDefault()), (a._dc!=null?a._dc:0), a._prijsFactor).tot; }
     return _invTotMajor(pvKwp, battKwh, _acDefault(), _dcDefault()).tot; }
@@ -3937,7 +3941,7 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
     else if(n>0) h+='<button type="button" class="btn ghost sm" id="hm-exact-btn" onclick="_hmAllesExact()">⚡ Reken het volledige rooster exact ('+n+' '+(n===1?'cel':'cellen')+')</button>';
     else h+='<span class="sub" id="hm-exact-st" style="color:var(--green)">✔ Volledig rooster exact doorgerekend</span>';
     if(H._exactFout) h+='<span class="sub" style="color:#b23">'+H._exactFout+' '+(H._exactFout===1?'cel':'cellen')+' niet gelukt — probeer opnieuw</span>';
-    try{ var _PN=_ekPrijsNiveau(); if(_PN && _ekAdvView()){ var _c=_PN.c; h+='<span class="sub" style="display:block;margin-top:4px">Prijsniveau van dit dossier: <b>'+Math.round(_PN.f*100)+' %</b> van de standaardprijs ('+(_c.bron==='offerte'?'gekozen offerte'+(_c.naam?' '+_ekEsc(_c.naam):'')+': ':'eigen prijs ')+(+_c.pv||0)+' kWp + '+(+_c.battKw||0)+' kW/'+Math.round(+_c.battKwh||0)+' kWh'+((+_c.dc||0)?' + '+_c.dc+' DC':'')+((+_c.ac||0)?' + '+_c.ac+' AC':'')+(+_c.prijsTot>0?' = € '+_ekMilDot(_c.prijsTot)+(_c.allIn?' all-in':''):'')+') — geldt voor PV, batterij en laadpalen in alle cellen.</span>'; } }catch(ePn){}   // v0.273.0
+    try{ var _PN=_ekPrijsNiveau(); if(_PN && _ekAdvView()){ var _c=_PN.c; h+='<span class="sub" style="display:block;margin-top:4px">Prijsniveau van dit dossier: <b>'+Math.round(_PN.f*100)+' %</b> van de standaardprijs ('+(_c.bron==='offerte'?'gekozen offerte'+(_c.naam?' '+_ekEsc(_c.naam):'')+': ':'eigen prijs ')+(+_c.pv||0)+' kWp + '+(+_c.battKw||0)+' kW/'+Math.round(+_c.battKwh||0)+' kWh'+((+_c.dc||0)?' + '+_c.dc+' DC':'')+((+_c.ac||0)?' + '+_c.ac+' AC':'')+(+_c.prijsTot>0?' = € '+_ekMilDot(_c.prijsTot)+(_c.allIn?' all-in':''):'')+')'+(_PN.vast>0?(' — elke cel draagt de vaste kosten van de offerte (€ '+_ekMilDot(_PN.vast)+': netontkoppelbord, ALSB, sturing, studie, uren, keuring, klein materiaal, maatwerk) + PV en batterij aan '+Math.round(_PN.kv*100)+' % van onze raming; laadpalen aan '+Math.round(_PN.f*100)+' %.'):' — geldt voor PV, batterij en laadpalen in alle cellen.')+'</span>'; } }catch(ePn){}   // v0.273.0
     el.innerHTML=h;
   }
   async function _hmAllesExact(){
@@ -11563,7 +11567,7 @@ window._ekAmb=(function(){
       else if(Object.keys(L0).length){ if(!L0._ts){ L0._ts=Date.now(); try{ localStorage.setItem(key(), JSON.stringify(L0)); }catch(e){} } ksPush(L0); }   // nog niets in het dossier → deze browser zet het erin
       KS.fout=''; }catch(e){ KS.fout=String(e.message||e); } KS.tok=t; KS.ts=Date.now(); KS.bezig=false; try{ var k=el('sec-ecs'); if(k) k._sig=''; render(); }catch(e2){} })(); }
   function bewaar(o){ o._ts=Date.now(); try{ localStorage.setItem(key(), JSON.stringify(o)); }catch(e){} clearTimeout(_ksT); _ksT=setTimeout(function(){ ksPush(o); }, 1200); }
-  var DEF={ eme_nr:'', eme_cfg:'', eme_lt:'', dak:'plat', hyb:100, batt:'Uhome', hyb_k:'', str_k:'', dc_model:'', ems:'', paneel:'', pan_n:'', pan_basis:'', bestvar:'B100', bidi:false, bidi_kw:0, publiek:'prive', aansl:'batterij', kabel:false, kabel_m:0, uren:100, cont_pct:5, klein_eur:5000, maatwerk_eur:'', maatwerk_txt:'', nob_maat:'', aansl_kva:'', alsb_eur:'', ac_model:'', ac_eur:'', bu:'', bu_wijze:'optie', bu_eur:'', bu_res:25, bu_plaats:'', eiland:false, eiland_soort:'kritisch', kongestie:false, eme_eur:'', rest_eur:'', marge:'', eind:'', vast:null, ctx:'', uk:'', ik3_opg:'', eme_nr_s4:'', eme_eur_s4:'', meer_s4:'', eme_keuze:'', eme_var:'', off_nr:'', klant_naam:'', klant_contact:'', klant_mail:'', klant_tel:'', res_n:0, res_a:'', variant:1, eind_var:{}, var_off:'' };
+  var DEF={ eme_nr:'', eme_cfg:'', eme_lt:'', dak:'plat', hyb:100, batt:'Uhome', hyb_k:'', str_k:'', dc_model:'', ems:'', paneel:'', pan_n:'', pan_basis:'', bestvar:'B100', bidi:false, bidi_kw:0, publiek:'prive', aansl:'batterij', kabel:false, kabel_m:0, uren:100, cont_pct:5, klein_eur:5000, maatwerk_eur:'', maatwerk_txt:'', lic_eur:'', nob_maat:'', aansl_kva:'', alsb_eur:'', ac_model:'', ac_eur:'', bu:'', bu_wijze:'optie', bu_eur:'', bu_res:25, bu_plaats:'', eiland:false, eiland_soort:'kritisch', kongestie:false, eme_eur:'', rest_eur:'', marge:'', eind:'', vast:null, ctx:'', uk:'', ik3_opg:'', eme_nr_s4:'', eme_eur_s4:'', meer_s4:'', eme_keuze:'', eme_var:'', off_nr:'', klant_naam:'', klant_contact:'', klant_mail:'', klant_tel:'', res_n:0, res_a:'', variant:1, eind_var:{}, var_off:'' };
   function S(){ var s=laad(); for(var k in DEF){ if(!(k in s)) s[k]=DEF[k]; } return s; }
   // v0.323.0 (Johan 17-12, Twenty Three): OFFERTEVARIANTEN — referentie op «-V<n>» = variant n (server ≥ 15.599.0 overschrijft enkel dezelfde variant).
   //   Per variant een eigen verkoopprijs (eind_var). Kies je een ECS-offerte, dan volgt de tab ECS haar variant (en prijs).
@@ -11796,7 +11800,7 @@ window._ekAmb=(function(){
     if(o.nob){ var _alR=alsbRaming(o), _alI=num(s.alsb_eur), _al=(s.alsb_eur===''||s.alsb_eur==null)?_alR:Math.max(0,_alI);
       if(_al>0) rij('Aanpassing ALSB: vertrek naar het netontkoppelbord'+(o.wALSB?' + ombouw hoofdautomaat tot weigerschakelaar':''), 1, _al, (_alI>0?'prijs ingevuld':'raming EC (vertrek '+eur(alsbVertrek(o))+(o.wALSB?' + weigerschakelaar '+eur(ALSB_WEIGER):'')+') — prijs ECS op te vragen')+(o.wALSB?' · weigerschakelaar in het ALSB (> 630 A, R15)':' · de weigerschakelaar zit in het netontkoppelbord')); }
     if(o.ems==='Voltmasters'){ rij('Voltmasters controller', 1, 950, 'prijslijst Voltmasters 2026 (list)', 950); if(o.tc5) rij('Voltmasters TCK5 (telecontrole Fluvius)', 1, 1750, 'prijslijst Voltmasters 2026 (list)', 1750); }
-    else rij('EMS Eniris', 1, 0, 'op te vragen');
+    else if(o.ems!=='Solis') rij('EMS Eniris', 1, 0, 'op te vragen');   // v0.335.0: sturing in de Solis → geen EMS-regel
     var dcP=25000; try{ if(+DC_PRIJS>0) dcP=+DC_PRIJS; }catch(e){}
     var DM=dcM(s);   // v0.271.0
     if(c.dc){ if(DM.vapel && dcP===25000) rij(DM.naam, c.dc, 0, 'op te vragen'); else rij(DM.vapel?DM.naam:'DC-laadpaal (80 kW)', c.dc, dcP, (dcP===25000?'raming (Raedian Galaxy-V)':'prijs dossier')+(DM.vapel?' — prijs VAPEL op te vragen':'')); rij('Montage DC-laadpaal', c.dc, 1500); }
@@ -11829,8 +11833,9 @@ window._ekAmb=(function(){
     // jaarlijkse Voltmasters-licentie (listprijs, geen volumekorting): per toesteltype eigen staffel, min. € 250/site/jaar
     var jaar=null; if(o.ems==='Voltmasters'){ var st=function(kva){ return kva<=0?0:kva*(kva<200?1.5:(kva<500?1.1:(kva<1000?0.9:(kva<5000?0.85:0.8)))); };
       var bess=o.hybKva+(o.bidi||0), pvk=o.strKva+o.bestKva; jaar=Math.max(250, st(bess)+st(pvk))+20*(c.ac||0)+200*(c.dc||0); jaar=Math.round(jaar); }
+    var jaarStd=jaar; if(jaar!=null && num(s.lic_eur)>0) jaar=Math.round(num(s.lic_eur));   // v0.335.0 (Johan 17-12, Clarys): eigen bedrag licentie (bv. ook de bestaande PV gestuurd)
     var optie=(buK(s)&&!buIn(s))?{ naam:'Back-up '+BU[buK(s)].n+' ('+BU[buK(s)].oms+')', eur:buEur(s) }:null;   // v0.299.0
-    return { rijen:R, tot:tot, vr:vr, jaar:jaar, kost:kost, kostN:kostN, optie:optie };
+    return { rijen:R, tot:tot, vr:vr, jaar:jaar, jaarStd:jaarStd, kost:kost, kostN:kostN, optie:optie };
   }
 
   // ── v0.261.0: OFFERTE ZOALS ECS — opgebouwd uit EC (combinatie, kerncijfers, keuzes ECS) + de EME-offerte zoals ontvangen in EC
@@ -12131,13 +12136,14 @@ window._ekAmb=(function(){
       '<p class="ecs-noot">De verkoopprijs ligt vast (offerte ECS = de prijs in «Pas aan» en het rooster). De raming volgens de ontwerplogica dient enkel ter controle en voor nieuwe dossiers zonder offerte.</p>'+
       (P.optie?'<p class="ecs-noot">Optie (niet in de raming): '+esc(P.optie.naam)+' — '+eur(P.optie.eur)+' excl. btw</p>':'')+
       (P.vr?'<p class="ecs-noot nee">'+P.vr+' post'+(P.vr>1?'en':'')+' nog op te vragen (staan op € 0).</p>':'')+
-      (P.jaar!=null?'<p class="ecs-noot">Plus jaarlijks: Voltmasters-sturingslicentie <b>'+eur(P.jaar)+'/jaar</b> (listprijs 2026 zonder volumekorting: BESS/PV per kVA per jaar < 200 kVA € 1,50 · < 500 € 1,10 · < 1 MVA € 0,90, per toesteltype, min. € 250; AC-laadpunt € 20, DC-laadpunt € 200 per jaar).</p>':'')+
+      (P.jaar!=null?'<p class="ecs-noot">Plus jaarlijks: Voltmasters-sturingslicentie <b>'+eur(P.jaar)+'/jaar</b>'+(P.jaarStd!=null&&P.jaar!==P.jaarStd?' (eigen bedrag; listprijs '+eur(P.jaarStd)+')':'')+' (listprijs 2026 zonder volumekorting: BESS/PV per kVA per jaar < 200 kVA € 1,50 · < 500 € 1,10 · < 1 MVA € 0,90, per toesteltype, min. € 250; AC-laadpunt € 20, DC-laadpunt € 200 per jaar).</p>':'')+
       '<div style="display:flex;flex-wrap:wrap;gap:6px 18px;margin:6px 0 0;align-items:center">'+
         '<span>Uren ECS <input type="number" min="0" step="5" data-k="uren" value="'+esc(s.uren===''||s.uren==null?100:s.uren)+'" style="width:72px"> u × € 50</span>'+
         '<span>Contingency <input type="number" min="0" max="50" step="0.5" data-k="cont_pct" value="'+esc(s.cont_pct===''||s.cont_pct==null?5:s.cont_pct)+'" style="width:60px"> %</span>'+
         '<span>Klein materiaal € <input type="number" min="0" step="250" data-k="klein_eur" value="'+esc(s.klein_eur===''||s.klein_eur==null?5000:s.klein_eur)+'" style="width:84px"> <span class="ecs-noot">lump sum</span></span>'+
         '<span>Maatwerk € <input type="number" min="0" step="250" data-k="maatwerk_eur" value="'+esc(s.maatwerk_eur||'')+'" placeholder="0" style="width:84px"> <input type="text" data-k="maatwerk_txt" value="'+esc(s.maatwerk_txt||'')+'" placeholder="omschrijving (bv. herbekabeling strings, noodrail)" style="width:260px"></span>'+
         (o.nob?'<span>Aanpassing ALSB € <input type="number" min="0" step="250" data-k="alsb_eur" value="'+esc(s.alsb_eur||'')+'" placeholder="'+alsbRaming(o)+'" style="width:84px"> <span class="ecs-noot">'+(o.wALSB?'vertrek + weigerschakelaar':'vertrek')+'; leeg = raming</span></span>':'')+
+        (o.ems==='Voltmasters'?'<span>Licentie Voltmasters € <input type="number" min="0" step="50" data-k="lic_eur" value="'+esc(s.lic_eur||'')+'" placeholder="'+(P.jaarStd!=null?P.jaarStd:250)+'" style="width:72px"> /jaar <span class="ecs-noot">leeg = listprijs (enkel de nieuwe toestellen)</span></span>':'')+
         '<span class="ecs-noot">(standaard 100 u · 5 % · € 5.000; komen in «Detail per post»)</span></div>'+
       '<details style="margin-top:6px"><summary style="cursor:pointer;font-size:13px">Detail per post ('+P.rijen.length+') · '+(function(){ var vk=vkVan(s,c,o,P), m=(vk!=null&&P.tot>0)?vk-P.tot:null, pc=function(x){ return (Math.round(x*1000)/10).toString().replace('.',',')+' %'; };   // v0.320.0: totaal detail + marge t.o.v. de verkoopprijs
         return 'totaal <b>'+eur(P.tot)+'</b>'+(m!=null?' · verkoopprijs '+eur(vk)+' · marge <b'+(m<0?' class="nee"':'')+'>'+(m<0?'− ':'')+eur(Math.abs(m))+'</b> = <b'+(m<0?' class="nee"':'')+'>'+pc(m/P.tot)+'</b> op kostprijs · <b'+(m<0?' class="nee"':'')+'>'+(vk>0?pc(m/vk):'—')+'</b> op verkoopprijs':' · nog geen verkoopprijs'); })()+' <button type="button" class="ecs-knop" data-act="kostA4" style="margin:0 0 0 8px;padding:2px 10px;font-size:12px" title="A4 met de kosten per post, om de verkoopprijs te bepalen">🖨 A4 kostendetail</button></summary><table><tr><th>Post</th><th style="text-align:right">Aantal</th><th style="text-align:right">Eenheid</th><th style="text-align:right">Bedrag</th><th style="text-align:right">Kostprijs</th><th>Bron</th></tr>'+
@@ -12327,7 +12333,15 @@ window._ekAmb=(function(){
   //   dossier (tab Offertes, server ≥ 15.576.0), wordt doorgerekend met haar eigen configuratie en prijs en gekozen. Daarna rekenen antwoordkaart,
   //   A4, rapport en de kerncijfers van deze tab (besparing, terugverdientijd) met die offerte.
   function syncData(D){ var C=D.config||{}, cc=combo()||{}, x={ referentie:String(D.nr||''), datum:String(D.datum||'').slice(0,20), pv_kwp:Math.round((+C.pvNieuw||0)*10)/10, batt_kw:Math.round((+C.bkw||0)*10)/10, batt_kwh:Math.round(+C.bkwh||0), totaal:Math.round((D.tot&&D.tot.excl)||0) };
-    if(cc.ac>0) x.ac=cc.ac; if(cc.dc>0) x.dc=cc.dc; return x; }
+    if(cc.ac>0) x.ac=cc.ac; if(cc.dc>0) x.dc=cc.dc; try{ var _v=vastVk(); if(_v>0 && _v<x.totaal) x.vast_eur=_v; }catch(eV){} return x; }
+  // v0.335.0 (Johan 17-12, Clarys): VASTE KOSTEN van de offerte (in verkoopprijs, incl. contingency en marge) — wat niet meeschaalt met PV of batterij:
+  //   netontkoppelbord (EME-offerte of schatting) + transport, ALSB, kabel ALSB, sturing (Voltmasters/EMS/TC5), aarding, keuring, studies, uren, klein materiaal, maatwerk, data.
+  //   Het rooster rekent daarmee elke cel: vast + kv × raming(PV + batterij) (zie _ekOffNiveau / _cellPF).
+  var VAST_RE=/^(Transport netontkoppelbord|Aanpassing ALSB|Kabel ALSB|Aarding|Keuring|Studiebureau|Studie |Klein materiaal|Voorziening maatwerk|Uren ECS|TC5|Voltmasters|EMS |Data\/communicatie)/, NOB_RE=/^(Netontkoppelbord EME|Ontkoppelingskast LS)/;
+  function vastVk(){ var s=S(), c=combo(); if(!c) return 0; var d=dossier(), o=ontwerp(s,c,d), P=prijsOL(s,c,d,o), A=aankoopVan(s,c,o,P), R=(P&&P.rijen)||[];
+    var vr=R.filter(function(r){ return VAST_RE.test(String(r[0])); }).reduce(function(a,r){ return a+(+r[3]||0); },0), nob=o.nob?(+A.eme||0):0;
+    var cp=(s.cont_pct===''||s.cont_pct==null)?5:Math.max(0,Math.min(50,num(s.cont_pct)));
+    return Math.round((vr+nob)*(1+cp/100)/(1-MARGE_STD)); }
   async function aligneer(zet, stap){
     if(!window._ekOffEcsSync) throw new Error('de tab Offertes is nog niet geladen');
     var s=ecsVarSync(S()), c=combo(); if(!c) throw new Error('nog geen resultaat'); var d=dossier(), o=ontwerp(s,c,d), P=prijsOL(s,c,d,o), D=offerteData(s,c,d,o,P);
