@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
+<!-- ek.html v0.330.0 (2026-12-17, Johan): STOPKNOP bovenaan — «⏹ Stop» breekt alle lopende acties af en zet dossier (server ≥ 15.602.0) en lokale berekeningen terug zoals vóór de actie. -->
 <!-- ek.html v0.329.1 (2026-12-17, Johan): documentenhub — de bcc naar johan@fluctus.net wordt niet meer vermeld (blijft wel gebeuren). -->
 <!-- ek.html v0.329.0 (2026-12-17, Johan): DOCUMENTENHUB — geen «Concept klaarzetten» meer: knop «🔍 Maken, controleren en versturen» + regel «Mail vanuit dossiers@… aan <adviseur> (bcc)». De datasheets (✔ met link, ✖ ontbrekend) staan al in de hub vóór je iets doet. Na het maken van de documenten ALTIJD eerst een overzicht: documenten, datasheets, ontbrekende datasheets, resultaat van de consistentiecontrole → «✕ Annuleren» of «✉ Versturen» («Toch versturen» bij afwijkingen). -->
 <!-- ek.html v0.328.0 (2026-12-17, Johan): DATASHEETS AANGEVULD uit Jans offertes — Enershare EnerBrick-4.0 (P125C261, offerte Demasure 20261829 p. 18–19; voor alle EnerBrick-types), Raedian Galaxy-V 80 kW (Demasure p. 17), Voltmasters EMS-brochure (offerte Tastoe 20261840 p. 13–24, gecomprimeerd); staan in /datasheets/. -->
@@ -1349,6 +1350,67 @@ document.addEventListener('DOMContentLoaded', function(){ try{ if(window.EC_LANG
       return pr.then(function(r){ stop(id, !!(r && (r.ok || r.status===304))); return r; }, function(e){ stop(id, false); throw e; }); };
   })();
   </script>   <!-- v0.101.4 (Johan): kompasbalk in de vaste bovenbalk (resultaat) -->
+  <script>
+  /* v0.330.0 (Johan 17-12): STOPKNOP in de vaste balk — «⏹ Stop» verschijnt zodra de EK iets doet (berekening, rapport, mail, bewaren…).
+     Een klik breekt ALLE lopende oproepen af en zet het dossier (server ≥ 15.602.0) en de lokale berekeningen terug zoals ze waren vóór
+     de actie begon. Werkwijze: bij de eerste wijzigende oproep van een actie vraagt de EK de server een terugzetpunt (kopie van het dossier)
+     en bewaart ze een kopie van de lokale opslag van dit dossier. Enkel voor ingelogde adviseurs/managers. Een mail die al vertrok, kan
+     niet terug (in de documentenhub vertrekt een mail pas na «Versturen» in het overzicht). */
+  (function(){ if(window.__ekStop) return;
+    var of=window.fetch; if(!of) return;
+    var NIET=/\/api\/(ek\/terugzet|ek\/hulp|ek\/wie|ek\/log|ek\/rapport-bekeken|ek\/taal|ek\/inlog|ek\/demo-|ek\/profieldata-status|ek\/adviseurs|ek-config|merk\/ik|partners|auth|app-access)/;
+    var lopend=new Set(), punt=null, puntP=null, lsKopie=null, rustT=null, toonT=null, knop=null, gestopt=false;
+    function T3(n,f,e){ var l=window.EC_LANG; return l==='fr'?f:(l==='en'?e:n); }
+    function tok(){ try{ return (typeof TOKEN!=='undefined'&&TOKEN)||window.TOKEN||''; }catch(e){ return ''; } }
+    function intern(){ try{ return !!((typeof EK_IS_OEKENE!=='undefined'&&EK_IS_OEKENE)||(typeof EK_IS_ADV!=='undefined'&&EK_IS_ADV)); }catch(e){ return false; } }
+    function apiBase(){ try{ return (typeof API!=='undefined'&&API)||''; }catch(e){ return ''; } }
+    async function hdr(){ try{ if(typeof _ekAuthHeaders==='function') return await _ekAuthHeaders(); }catch(e){}
+      var h={'Content-Type':'application/json'}; try{ for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(/auth-token/.test(k)){ var v=JSON.parse(localStorage.getItem(k)||'{}'); var at=v.access_token||(v.currentSession&&v.currentSession.access_token); if(at){ h.Authorization='Bearer '+at; break; } } } }catch(e2){} return h; }
+    function lsLees(t){ var o={}; try{ for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(k&&t&&k.indexOf(t)>=0) o[k]=localStorage.getItem(k); } }catch(e){} return o; }
+    function lsTerug(t,o){ try{ var weg=[]; for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(k&&t&&k.indexOf(t)>=0&&!(k in o)) weg.push(k); }
+      weg.forEach(function(k){ localStorage.removeItem(k); }); Object.keys(o).forEach(function(k){ localStorage.setItem(k,o[k]); }); }catch(e){} }
+    function knopEl(){ if(knop) return knop; var st=document.getElementById('ek-top-status'); if(!st||!st.parentNode) return null;
+      knop=document.createElement('button'); knop.type='button'; knop.id='ek-top-stop'; knop.className='noprint'; knop.setAttribute('data-i18n-skip','1');
+      knop.style.cssText='display:none;align-items:center;gap:5px;margin-left:6px;font:inherit;font-size:12px;font-weight:700;padding:4px 12px;border-radius:999px;border:1px solid #B42318;background:#D92D20;color:#fff;cursor:pointer;white-space:nowrap';
+      knop.onclick=function(){ stopAlles(); }; st.parentNode.insertBefore(knop, st.nextSibling); return knop; }
+    function teken(){ var b=knopEl(); if(!b) return; if(gestopt) return;
+      if(lopend.size && intern() && tok()){ if(!toonT && b.style.display==='none') toonT=setTimeout(function(){ toonT=null; if(lopend.size&&!gestopt){ b.style.display='inline-flex'; b.textContent='⏹ '+T3('Stop','Arrêter','Stop'); b.title=T3('Alle lopende acties stoppen en het dossier en de berekeningen terugzetten zoals vóór deze actie','Arrêter toutes les actions en cours et remettre le dossier et les calculs comme avant cette action','Stop all running actions and restore the file and calculations to before this action'); } },700); }
+      else { if(toonT){ clearTimeout(toonT); toonT=null; } b.style.display='none'; } }
+    function rust(){ if(rustT) clearTimeout(rustT); rustT=setTimeout(function(){ if(!lopend.size){ punt=null; puntP=null; lsKopie=null; } }, 20000); }
+    function vraagPunt(t){ if(puntP) return puntP; if(!(lsKopie && lsKopie.t===t)) lsKopie={ t:t, o:lsLees(t), ts:Date.now() };
+      puntP=(async function(){ try{ var h=await hdr(); var r=await of.call(window, apiBase()+'/api/ek/terugzetpunt',{ method:'POST', headers:h, body:JSON.stringify({ token:t }) });
+        var j=await r.json().catch(function(){ return {}; }); punt=(j&&j.ok&&j.id)?{ id:j.id, t:t, ts:lsKopie.ts }:null; }catch(e){ punt=null; } return punt; })();
+      return puntP; }
+    window.fetch=function(input, init){
+      var u=''; try{ u=(typeof input==='string')?input:((input&&input.url)||''); }catch(e0){}
+      if(!/\/api\//.test(u) || NIET.test(u)) return of.apply(this, arguments);
+      if(gestopt) return Promise.reject(new DOMException('Gestopt','AbortError'));
+      var meth=String((init&&init.method)||(input&&input.method)||'GET').toUpperCase(), zelf=this, args=arguments;
+      var ac=null; init=init||{}; if(!init.signal && typeof AbortController==='function'){ ac=new AbortController(); init=Object.assign({}, init, { signal:ac.signal }); }
+      var item={ ac:ac }; lopend.add(item); if(rustT){ clearTimeout(rustT); rustT=null; } teken();
+      var klaar=function(){ lopend.delete(item); teken(); if(!lopend.size) rust(); };
+      var t=tok(); if(t && intern() && !(lsKopie && lsKopie.t===t)) lsKopie={ t:t, o:lsLees(t), ts:Date.now() };
+      var voor=(meth!=='GET' && t && intern() && !puntP) ? Promise.race([vraagPunt(t), new Promise(function(r){ setTimeout(r,3000); })]) : Promise.resolve();
+      return voor.then(function(){ if(gestopt) throw new DOMException('Gestopt','AbortError'); return (typeof input==='string')?of.call(zelf, input, init):of.call(zelf, input, init); })
+        .then(function(r){ klaar(); return r; }, function(e){ klaar(); throw e; }); };
+    async function stopAlles(){ if(gestopt) return; gestopt=true; window._EK_GESTOPT=true; var b=knopEl();
+      if(b){ b.disabled=true; b.style.cursor='default'; b.textContent='⏹ '+T3('Bezig met stoppen…','Arrêt en cours…','Stopping…'); }
+      lopend.forEach(function(it){ try{ it.ac&&it.ac.abort(); }catch(e){} });
+      try{ var hi=setTimeout(function(){},0); for(var i=1;i<=hi;i++){ clearTimeout(i); clearInterval(i); } }catch(e1){}
+      var t=(punt&&punt.t)||(lsKopie&&lsKopie.t)||tok(), ok=false, wanneer=(lsKopie&&lsKopie.ts)||null, fout='';
+      try{ if(puntP) await Promise.race([puntP, new Promise(function(r){ setTimeout(r,3000); })]); }catch(e2){}
+      if(punt&&punt.id){ try{ var h=await hdr(); var r=await of.call(window, apiBase()+'/api/ek/terugzetten',{ method:'POST', headers:h, body:JSON.stringify({ token:punt.t, id:punt.id }) });
+        var j=await r.json().catch(function(){ return {}; }); ok=!!(j&&j.ok); if(!ok) fout=(j&&j.error)||('HTTP '+r.status); }catch(e3){ fout=e3.message; } }
+      if(lsKopie&&lsKopie.t) lsTerug(lsKopie.t, lsKopie.o);
+      var st=document.getElementById('ek-top-status'), u=wanneer?new Date(wanneer).toLocaleTimeString('nl-BE',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'';
+      var tx=(punt&&punt.id)?(ok?('⏹ '+T3('Gestopt — dossier teruggezet naar ','Arrêté — dossier remis à ','Stopped — file restored to ')+u):('⚠ '+T3('Gestopt, maar terugzetten op de server lukte niet: ','Arrêté, mais la restauration a échoué : ','Stopped, but restoring on the server failed: ')+fout))
+        :('⏹ '+T3('Gestopt — er was nog niets gewijzigd aan het dossier','Arrêté — rien n’avait encore été modifié','Stopped — nothing had been changed yet'));
+      if(st){ st.className='ek-top-status noprint '+((punt&&punt.id&&!ok)?'fout':'ok'); st.textContent=tx; }
+      if(b) b.style.display='none';
+      setTimeout(function(){ location.reload(); }, (punt&&punt.id&&!ok)?6000:1400); }
+    window.__ekStop={ stop:stopAlles, lopend:function(){ return lopend.size; }, punt:function(){ return punt; } };
+  })();
+  </script>
 
   <!-- ══ INTAKE — één scherm ══ -->
   <div class="card" id="intake">
