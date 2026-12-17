@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
+<!-- ek.html v0.321.0 (2026-12-17, Johan): DIESELGENERATOR — besparing en netkostendeel t.o.v. de ECHTE situatie van vandaag (net zonder generatorlast + diesel), niet t.o.v. de fictieve referentie met de generatorlast op het net (Twenty Three: piek 309 kW). Besparing = (nul − opt) + netto generator; netdeel = net zonder generator − opt (mag negatief). Taart: netkosten-aandeel idem. Generatorvelden «huur» en «kWh/liter» lezen nu meteen in. Gevolg: geen valse sprong in 2029, realistisch rendement. -->
 <!-- ek.html v0.320.2 (2026-12-17, Johan): ROOSTER TOONT DE GEKOZEN OFFERTE — op dezelfde plaats als een «Pas aan»-cel (Twenty Three: offerte 244/125/261 € 190.000 vs «Pas aan» € 250.000) won de Pas aan-cel; nu toont het rooster de offerte (_cellAt → H.offCel), en een herberekening van «Pas aan» neemt de selectie niet meer over. Documenten-hub: elk document wordt pas gemaakt bij versturen of openen (met de laatste cijfers) → één status «beschikbaar» voor alle documenten (was «klaar» vs «wordt gemaakt», wat deed denken dat de ene al gemaakt was en de andere nog bezig). -->
 <!-- ek.html v0.320.1 (2026-12-17, Johan): batterij overal tegen AANKOOPPRIJS (oude verkoopraming Enershare € 42.000 / € 52.000 weg) — detailtotaal = aankoop in ③. STANDAARDVERKOOPPRIJS (als niet manueel ingevuld) = aankoop ÷ (1 − 24 %) → marge 24 % op de verkoopprijs; geldt voor de tab ECS, de offerte, het A4 kostendetail en «Verkoopprijs vastleggen». -->
 <!-- ek.html v0.320.0 (2026-12-17, Johan): TAB ECS — ③ AANKOOP vult zich uit «Detail per post» als het veld leeg is (netontkoppelbord = bordregel, rest = alle posten zonder bord, Voltmasters, batterij en Bebat); nieuwe post «Aanpassing ALSB» (nieuw vertrek + boven 630 A ombouw hoofdautomaat tot weigerschakelaar, raming, in te vullen). LAADPALEN enkel als ze in de combinatie zitten (velden, tegel, systeemregel, detail); nieuw AC-laadpunt: keuze (standaard 22 kW of Enershare AC 21 kW, aankoop FOB + 10 %) + eigen prijs per laadpunt. Verder boven «Detail per post» drie invulvelden: uren ECS (100 u), contingency % (standaard 5 %, was vast) en klein materiaal als lump sum (standaard € 5.000; vervangt de € 600 «klein materiaal batterij en omvormer»). Ingeklapte kop «Detail per post»: totaal detail, verkoopprijs, marge in € en % op kostprijs (detailtotaal) en op verkoopprijs (rood als negatief), i.p.v. «kostprijs gekend voor x posten» (staat nog in de tabel). -->
@@ -2617,7 +2618,7 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
     // v0.186.0 (Johan 05-11): ÉÉN SIMULATIE — is het rapport voor deze combinatie (en vergelijking) al gedraaid, dan is ZIJN
     //   factuurvergelijking (nul − opt, incl. de onbeheerste referentie) de besparing. Rooster/antwoordkaart/A4/bank/rapport = gelijk.
     var _rapB=_ekRapBesp(a, vgl), _bron='sweep';
-    if(_rapB){ energie=Math.round(+_rapB.besp||0); bespNet=(_rapB.net!=null)?Math.max(0,Math.min(Math.round(+_rapB.net||0),energie)):Math.max(0,Math.min(bespNet,energie)); bespRest=energie-bespNet; _bron='rapport'; }
+    if(_rapB){ energie=Math.round(+_rapB.besp||0); bespNet=(_rapB.net!=null)?(_rapB.gen?Math.min(Math.round(+_rapB.net||0),Math.max(0,energie)):Math.max(0,Math.min(Math.round(+_rapB.net||0),energie))):Math.max(0,Math.min(bespNet,energie)); bespRest=energie-bespNet; _bron='rapport'; }   // v0.321.0: generator → netdeel mag negatief (netkosten stijgen = meerkost op het netpad)
     var pCharge=_pChargeKva();
     var shaved=Math.min(battKw, Math.max(0,pCharge));                 // batterij shaaft tot ZIJN vermogen
     var capRate=(NET_TARIEF&&+NET_TARIEF.cap_eur_kw_jaar)||0;
@@ -3430,8 +3431,14 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
     try{ var fN=(j.factuur&&j.factuur.nul)||{}, fO=(j.factuur&&j.factuur.opt)||{};
       if(fN.saldo!=null && fO.saldo!=null && isFinite(+fN.saldo) && isFinite(+fO.saldo)){
         var bs=Math.round((+fN.saldo)-(+fO.saldo)), bn=(fN.netkosten!=null&&fO.netkosten!=null)?Math.round((+fN.netkosten||0)-(+fO.netkosten||0)):null;
+        // v0.321.0 (Johan 17-12, Twenty Three): DIESELGENERATOR — de referentie «nul» draait mét de generatorlast op het net (piek 309 kW), een
+        //   situatie die de klant niet heeft. Besparing = vandaag (net ZONDER generatorlast + diesel) − na (net + resterende diesel)
+        //   = (nul − opt) + netto generator; het netkostendeel = net zonder generator − opt (mag negatief: dan stijgen de netkosten).
+        //   Vroeger telde het hele netkostenverschil van de fictieve referentie als netbesparing en groeide het mee met de verdubbeling in 2029.
+        var _bsV=bs, _bnV=bn, _gR=j.generator, _gF=_gR&&_gR.factuur_zonder_gen, _gen=false;
+        if(_gF && _gF.saldo!=null && isFinite(+_gF.saldo)){ _gen=true; bs=Math.round(bs+(+_gR.netto_eur_jaar||0)); if(_gF.netkosten!=null && fO.netkosten!=null) bn=Math.round((+_gF.netkosten||0)-(+fO.netkosten||0)); }
         var M=_ekRapBespMap(); if(M){ var LP=j.laadplein||null, km=(LP&&+LP.gevraagde_km>0&&LP.meerkost_na!=null)?{ na:(+LP.meerkost_na)/(+LP.gevraagde_km)*100, voor:(LP.meerkost_voor!=null?(+LP.meerkost_voor)/(+LP.gevraagde_km)*100:null) }:null;
-          M[_ekRapBespKey(body.pv_kwp,body.batt_kw,body.batt_kwh,(String(body.vgl_laden||'')==='verzwaring'),_eig)]={ besp:bs, net:bn, onb:!!fN.onbeheerst, km100:km, diesel100:(+j.diesel_eur_100km>0?+j.diesel_eur_100km:null), verd:_ekVerdien(j,body,bs,bn), pvMaand:(function(){ try{ var M=(j.zelfconsumptie||{}).maand||{}, a=M.pv_direct_mwh||[], b=M.pv_via_batt_mwh||[], c2=M.pv_injectie_mwh||[]; if(a.length!==12) return null; return a.map(function(v,i){ return Math.round(((+v||0)+(+b[i]||0)+(+c2[i]||0))*1000); }); }catch(eM){ return null; } })(), pvJaar:(function(){ try{ var z=j.zelfconsumptie||{}; return (+z.pv_productie_mwh>0)?Math.round(+z.pv_productie_mwh*1000):null; }catch(eJ){ return null; } })(), zelfPct:(function(){ try{ var z=j.zelfconsumptie||{}, pr=+z.pv_productie_mwh||0; return pr>0?Math.round(100*((+z.pv_direct_mwh||0)+(+z.pv_via_batt_mwh||0))/pr):null; }catch(eZ){ return null; } })(), ts:Date.now() }; window._EK_RAPV=(window._EK_RAPV||0)+1; } } }catch(eRb){}
+          M[_ekRapBespKey(body.pv_kwp,body.batt_kw,body.batt_kwh,(String(body.vgl_laden||'')==='verzwaring'),_eig)]={ besp:bs, net:bn, gen:_gen, onb:!!fN.onbeheerst, km100:km, diesel100:(+j.diesel_eur_100km>0?+j.diesel_eur_100km:null), verd:_ekVerdien(j,body,_bsV,_bnV), pvMaand:(function(){ try{ var M=(j.zelfconsumptie||{}).maand||{}, a=M.pv_direct_mwh||[], b=M.pv_via_batt_mwh||[], c2=M.pv_injectie_mwh||[]; if(a.length!==12) return null; return a.map(function(v,i){ return Math.round(((+v||0)+(+b[i]||0)+(+c2[i]||0))*1000); }); }catch(eM){ return null; } })(), pvJaar:(function(){ try{ var z=j.zelfconsumptie||{}; return (+z.pv_productie_mwh>0)?Math.round(+z.pv_productie_mwh*1000):null; }catch(eJ){ return null; } })(), zelfPct:(function(){ try{ var z=j.zelfconsumptie||{}, pr=+z.pv_productie_mwh||0; return pr>0?Math.round(100*((+z.pv_direct_mwh||0)+(+z.pv_via_batt_mwh||0))/pr):null; }catch(eZ){ return null; } })(), ts:Date.now() }; window._EK_RAPV=(window._EK_RAPV||0)+1; } } }catch(eRb){}
     if(x==null||!isFinite(x)) return; m[_ekOnbKey(body.pv_kwp,body.batt_kw,body.batt_kwh)+(_eig?'|o':'')]={ extra:Math.max(0,Math.round(x)) }; _ekOnbSig=''; };
   // v0.263.0 (Johan 10-12): VERDIENMODELLEN van de besparing (zoals «Besparing op je factuur» in het energierapport): zonnestroom zelf gebruiken,
   //   lagere netkosten, arbitrage op de spotmarkt (+ dieselgenerator). nul = niets doen, opt = met installatie, geen = zelfde installatie zonder spotsturing.
@@ -3448,7 +3455,11 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
       var G=j&&j.generator, gn=G?(+G.netto_eur_jaar||0):0;
       if(G && (+G.diesel_vermeden_eur_jaar>0)){ var totV=P.reduce(function(t,x){ return t+(+x.v||0); },0)+gn, gv=Math.max(0,(+G.diesel_vermeden_eur_jaar||0)+((G.rest&&+G.rest.rest_pct>1)?0:(+G.huur_eur_jaar||0)));
         if(gv>totV) gv=Math.max(0,totV); var restV=totV-gv, pos=P.reduce(function(t,x){ return t+Math.max(0,+x.v||0); },0);
-        P=P.map(function(x){ return { k:x.k, v:(x.v>0&&pos>0)?Math.round(x.v*restV/pos):0 }; }).filter(function(x){ return x.v>0; }); if(gv>0) P.push({ k:'gen', v:Math.round(gv) }); }
+        var _gF2=G.factuur_zonder_gen, _O2=(j.factuur&&j.factuur.opt)||{}, netR=(_gF2&&_gF2.netkosten!=null&&_O2.netkosten!=null)?Math.round((+_gF2.netkosten||0)-(+_O2.netkosten||0)):null;
+        if(netR!=null){ var netV=Math.max(0,Math.min(netR,restV)), posX=P.reduce(function(t,x){ return t+((x.k!=='net')?Math.max(0,+x.v||0):0); },0), restX=restV-netV;   // v0.321.0: netkosten t.o.v. vandaag (net zonder generatorlast)
+          P=P.filter(function(x){ return x.k!=='net'; }).map(function(x){ return { k:x.k, v:(x.v>0&&posX>0)?Math.round(x.v*restX/posX):0 }; }); if(!posX && restX>0) P.push({ k:'zcarb', v:Math.round(restX) }); if(netV>0) P.push({ k:'net', v:netV }); P=P.filter(function(x){ return x.v>0; }); }
+        else P=P.map(function(x){ return { k:x.k, v:(x.v>0&&pos>0)?Math.round(x.v*restV/pos):0 }; }).filter(function(x){ return x.v>0; });
+        if(gv>0) P.push({ k:'gen', v:Math.round(gv) }); }
       else if(gn) P.push({ k:'gen', v:Math.round(gn) });
       return P.length?P:null; }catch(eV){ return null; } }
   // v0.192.0 (Johan 06-11): onbalans-extra per cel — een offerte (eigen prijzen/parameters) heeft haar eigen onbalans (Schreurs: 10.171 ↔ 8.477)
@@ -3465,7 +3476,7 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
   function _ekRapBesp(a, vgl){ try{ if(!a) return null; var M=_ekRapBespMap(); if(!M) return null; var v=vgl||EK_VGL;
     var vz=(v==='verzwaring');   // body.vgl_laden = 'verzwaring' bij die vergelijking (_ekVglBody)
     var r=M[_ekRapBespKey(Math.round(_anchorKwp(a)||0), Math.round(+a.battKw||0), Math.round(+a.battKwh||0), vz, !!(a._offerte||a._offId))];
-    if(r && isFinite(+r.besp) && +a._plusExtra>0) return { besp:(+r.besp)+(+a._plusExtra), net:r.net, onb:r.onb, km100:null, diesel100:r.diesel100, ts:r.ts };   // v0.186.1: «met onbalans» = rapport + onbalans-extra (was: extra viel weg)
+    if(r && isFinite(+r.besp) && +a._plusExtra>0) return { besp:(+r.besp)+(+a._plusExtra), net:r.net, gen:r.gen, onb:r.onb, km100:null, diesel100:r.diesel100, ts:r.ts };   // v0.186.1: «met onbalans» = rapport + onbalans-extra (was: extra viel weg)
     return (r && isFinite(+r.besp)) ? r : null; }catch(e){ return null; } }
   window._ekRapBesp=_ekRapBesp;
   // v0.274.0 (Johan 10-12, Vangheluwe): posten van de taart + het laden (zelfde plan als de kerncijfers): eigen wagens t.o.v. elders en de marge van het betalend plein
@@ -10873,7 +10884,7 @@ window._ekAmb=(function(){
   function el(id){ return document.getElementById(id); }
   function bind(){
     var c=el('gen-aan'); if(c && !c._b){ c._b=1; c.addEventListener('change',function(){ window._EK_GEN_RAAK=true; var v=el('gen-velden'); if(v) v.classList.toggle('hidden',!c.checked); try{ _ekGenLees(); }catch(e){} }); }
-    ['gen-kva','gen-liter','gen-starts','gen-eur','gen-vs','gen-ve','gen-dagen'].forEach(function(id){ var x=el(id); if(x && !x._b){ x._b=1; x.addEventListener('input',function(){ window._EK_GEN_RAAK=true; try{ _ekGenLees(); }catch(e){} }); } });
+    ['gen-kva','gen-liter','gen-starts','gen-eur','gen-vs','gen-ve','gen-dagen','gen-huur','gen-kwhl'].forEach(function(id){   /* v0.321.0: + huur en kWh/l (wijzigden enkel mee als een ander veld ook wijzigde) */ var x=el(id); if(x && !x._b){ x._b=1; x.addEventListener('input',function(){ window._EK_GEN_RAAK=true; try{ _ekGenLees(); }catch(e){} }); } });
   }
   function zicht(){
     var b=el('gen-blok'); if(!b) return; var oek=false, kv=false, part=false;
