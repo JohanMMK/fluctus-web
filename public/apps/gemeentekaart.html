@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS LEAD GENERATOR — KAART PER GEMEENTE  v1.31.0
+     ENERGIE-COMPAS LEAD GENERATOR — KAART PER GEMEENTE  v1.32.0
+     v1.32.0 (17-12, Johan): vaste laag «🚜 Landbouwbedrijven» (proxy 15.597.0) — PERMANENT, basis KBO open data (NACE 01, extract opgeladen door
+       een manager) + OpenStreetMap-erf + landbouwpercelen (type, ha, serres) + dichtste Fluvius-cabine (MS/LS-schatting ≤ 60 m) + PV op de luchtfoto (AI);
+       filters MS/LS, PV, type, «enkel actieve», loonwerk; managers: export Excel/CSV (gemeente of Vlaanderen) en KBO-extract opladen. Geen Google in bulk.
      v1.31.0 (17-12, Johan): EXTRA LAGEN rechtsboven — oude bellijst + sportclubs/zorg/scholen/opdrachtencentrale als submenu's in één ingeklapt
        menu «☰ Extra lagen» onder de lagenkeuze (vrijer zicht op de kaart); overlay «🗑 Niet bewaarde verrijkingen» (rode stippellijn-bolletjes,
        proxy 15.596.0: managers/oekene iedereen met naam, adviseur enkel eigen; klik = opnieuw starten op die plek).
@@ -604,6 +607,159 @@
     function installWegLaag(){
       try { WEG.grp = L.layerGroup(); LAYERCTL.addOverlay(WEG.grp, '🗑 Niet bewaarde verrijkingen');
         map.on('overlayadd', function(e){ if (e.layer === WEG.grp){ wegLaden(); try { log('weggegooid_laag', { aan: true }); } catch(x){} } }); } catch(e){}
+    }
+    // ─── v1.32.0 (Johan 17-12): 🚜 LANDBOUWBEDRIJVEN — vaste laag, PERMANENT (proxy ≥ 15.597.0, module leadgen-landbouw.js v2).
+    //   Basis = KBO open data (vestigingen met hoofdactiviteit landbouw, NACE 01) — door een manager opgeladen als klein extract.
+    //   De server zet elk adres op de kaart en koppelt het één keer aan: OpenStreetMap-erf, landbouwpercelen (type, ha, serres),
+    //   dichtste Fluvius-cabine (MS/LS-SCHATTING: ≤ 60 m) en PV op de luchtfoto (AI). Geen Google in bulk; telefoon via Google pas
+    //   bij «Start hier een lead». Managers: export naar Excel (gemeente of heel Vlaanderen) en nieuw KBO-extract opladen.
+    var LB = { grp: null, ctl: null, ctlObj: null, data: [], stand: null, mgr: false, net: 'alle', pv: 'alle', type: '', dienst: false, actief: true, timer: null, fout: '' };
+    var LB_CAB_M = 60, LB_PV_M = 75;
+    function lbCab(b){
+      var best = null; (CABINES || []).forEach(function(c){ var d = afstandM(b.lat, b.lng, c.la, c.lo); if (d <= LB_CAB_M && (!best || d < best.m)) best = { m: Math.round(d), n: c.n }; });
+      return best;
+    }
+    function lbGsc(b){
+      if (!PV.geladen) return null; var s = 0, n = 0;
+      PV.data.forEach(function(a){ if (Math.abs(a.lat - b.lat) < 0.002 && Math.abs(a.lng - b.lng) < 0.003 && afstandM(b.lat, b.lng, a.lat, a.lng) <= LB_PV_M){ s += (+a.kwp || 0); n++; } });
+      return n ? { kwp: s, n: n } : null;
+    }
+    function lbNaam(b){ var n = []; (b.b || []).forEach(function(x){ if (x.n && n.indexOf(x.n) < 0) n.push(x.n); }); return n.join(' · '); }
+    function lbAfleid(b){
+      var lc = lbCab(b);   // cabines van deze gemeentekaart (zelfde bron als de server, maar wat recenter)
+      b._cab = (lc && (!b.cabine || lc.m < b.cabine.m)) ? lc : b.cabine;
+      b._ms = !!(b.ms || lc);
+      b._reden = (b._cab && b._cab.m <= LB_CAB_M) ? 'cabine' : (b.osm_cabine ? 'osm' : 'geen');
+      var g = lbGsc(b); b._gsc = g; var f = b.pv_foto || {};
+      b._pv = (g || f.pv === 'ja') ? 'ja' : (f.pv === 'nee' ? 'nee' : (f.pv ? 'onzeker' : 'nog'));
+      b._actief = b.ha == null || b.erf || b.ha >= 2 || f.stallen || b.glas;
+    }
+    function lbPopup(b){
+      var f = b.pv_foto || {}, h = '<div style="font:12px Arial,sans-serif;max-width:340px"><b style="font-size:13px;color:#1F3864">🚜 ' + esc(lbNaam(b) || 'Landbouwbedrijf') + '</b>';
+      if (b.adres) h += '<br>' + esc(b.adres) + (b.geo === 'straat' ? ' <span style="color:#B45309;font-size:10.5px">(plek op straatniveau)</span>' : '');
+      if (b.type || b.ha) h += '<br>🌾 ' + (b.type ? esc(b.type) : 'type onbekend') + (b.ha ? ' · ' + nf(b.ha) + ' ha landbouwgrond binnen 400 m' : '') + (b.glas ? ' · 🏠 serres' : '') + (b.erf ? ' · erf' : '');
+      (b.b || []).forEach(function(x){
+        h += '<div style="margin-top:5px;padding:4px 6px;border:1px solid #E2E8F2;border-radius:6px;font-size:11.5px"><b>' + esc(x.n || x.no || '–') + '</b> <span style="color:#5b6b85">' + (x.s === 'E' ? 'eenmanszaak' : 'vennootschap') + ' · ' + esc(x.e) + '</span>' +
+          '<br><span style="color:#5b6b85">' + esc(x.nace) + ' ' + esc(x.o || '') + '</span>' +
+          (x.tel ? '<br>📞 <a href="tel:' + esc(String(x.tel).replace(/\s/g, '')) + '">' + esc(x.tel) + '</a>' : '') + (x.mail ? '<br>✉️ <a href="mailto:' + esc(x.mail) + '">' + esc(x.mail) + '</a>' : '') +
+          (x.web ? '<br>🌐 <a href="' + esc(/^https?:/.test(x.web) ? x.web : 'https://' + x.web) + '" target="_blank" rel="noopener">' + esc(String(x.web).replace(/^https?:\/\/(www\.)?/, '').slice(0, 40)) + '</a>' : '') + '</div>';
+      });
+      h += '<div style="margin-top:6px;padding:5px 7px;border-radius:6px;background:' + (b._ms ? '#F3E8FF' : '#ECFDF5') + '"><b>' + (b._ms ? '⚡ MS (schatting)' : '🔌 LS (schatting)') + '</b><br><span style="color:#5b6b85;font-size:11px">' +
+        (b._reden === 'cabine' ? 'Fluvius-cabine ' + esc(b._cab.n || '') + ' op ' + b._cab.m + ' m' : b._reden === 'osm' ? 'transformator op het erf (OpenStreetMap)' : 'geen cabine binnen ' + LB_CAB_M + ' m' + (b._cab ? ' (dichtste: ' + esc(b._cab.n || '') + ' op ' + nf(b._cab.m) + ' m)' : '') + ' — klantcabines staan niet op de netkaart') +
+        (b._cab && b._cab.kva != null ? '<br>restcapaciteit afname: ' + nf(b._cab.kva) + ' kVA' : '') + '</span></div>';
+      h += '<div style="margin-top:5px;padding:5px 7px;border-radius:6px;background:#FFF7E6"><b>☀️ PV: ' + ({ ja: 'ja', nee: 'geen gezien', onzeker: 'onzeker', nog: 'nog niet bekeken' })[b._pv] + '</b><span style="color:#5b6b85;font-size:11px">';
+      if (b._gsc) h += '<br>GSC: ' + nf(Math.round(b._gsc.kwp)) + ' kWp geregistreerd op een adres binnen ' + LB_PV_M + ' m (adres eigenaar)';
+      if (f.pv && f.pv !== 'onbekend') h += '<br>Luchtfoto (AI): ' + esc(f.pv) + (f.m2 ? ' · ± ' + nf(f.m2) + ' m² ≈ ' + nf(f.kwp) + ' kWp' : '') + (f.opm ? ' — ' + esc(f.opm) : '');
+      else if (f.opm) h += '<br>Luchtfoto: ' + esc(f.opm);
+      h += '</span></div><div style="margin-top:5px;font-size:10.5px;color:#8a94a6">Bron: KBO open data' + (LB.stand && LB.stand.kbo_datum ? ' (' + esc(LB.stand.kbo_datum) + ')' : '') + ' · OpenStreetMap · landbouwpercelen · luchtfoto Digitaal Vlaanderen</div>';
+      return h + adhocKnop(b.lat, b.lng, 'landbouw', '📍 Start hier een lead (zoekt ook telefoon)') + '</div>';
+    }
+    function lbFilter(b){
+      if (!LB.dienst && b.dienst) return false; if (LB.actief && !b._actief) return false;
+      if (LB.net === 'ms' && !b._ms) return false; if (LB.net === 'ls' && b._ms) return false;
+      if (LB.pv !== 'alle' && b._pv !== LB.pv) return false;
+      if (LB.type && (b.type || '') !== LB.type) return false;
+      return true;
+    }
+    function lbTeken(){
+      if (!LB.grp) return; LB.grp.clearLayers(); var t = { n: 0, ms: 0, pv: 0, basis: 0 };
+      LB.data.forEach(function(b){
+        lbAfleid(b); if (!inGrens(b.lat, b.lng)) return;
+        if ((LB.dienst || !b.dienst) && (!LB.actief || b._actief)){ t.basis++; if (b._ms) t.ms++; if (b._pv === 'ja') t.pv++; }
+        if (!lbFilter(b)) return; t.n++;
+        var r = 6 + Math.min(5, Math.sqrt(b.ha || 0) * 0.8);
+        var m = L.circleMarker([b.lat, b.lng], { radius: r, fillColor: b._ms ? '#7C3AED' : '#16A34A', fillOpacity: b.dienst ? .45 : .9,
+          color: b._pv === 'ja' ? '#F59E0B' : (b._pv === 'nee' ? '#334155' : '#94A3B8'), weight: b._pv === 'ja' ? 3.5 : 1.5, dashArray: (b._pv === 'onzeker' || b._pv === 'nog') ? '3 2' : null });
+        m.bindTooltip(function(){ return svTip(b.lat, b.lng, '<b>🚜 ' + esc(lbNaam(b) || 'Landbouwbedrijf') + '</b>' + (b.type ? '<br>' + esc(b.type) : (b.b && b.b[0] ? '<br>' + esc(b.b[0].o || '') : '')) + '<br>' + (b._ms ? '⚡ MS' : '🔌 LS') + ' · ☀️ PV ' + ({ ja: 'ja', nee: 'nee', onzeker: '?', nog: '…' })[b._pv]); }, { direction: 'top', opacity: 1 });
+        m.bindPopup(function(){ return lbPopup(b); }, { maxWidth: 370 });
+        m.on('popupopen', function(){ try { log('landbouw_bekeken', { naam: lbNaam(b) || null, ms: b._ms, pv: b._pv, lat: rnd(b.lat, 5), lng: rnd(b.lng, 5) }, lbNaam(b) || 'landbouwbedrijf'); } catch(e){} });
+        LB.grp.addLayer(m);
+      });
+      try { (LAYERCTL._layers || []).forEach(function(x){ if (x.layer === LB.grp) x.name = '🚜 Landbouwbedrijven' + (t.basis ? ' (' + t.basis + ')' : ''); }); LAYERCTL._update(); } catch(e){}
+      lbBox(t);
+    }
+    function lbChip(groep, waarde, tekst){ var on = LB[groep] === waarde;
+      return '<button data-lb="' + groep + '" data-v="' + waarde + '" style="padding:3px 7px;margin:2px 2px 0 0;border:1px solid ' + (on ? '#1F3864' : '#C9D6EC') + ';border-radius:999px;background:' + (on ? '#1F3864' : '#fff') + ';color:' + (on ? '#fff' : '#1F3864') + ';font-size:11px;cursor:pointer">' + tekst + '</button>'; }
+    var LB_KNOP = 'display:block;width:100%;margin-top:4px;padding:4px 8px;border:1px solid #C9D6EC;border-radius:6px;background:#fff;color:#1F3864;cursor:pointer;font-size:11px;text-align:left';
+    function lbBox(t){
+      var d = LB.ctl; if (!d) return; var S = LB.stand || {}, h = '<b>🚜 Landbouwbedrijven</b>';
+      if (LB.fout) h += '<div style="margin-top:4px;color:#B91C1C;font-size:11px">⚠ ' + esc(LB.fout) + '</div>';
+      if (!S.status || S.status === 'geen'){
+        h += '<div style="margin-top:5px;color:#5b6b85;font-size:11px">Nog geen landbouwgegevens op de server.' + (LB.mgr ? '<br>Laad het KBO-extract op (<i>landbouw_vlaanderen_kbo_&lt;datum&gt;.csv</i>).' : ' Vraag het aan uw manager.') + '</div>';
+      } else {
+        t = t || { n: 0, ms: 0, pv: 0, basis: 0 };
+        var types = {}; LB.data.forEach(function(b){ if (b.type && inGrens(b.lat, b.lng)) types[b.type] = (types[b.type] || 0) + 1; });
+        h += '<div style="font-size:11px;color:#5b6b85;margin:2px 0 4px">' + t.n + ' van ' + t.basis + ' getoond · ' + t.ms + ' MS · ' + t.pv + ' met PV</div>' +
+          '<div>Net: ' + lbChip('net', 'alle', 'Alle') + lbChip('net', 'ms', '⚡ MS') + lbChip('net', 'ls', '🔌 LS') + '</div>' +
+          '<div>PV: ' + lbChip('pv', 'alle', 'Alle') + lbChip('pv', 'ja', '☀️ wel') + lbChip('pv', 'nee', 'geen') + lbChip('pv', 'onzeker', '?') + '</div>' +
+          (Object.keys(types).length ? '<select data-lb="type" style="margin-top:4px;width:100%;padding:3px 4px;border:1px solid #C9D6EC;border-radius:5px;font-size:11px"><option value="">Alle types bedrijf</option>' +
+            Object.keys(types).sort(function(a, c){ return types[c] - types[a]; }).map(function(x){ return '<option value="' + esc(x) + '"' + (LB.type === x ? ' selected' : '') + '>' + esc(x) + ' (' + types[x] + ')</option>'; }).join('') + '</select>' : '') +
+          '<label style="display:flex;gap:5px;align-items:center;margin-top:4px;font-size:11px"><input type="checkbox" data-lb="actief"' + (LB.actief ? ' checked' : '') + '> enkel met erf, grond (≥ 2 ha), serres of stallen</label>' +
+          '<label style="display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" data-lb="dienst"' + (LB.dienst ? ' checked' : '') + '> ook loonwerkers / diensten</label>' +
+          '<div style="font-size:10.5px;color:#5b6b85;margin-top:5px;line-height:1.45"><span style="color:#7C3AED">●</span> MS <span style="color:#16A34A">●</span> LS · oranje rand = PV · stippel = onzeker of nog niet bekeken<br>MS/LS en PV zijn schattingen (cabine ≤ ' + LB_CAB_M + ' m, AI op luchtfoto) — check ter plaatse.</div>';
+        if (S.status === 'bezig') h += '<div style="margin-top:5px;padding:4px 6px;border-radius:6px;background:#EEF4FF;font-size:10.5px;color:#1F3864">⏳ Verwerking Vlaanderen loopt: ' + nf(S.op_kaart) + '/' + nf(S.plekken) + ' op de kaart · percelen ' + nf(S.percelen_klaar) + ' · PV ' + nf(S.pv_klaar) + ' bekeken. Deze gemeente krijgt voorrang.</div>';
+        h += '<div style="font-size:10px;color:#8a94a6;margin-top:4px">KBO-stand ' + esc(S.kbo_datum || '?') + '</div>';
+      }
+      if (LB.mgr){
+        if (S.status && S.status !== 'geen') h += '<button data-lb="export" data-v="gem" style="' + LB_KNOP + '">⬇ Export ' + esc(GEM) + ' (Excel/CSV)</button><button data-lb="export" data-v="vl" style="' + LB_KNOP + '">⬇ Export heel Vlaanderen</button>';
+        h += '<label style="' + LB_KNOP + '">📥 ' + (S.status && S.status !== 'geen' ? 'Nieuw KBO-extract opladen' : 'KBO-extract opladen') + '<input type="file" accept=".csv,text/csv" data-lb="kbo" style="display:none"></label>';
+      }
+      d.innerHTML = h;
+    }
+    function lbBbox(){
+      var b = GRENS_BB; if (!b && BOUNDARY){ try { var lb = L.geoJSON(BOUNDARY).getBounds(); b = [lb.getWest(), lb.getSouth(), lb.getEast(), lb.getNorth()]; } catch(e){} }
+      if (!b){ var mb = map.getBounds(); b = [mb.getWest(), mb.getSouth(), mb.getEast(), mb.getNorth()]; }
+      return [b[0] - 0.005, b[1] - 0.004, b[2] + 0.005, b[3] + 0.004].map(function(x){ return rnd(x, 5); });
+    }
+    function lbLaden(){
+      buApi('/api/leadgen/landbouw?bbox=' + lbBbox().join(',')).then(function(j){
+        if (!j || !j.ok){ LB.fout = (j && j.error) || 'laden mislukt'; lbBox(); return; }
+        LB.fout = ''; LB.mgr = !!j.manager; LB.stand = j.stand || null; LB.data = j.bedrijven || []; lbTeken();
+        if (LB.data.length && !PV.geladen && !PV.laden){ try { var p = pvLaden(); if (p && p.then) p.then(function(){ lbTeken(); }); } catch(e){} }
+        clearTimeout(LB.timer); if (LB.stand && LB.stand.status === 'bezig' && LB.ctl) LB.timer = setTimeout(lbLaden, 20000);
+      }, function(){ LB.fout = 'proxy onbereikbaar'; lbBox(); });
+    }
+    function lbExport(wat){
+      var url = '/api/leadgen/landbouw/export' + (wat === 'gem' ? '?bbox=' + lbBbox().join(',') : '');
+      status('Export maken…');
+      verseToken().then(function(tk){ return fetch(PROXY_BASE + url, { headers: { 'Authorization': 'Bearer ' + tk } }); }).then(function(r){
+        if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); }).then(function(bl){
+        var a = document.createElement('a'); a.href = URL.createObjectURL(bl);
+        a.download = 'landbouw_' + (wat === 'gem' ? SLUG || 'gemeente' : 'vlaanderen') + '_' + ((LB.stand && LB.stand.kbo_datum) || 'kbo') + '.csv';
+        document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 2000); status('');
+        try { log('landbouw_export', { wat: wat }); } catch(e){}
+      }).catch(function(e){ status(''); alert('Export mislukt: ' + (e && e.message || e)); });
+    }
+    function lbKbo(file){
+      if (!file) return; status('KBO-extract opladen…');
+      var rd = new FileReader();
+      rd.onload = function(){ buApi('/api/leadgen/landbouw/kbo', { csv: String(rd.result || ''), bron: file.name }).then(function(j){
+        status(''); if (!j || !j.ok){ alert('Opladen mislukt: ' + ((j && j.error) || '')); return; }
+        alert('KBO-extract opgeladen: ' + nf(j.adressen) + ' adressen (' + nf(j.nieuw) + ' nieuw, ' + nf(j.behouden) + ' behouden, ' + nf(j.weg) + ' niet meer in de KBO).\nDe server verwerkt ze nu op de achtergrond (enkele uren voor heel Vlaanderen).');
+        try { log('landbouw_kbo', { bestand: file.name, adressen: j.adressen, nieuw: j.nieuw }); } catch(e){}
+        lbLaden(); }, function(){ status(''); alert('Opladen mislukt (proxy onbereikbaar).'); }); };
+      rd.readAsText(file, 'utf-8');
+    }
+    function lbBoxAan(aan){
+      if (aan && !LB.ctlObj){
+        var c = L.control({ position: 'topright' });
+        c.onAdd = function(){ var d = L.DomUtil.create('div', 'gk-legend');
+          d.style.cssText = 'background:#fff;padding:8px 10px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.2);font:12px Arial,sans-serif;color:#1F3864;width:250px;max-width:calc(100vw - 80px);max-height:calc(100vh - 340px);overflow:auto';
+          L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
+          d.addEventListener('click', function(e){ var t = e.target.closest('button[data-lb]'); if (!t) return; e.preventDefault(); var g = t.getAttribute('data-lb');
+            if (g === 'export') return lbExport(t.getAttribute('data-v')); LB[g] = t.getAttribute('data-v'); lbTeken(); });
+          d.addEventListener('change', function(e){ var t = e.target; if (!t.getAttribute) return; var g = t.getAttribute('data-lb');
+            if (g === 'type'){ LB.type = t.value; lbTeken(); } else if (g === 'actief' || g === 'dienst'){ LB[g] = t.checked; lbTeken(); } else if (g === 'kbo') lbKbo(t.files && t.files[0]); });
+          LB.ctl = d; return d; };
+        c.addTo(map); LB.ctlObj = c; lbBox(); lbLaden();
+      } else if (!aan && LB.ctlObj){ map.removeControl(LB.ctlObj); LB.ctlObj = null; LB.ctl = null; clearTimeout(LB.timer); }
+    }
+    function installLandbouwLaag(){
+      try { if (!LAYERCTL || LB.grp) return; LB.grp = L.layerGroup(); LAYERCTL.addOverlay(LB.grp, '🚜 Landbouwbedrijven');
+        map.on('overlayadd', function(e){ if (e.layer === LB.grp){ lbBoxAan(true); try { log('landbouw_laag', { aan: true }); } catch(x){} } });
+        map.on('overlayremove', function(e){ if (e.layer === LB.grp) lbBoxAan(false); });
+        if (qs.get('laag') === 'landbouw') setTimeout(function(){ LB.grp.addTo(map); }, 300);
+      } catch(e){ /* nooit de kaart breken */ }
     }
     function herteken(s){
       if (FOCUS.s && FOCUS.s._id === s._id) ficheRender(s);
@@ -1373,6 +1529,7 @@
         ov['🔌 Bestaande laadpalen'] = lpLayer;
         LAYERCTL = L.control.layers(basis, ov, { collapsed: window.innerWidth < 760, position:'topright' }).addTo(map);
         installWegLaag();        // v1.31.0 — niet bewaarde verrijkingen als laag (rechtsboven)
+        installLandbouwLaag();   // v1.32.0 — 🚜 landbouwbedrijven (Google + OSM + KBO + percelen + luchtfoto), MS/LS + PV
         installVerrijkteLeads(); // v1.10.0 — laag/bellijst verrijkte leads (alle gebruikers)
         installPvLaag();         // v1.18.0 — bestaande PV (GSC) per adres, via de proxy (alle adviseurs)
         if (qs.get('lead')){ var sl = siteVan(qs.get('lead')); if (sl) setTimeout(function(){ openFiche(sl, { zoom: 18, luchtfoto: true }); }, 400); }   // v1.11.0
