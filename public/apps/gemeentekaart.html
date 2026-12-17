@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS LEAD GENERATOR — KAART PER GEMEENTE  v1.30.0
+     ENERGIE-COMPAS LEAD GENERATOR — KAART PER GEMEENTE  v1.31.0
+     v1.31.0 (17-12, Johan): EXTRA LAGEN rechtsboven — oude bellijst + sportclubs/zorg/scholen/opdrachtencentrale als submenu's in één ingeklapt
+       menu «☰ Extra lagen» onder de lagenkeuze (vrijer zicht op de kaart); overlay «🗑 Niet bewaarde verrijkingen» (rode stippellijn-bolletjes,
+       proxy 15.596.0: managers/oekene iedereen met naam, adviseur enkel eigen; klik = opnieuw starten op die plek).
      v1.30.0 (17-12, Johan): VERRIJKEN GESTROOMLIJND — stap ① «Wie zit hier?» = Google op de plek + bedrijven binnen ± 80 m (één lijst), daarna
        «zoek verder in de buurt (250 m)»; klik op een bedrijf = meteen website, KBO en telefoon (concept, proxy 15.595.0); projectnummer pas bij
        «💾 Bewaar de fiche» (+ actie «📞 Bellen» → Projecten › Te bellen); verlaten zonder bewaren = venster (bewuste keuze) + logregel
@@ -564,6 +567,44 @@
       return '<button data-adhoc="' + rnd(lat, 6) + ',' + rnd(lng, 6) + '" data-bron="' + bron + '" style="display:block;margin-top:7px;padding:5px 9px;border:1px solid #1F3864;border-radius:6px;background:#1F3864;color:#fff;font-size:12px;cursor:pointer">' + tekst + '</button>';
     }
 
+    // ─── v1.31.0 (Johan 17-12): EXTRA LAGEN rechtsboven — de kaders (oude bellijst, sportclubs, zorg, scholen, opdrachtencentrale) staan
+    //   niet meer los linksboven op de kaart maar als submenu's in één ingeklapt menu onder de lagenkeuze.
+    var GKX = null;
+    function gkExtraIn(ctl){
+      if (!GKX){
+        if (!document.getElementById('gkx-css')){ var st = document.createElement('style'); st.id = 'gkx-css';
+          st.textContent = '.gkx{background:#fff;border:1px solid #E2E8F2;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.15);font-family:Arial,sans-serif;font-size:12px;width:270px;max-width:calc(100vw - 80px)}' +
+            '.gkx>.gkx-h{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;font-weight:bold;color:#1F3864;cursor:pointer;user-select:none}.gkx>.gkx-h:after{content:"▸";color:#8A97AB}.gkx.open>.gkx-h:after{content:"▾"}' +
+            '.gkx>.gkx-b{display:none;padding:0 6px 6px;max-height:calc(100vh - 260px);overflow:auto}.gkx.open>.gkx-b{display:block}' +
+            '.gkx .vlbox,.gkx .fkbox{box-shadow:none;border:1px solid #E2E8F2;width:auto;margin:5px 0 0}';
+          document.head.appendChild(st); }
+        var c = L.control({ position: 'topright' });
+        c.onAdd = function(){ var d = L.DomUtil.create('div', 'gkx'); d.innerHTML = '<div class="gkx-h"><span>☰ Extra lagen <span style="font-weight:normal;color:#5b6b85" id="gkx-n"></span></span></div><div class="gkx-b"></div>';
+          L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
+          d.querySelector('.gkx-h').addEventListener('click', function(){ d.classList.toggle('open'); try { log('extra_lagen', { open: d.classList.contains('open') }); } catch(e){} });
+          return d; };
+        c.addTo(map); GKX = c.getContainer().querySelector('.gkx-b');
+      }
+      var el = ctl.onAdd(map); if (el) GKX.appendChild(el);
+      var n = document.getElementById('gkx-n'); if (n) n.textContent = '(' + GKX.children.length + ')';
+    }
+    // ─── v1.31.0: NIET BEWAARDE VERRIJKINGEN — overlay «🗑 Niet bewaarde verrijkingen» in de lagenkeuze (proxy ≥ 15.596.0)
+    var WEG = { grp: null, geladen: false, data: [] };
+    function wegTeken(){ if (!WEG.grp) return; WEG.grp.clearLayers();
+      WEG.data.forEach(function(p){ var d = new Date(p.ts);
+        var m = L.circleMarker([p.lat, p.lng], { radius: 7, color: '#B91C1C', weight: 2, fillColor: '#FCA5A5', fillOpacity: .85, dashArray: '3 2' });
+        m.bindTooltip(function(){ return svTip(p.lat, p.lng, '<b>🗑 Niet bewaard</b>' + (p.bedrijf ? '<br>' + esc(p.bedrijf) : '') + (p.plek ? '<br><span style="color:#5b6b85">' + esc(p.plek) + '</span>' : '') +
+          '<br>' + (isFinite(d) ? d.toLocaleDateString('nl-BE') + ' ' + d.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' }) : '') + (p.door ? ' · ' + esc(p.door) : '') +
+          (p.reden === 'pagina_verlaten' ? '<br>pagina gesloten zonder bewaren' : '') + (p.kandidaten != null ? '<br>' + p.kandidaten + ' kandida' + (p.kandidaten === 1 ? 'at' : 'ten') + ' gevonden' : '')); }, { direction: 'top', opacity: 1 });
+        m.on('click', function(){ openAdhoc(p.lat, p.lng, 'weggegooid'); });
+        WEG.grp.addLayer(m); });
+      try { (LAYERCTL._layers || []).forEach(function(x){ if (x.layer === WEG.grp) x.name = '🗑 Niet bewaarde verrijkingen (' + WEG.data.length + ')'; }); LAYERCTL._update(); } catch(e){}
+    }
+    function wegLaden(){ return buApi('/api/leadgen/weggegooid?slug=' + encodeURIComponent(SLUG)).then(function(j){ WEG.geladen = true; WEG.data = (j && j.ok && j.punten) || []; wegTeken(); }, function(){ WEG.geladen = true; }); }
+    function installWegLaag(){
+      try { WEG.grp = L.layerGroup(); LAYERCTL.addOverlay(WEG.grp, '🗑 Niet bewaarde verrijkingen');
+        map.on('overlayadd', function(e){ if (e.layer === WEG.grp){ wegLaden(); try { log('weggegooid_laag', { aan: true }); } catch(x){} } }); } catch(e){}
+    }
     function herteken(s){
       if (FOCUS.s && FOCUS.s._id === s._id) ficheRender(s);
       var m = MARKERS[s._id]; if (!m || !m.isPopupOpen()) return;
@@ -1331,6 +1372,7 @@
         if (CHARGERS.length) ov['⚡ Snelladen ≥40 kW (' + CHARGERS.length + ')'] = chgLayer;
         ov['🔌 Bestaande laadpalen'] = lpLayer;
         LAYERCTL = L.control.layers(basis, ov, { collapsed: window.innerWidth < 760, position:'topright' }).addTo(map);
+        installWegLaag();        // v1.31.0 — niet bewaarde verrijkingen als laag (rechtsboven)
         installVerrijkteLeads(); // v1.10.0 — laag/bellijst verrijkte leads (alle gebruikers)
         installPvLaag();         // v1.18.0 — bestaande PV (GSC) per adres, via de proxy (alle adviseurs)
         if (qs.get('lead')){ var sl = siteVan(qs.get('lead')); if (sl) setTimeout(function(){ openFiche(sl, { zoom: 18, luchtfoto: true }); }, 400); }   // v1.11.0
@@ -1802,7 +1844,8 @@
     }
     function ffWeg(s, reden){
       var B = BU[s._id] || {}, v = VR[s._id];
-      log('verrijking_weggegooid', { site_id: s._id, reden: reden, concept: !!(B.prospect && B.prospect.concept), kandidaten: (B.bed && B.bed.lijst || []).length + (v && v.r ? 1 : 0), bedrijf: (B.prospect && B.prospect.gegevens && B.prospect.gegevens.bedrijf && B.prospect.gegevens.bedrijf.naam) || (v && v.r && v.r.naam) || null }, s.n, reden === 'pagina_verlaten');
+      try { if (WEG.grp && map.hasLayer(WEG.grp)){ WEG.data.unshift({ ts: new Date().toISOString(), lat: s.lat, lng: s.lng, plek: s.n, bedrijf: (B.prospect && B.prospect.gegevens && B.prospect.gegevens.bedrijf && B.prospect.gegevens.bedrijf.naam) || (v && v.r && v.r.naam) || null, reden: reden, eigen: true }); wegTeken(); } } catch(e){}
+      log('verrijking_weggegooid', { site_id: s._id, lat: s.lat, lng: s.lng, reden: reden, concept: !!(B.prospect && B.prospect.concept), kandidaten: (B.bed && B.bed.lijst || []).length + (v && v.r ? 1 : 0), bedrijf: (B.prospect && B.prospect.gegevens && B.prospect.gegevens.bedrijf && B.prospect.gegevens.bedrijf.naam) || (v && v.r && v.r.naam) || null }, s.n, reden === 'pagina_verlaten');
       delete GK_VERRIJKT[s._id];
     }
     function ffVerlaat(verder){
@@ -2298,7 +2341,7 @@
           d.addEventListener('keydown', function(ev){ if (ev.key === 'Enter') vlLaden(); });
           return d;
         };
-        ctl.addTo(map);
+        gkExtraIn(ctl);   // v1.31.0: in het menu «Extra lagen» rechtsboven (was een los kader linksboven)
         document.addEventListener('click', function(ev){ if (ev.target.closest && ev.target.closest('.vl-drawer, .vl-pop')) vlActie(ev); }, true);   // capture: Leaflet-popups stoppen het bubbelen
       } catch(e){ /* nooit de kaart breken */ }
     }
@@ -2456,7 +2499,7 @@
               }).catch(function(){ toast('Kon de data niet laden.'); });
             });
             return d; };
-          ctl.addTo(map);
+          gkExtraIn(ctl);   // v1.31.0
         });
       } catch(e){ /* nooit de kaart breken */ }
     }
