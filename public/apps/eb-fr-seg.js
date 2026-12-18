@@ -1,4 +1,4 @@
-/* eb-fr-seg.js v1.2.8 (18-12: 13 nieuwe segmenten — afspraak, terrein, factuur/foto’s, Deutsch) · v1.2.7 (15-12: kost per MWh incl. afschrijving en exploitatie) · v1.2.6 — Energie-Bezoek (zonnescan.html) FR: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
+/* eb-fr-seg.js v1.2.9 (18-12: + «afspraak») · v1.2.8 (18-12: 13 nieuwe segmenten — afspraak, terrein, factuur/foto’s, Deutsch) · v1.2.7 (15-12: kost per MWh incl. afschrijving en exploitatie) · v1.2.6 — Energie-Bezoek (zonnescan.html) FR: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
    Gegenereerd uit /tmp/claude-0/ebi18n (tr1.py + tr2.py, bouw_seg.py). Zelfde formaat als fr-ec-seg.js. */
 window.EC_FR_SEG = {
 "Start": "Accueil",
@@ -613,7 +613,8 @@ window.EC_FR_SEG = {
 "🧾 Factuur en profiel": "🧾 Facture et profil",
 "Naar Mijn portal": "Vers Mon portail",
 "Foto bij het dossier": "Photo au dossier",
-"Deutsch": "Deutsch"
+"Deutsch": "Deutsch",
+"afspraak": "rendez-vous"
 };
 window.EC_FR_FN = [
   [new RegExp("^staat klaar in Energie-Compas \\((.+)\\)\\.$"), function (m) { return "est pr\u00eat dans Energie-Compas (\\1).".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],

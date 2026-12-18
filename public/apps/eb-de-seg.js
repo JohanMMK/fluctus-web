@@ -1,4 +1,4 @@
-/* eb-de-seg.js v1.0.0 (2026-12-18, Johan: «volledig Duits») — Energie-Bezoek (zonnescan.html) DE: segment-sjablonen voor i18n-ec.js v0.4.0
+/* eb-de-seg.js v1.0.1 (18-12: + «afspraak») · v1.0.0 (2026-12-18, Johan: «volledig Duits») — Energie-Bezoek (zonnescan.html) DE: segment-sjablonen voor i18n-ec.js v0.4.0
    (sleutel = EC_norm van de NL-tekst, zelfde 600 sleutels als eb-fr-seg.js v1.2.7 / eb-en-seg.js). Sie-vorm; Belgische context: ZDU (KBO), MwSt., Netzbetreiber, NS/MS. */
 window.EC_DE_SEG = {
 "Start": "Start",
@@ -613,7 +613,8 @@ window.EC_DE_SEG = {
 "🧾 Factuur en profiel": "🧾 Rechnung und Profil",
 "Naar Mijn portal": "Zu Mein Portal",
 "Foto bij het dossier": "Foto zum Dossier",
-"Deutsch": "Deutsch"
+"Deutsch": "Deutsch",
+"afspraak": "Termin"
 };
 window.EC_DE_FN = [
   [new RegExp("^staat klaar in Energie-Compas \\((.+)\\)\\.$"), function (m) { return "liegt in Energie-Compas bereit (\\1).".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
