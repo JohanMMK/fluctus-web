@@ -1,4 +1,4 @@
-/* eb-fr-seg.js v1.2.7 (15-12: kost per MWh incl. afschrijving en exploitatie) · v1.2.6 — Energie-Bezoek (zonnescan.html) FR: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
+/* eb-fr-seg.js v1.2.8 (18-12: 13 nieuwe segmenten — afspraak, terrein, factuur/foto’s, Deutsch) · v1.2.7 (15-12: kost per MWh incl. afschrijving en exploitatie) · v1.2.6 — Energie-Bezoek (zonnescan.html) FR: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
    Gegenereerd uit /tmp/claude-0/ebi18n (tr1.py + tr2.py, bouw_seg.py). Zelfde formaat als fr-ec-seg.js. */
 window.EC_FR_SEG = {
 "Start": "Accueil",
@@ -600,7 +600,20 @@ window.EC_FR_SEG = {
 "✗ KBO niet bereikbaar.": "✗ BCE injoignable.",
 "✗ Zoeken lukte niet.": "✗ La recherche a échoué.",
 "Geen bedrijf gevonden op deze plek. Typ de naam en zoek opnieuw.": "Aucune entreprise trouvée à cet endroit. Tapez le nom et cherchez à nouveau.",
-"⚠ Op {#} m van het vizier — controleer of dit het juiste bedrijf is.": "⚠ À {#} m du viseur — vérifiez qu’il s’agit de la bonne entreprise."
+"⚠ Op {#} m van het vizier — controleer of dit het juiste bedrijf is.": "⚠ À {#} m du viseur — vérifiez qu’il s’agit de la bonne entreprise.",
+"Factuur": "Facture",
+"Foto's": "Photos",
+"📷 Foto bij het dossier": "📷 Photo au dossier",
+"Afspraak": "Rendez-vous",
+"Tik een project om het bezoek verder te zetten. «Afspraak» = een prospect uit de Lead Generator, met alles wat we online vonden. «Compas ↗» opent het dossier in Energie-Compas.": "Touchez un projet pour poursuivre la visite. «Rendez-vous» = un prospect du Lead Generator, avec tout ce que nous avons trouvé en ligne. «Compas ↗» ouvre le dossier dans Energie-Compas.",
+"📞 Afspraak uit de Lead Generator": "📞 Rendez-vous issu du Lead Generator",
+"⬚ Eerst het terrein afbakenen": "⬚ Délimiter d’abord le terrain",
+"Duid samen met de klant de site aan: enkel de daken binnen het terrein tellen mee (aangeraden bij grote sites).": "Indiquez le site avec le client : seuls les toits à l’intérieur du terrain sont pris en compte (conseillé pour les grands sites).",
+"Foto's bij het dossier": "Photos au dossier",
+"🧾 Factuur en profiel": "🧾 Facture et profil",
+"Naar Mijn portal": "Vers Mon portail",
+"Foto bij het dossier": "Photo au dossier",
+"Deutsch": "Deutsch"
 };
 window.EC_FR_FN = [
   [new RegExp("^staat klaar in Energie-Compas \\((.+)\\)\\.$"), function (m) { return "est pr\u00eat dans Energie-Compas (\\1).".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],

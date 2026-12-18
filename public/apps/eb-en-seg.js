@@ -1,4 +1,4 @@
-/* eb-en-seg.js v1.2.7 (15-12: kost per MWh incl. afschrijving en exploitatie) · v1.2.6 — Energie-Bezoek (zonnescan.html) EN: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
+/* eb-en-seg.js v1.2.8 (18-12: 13 nieuwe segmenten — afspraak, terrein, factuur/foto’s, Deutsch) · v1.2.7 (15-12: kost per MWh incl. afschrijving en exploitatie) · v1.2.6 — Energie-Bezoek (zonnescan.html) EN: segment-sjablonen voor i18n-ec.js (sleutel = EC_norm van de NL-tekst).
    Gegenereerd uit /tmp/claude-0/ebi18n (tr1.py + tr2.py, bouw_seg.py). Zelfde formaat als en-ec-seg.js. */
 window.EC_EN_SEG = {
 "Start": "Start",
@@ -600,7 +600,20 @@ window.EC_EN_SEG = {
 "✗ KBO niet bereikbaar.": "✗ CBE unreachable.",
 "✗ Zoeken lukte niet.": "✗ The search failed.",
 "Geen bedrijf gevonden op deze plek. Typ de naam en zoek opnieuw.": "No company found at this location. Type the name and search again.",
-"⚠ Op {#} m van het vizier — controleer of dit het juiste bedrijf is.": "⚠ {#} m from the crosshair — check that this is the right company."
+"⚠ Op {#} m van het vizier — controleer of dit het juiste bedrijf is.": "⚠ {#} m from the crosshair — check that this is the right company.",
+"Factuur": "Invoice",
+"Foto's": "Photos",
+"📷 Foto bij het dossier": "📷 Photo for the file",
+"Afspraak": "Appointment",
+"Tik een project om het bezoek verder te zetten. «Afspraak» = een prospect uit de Lead Generator, met alles wat we online vonden. «Compas ↗» opent het dossier in Energie-Compas.": "Tap a project to continue the visit. “Appointment” = a prospect from the Lead Generator, with everything we found online. “Compas ↗” opens the file in Energie-Compas.",
+"📞 Afspraak uit de Lead Generator": "📞 Appointment from the Lead Generator",
+"⬚ Eerst het terrein afbakenen": "⬚ First mark out the site",
+"Duid samen met de klant de site aan: enkel de daken binnen het terrein tellen mee (aangeraden bij grote sites).": "Mark the site together with the customer: only the roofs within the site count (recommended for large sites).",
+"Foto's bij het dossier": "Photos for the file",
+"🧾 Factuur en profiel": "🧾 Invoice and profile",
+"Naar Mijn portal": "To My portal",
+"Foto bij het dossier": "Photo for the file",
+"Deutsch": "Deutsch"
 };
 window.EC_EN_FN = [
   [new RegExp("^staat klaar in Energie-Compas \\((.+)\\)\\.$"), function (m) { return "is ready in Energie-Compas (\\1).".replace(/\\(\d)/g, function (_, i) { return m[+i] || ""; }); }],
