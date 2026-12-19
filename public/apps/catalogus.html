@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Catalogus · Energie-Compas</title>
+<!-- catalogus.html v0.2.0 (2026-12-19, Johan): TEGEL «Catalogus» (server ≥ 15.613.0).
+     Managers: alle installateurs, import/export, zichtbaarheid per partner, wie inkoop/marges ziet, datasheets opladen.
+     Gebruiker van een partner: enkel de eigen catalogus (als die op «zichtbaar» staat); zonder inkooprecht enkel verkoopprijzen.
+     Per item: prestaties uit de datasheets, garantie (standaard + verlengingsopties) en de datasheets zelf (privé-bucket, via de proxy).
+     v0.1.0: catalogus per installateur (server 15.612.0). Gegevens staan in de privé-bucket, nooit in de repo. -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{ --navy:#1F3864; --navy2:#12315E; --ink:#2A3140; --muted:#5A6577; --bg:#F4F7FB; --line:#dbe3ef; --green:#05B050; --oranje:#B45309; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; color:var(--ink); background:var(--bg); }
+  .top{ background:#fff; border-bottom:1px solid var(--line); padding:14px 20px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .top h1{ color:var(--navy); font-size:19px; margin:0; }
+  .top .who{ font-size:12.5px; color:var(--muted); }
+  .top a{ color:var(--navy2); font-size:13px; text-decoration:none; font-weight:600; }
+  .wrap{ max-width:1250px; margin:0 auto; padding:18px 20px 60px; }
+  h2{ font-size:15px; color:var(--navy); margin:22px 0 10px; }
+  .card{ background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .rij{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  select,input[type=search],input[type=text]{ border:1.5px solid var(--line); border-radius:8px; padding:8px 10px; font-size:13px; }
+  input[type=search]{ min-width:220px; flex:1; }
+  .btn{ background:var(--navy); color:#fff; border:none; border-radius:8px; padding:8px 14px; font-size:13px; font-weight:700; cursor:pointer; }
+  .btn.ghost{ background:#fff; color:var(--navy2); border:1.5px solid var(--line); }
+  .btn.klein{ padding:5px 10px; font-size:12px; }
+  .tbl-wrap{ overflow-x:auto; background:#fff; border:1px solid var(--line); border-radius:12px; }
+  table{ border-collapse:collapse; width:100%; font-size:12.5px; }
+  th,td{ text-align:left; padding:7px 10px; border-bottom:1px solid #eef2f8; vertical-align:top; }
+  th{ background:#f7faff; color:var(--navy); font-weight:700; white-space:nowrap; position:sticky; top:0; z-index:1; }
+  td.r,th.r{ text-align:right; white-space:nowrap; }
+  tbody tr.it{ cursor:pointer; } tbody tr.it:hover td{ background:#f7faff; }
+  tr.groep td{ background:#FAF6EC; font-weight:700; color:var(--navy); }
+  .sub{ color:var(--muted); font-size:11px; }
+  .pill{ display:inline-block; border-radius:999px; padding:1px 8px; font-size:10.5px; font-weight:700; background:#eef2f8; color:var(--navy2); white-space:nowrap; }
+  .pill.sollit{ background:#E6F0FB; } .pill.ec{ background:#FCEBD7; color:var(--oranje); } .pill.beide{ background:#E3F4E8; color:#1E7B4A; }
+  .ico{ font-size:13px; letter-spacing:2px; white-space:nowrap; }
+  .kpi{ display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; }
+  .kpi div{ background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 12px; font-size:12px; color:var(--muted); }
+  .kpi b{ display:block; color:var(--navy); font-size:17px; }
+  .meth{ display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:10px; font-size:12.5px; }
+  .meth .card b{ color:var(--navy); }
+  details.card summary{ cursor:pointer; font-weight:700; color:var(--navy); font-size:14px; }
+  .state{ padding:24px; text-align:center; color:var(--muted); } .fout{ padding:24px; text-align:center; color:#b23; }
+  .msg{ font-size:12.5px; }
+  /* detailpaneel */
+  .ov{ position:fixed; inset:0; background:rgba(18,49,94,.35); display:none; z-index:20; }
+  .ov.open{ display:block; }
+  .pan{ position:fixed; top:0; right:0; bottom:0; width:min(560px,100%); background:#fff; box-shadow:-8px 0 30px rgba(0,0,0,.15); overflow:auto; padding:18px 20px 40px; z-index:21; transform:translateX(105%); transition:transform .18s ease; }
+  .pan.open{ transform:none; }
+  .pan h3{ color:var(--navy); margin:0 30px 4px 0; font-size:17px; }
+  .pan h4{ color:var(--navy); font-size:13.5px; margin:18px 0 6px; }
+  .pan .x{ position:absolute; top:12px; right:14px; border:none; background:none; font-size:22px; cursor:pointer; color:var(--muted); }
+  .pan table td{ padding:5px 8px; } .pan table td:first-child{ color:var(--muted); width:46%; }
+  .ds{ display:flex; gap:8px; flex-wrap:wrap; }
+  .waars{ background:#FFF7E6; border:1px solid #F3D9A4; border-radius:8px; padding:7px 10px; font-size:11.5px; color:#7A4B00; margin-top:8px; }
+  .gar li{ margin:3px 0; font-size:13px; }
+  @media (max-width:640px){ .wrap{ padding:14px 12px 50px; } input[type=search]{ min-width:0; width:100%; } }
+</style>
+<script src="/apps/mijnec-knop.js?v=1.1.0" defer></script>
+</head>
+<body>
+  <div class="top">
+    <h1>📚 Catalogus</h1>
+    <div style="display:flex;gap:14px;align-items:center">
+      <span class="who" id="who"></span>
+      <a href="/apps/partners.html" id="lnkPartners" style="display:none">🤝 Partners</a>
+      <a class="mijnec-knop" href="https://www.energie-compas.eu/login">← Mijn portal</a>
+    </div>
+  </div>
+  <div class="wrap" id="wrap"><div class="state">Laden…</div></div>
+  <div class="ov" id="ov"></div>
+  <aside class="pan" id="pan" aria-hidden="true"></aside>
+<script>
+(function(){
+  var $=function(id){ return document.getElementById(id); };
+  var CFG=null, sb=null, SESSION=null, PROXY='', LIJST=[], CAT=null, PID=new URLSearchParams(location.search).get('p')||'', R={ lezen:false, inkoop:false, beheer:false }, OPGELADEN=null;
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function eur(x){ return (x==null||x==='')?'—':'€ '+(Math.round((+x||0)*100)/100).toLocaleString('nl-BE',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function pct(x){ return (x==null||x==='')?'—':(Math.round(+x*10)/10).toLocaleString('nl-BE')+' %'; }
+  function mb(b){ return b?(Math.round(b/1e5)/10).toLocaleString('nl-BE')+' MB':''; }
+  async function hd(){ var tok=SESSION&&SESSION.access_token; try{ var d=await sb.auth.getSession(); if(d&&d.data&&d.data.session){ SESSION=d.data.session; tok=SESSION.access_token; } }catch(e){} return { 'Authorization':'Bearer '+tok, 'Content-Type':'application/json' }; }
+  async function start(){
+    try{ CFG=await (await fetch('/api/config')).json(); PROXY=(CFG.fluctusProxyUrl||'').replace(/\/+$/,''); }catch(e){ $('wrap').innerHTML='<div class="fout">Configuratie niet geladen.</div>'; return; }
+    sb=window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey); var d=await sb.auth.getSession(); SESSION=d.data.session;
+    if(!SESSION){ location.href='https://www.energie-compas.eu/login?naar='+encodeURIComponent('/apps/catalogus.html'); return; }
+    $('who').textContent=(SESSION.user&&SESSION.user.email)||'';
+    try{ var r=await fetch(PROXY+'/api/catalogus',{ headers:await hd(), cache:'no-store' }), j=await r.json().catch(function(){ return {}; });
+      if(r.ok&&j.ok){ LIJST=j.partners||[]; R=j.rechten||R; } }catch(e){}
+    if(R.beheer) $('lnkPartners').style.display='';
+    if(!LIJST.length){ $('wrap').innerHTML='<div class="state">U heeft (nog) geen toegang tot een catalogus. Vraag dit aan uw contactpersoon bij Energie-Compas.</div>'; return; }
+    if(!PID||!LIJST.some(function(p){ return p.id===PID; })) PID=(LIJST.filter(function(p){ return p.catalogus; })[0]||LIJST[0]).id;
+    await laad();
+  }
+  async function laad(){
+    $('wrap').innerHTML='<div class="state">Catalogus laden…</div>'; CAT=null; OPGELADEN=null;
+    try{ var r=await fetch(PROXY+'/api/catalogus/'+encodeURIComponent(PID),{ headers:await hd(), cache:'no-store' }), j=await r.json().catch(function(){ return {}; });
+      if(r.ok&&j.ok){ CAT=j.catalogus; if(j.rechten) R=j.rechten; } else if(r.status!==404) throw new Error(j.error||('HTTP '+r.status)); }
+    catch(e){ $('wrap').innerHTML='<div class="fout">'+esc(e.message)+'</div>'; return; }
+    toon(); dsStatus();
+  }
+  async function dsStatus(){
+    if(!CAT||!CAT.datasheets) return;
+    try{ var r=await fetch(PROXY+'/api/catalogus/'+encodeURIComponent(PID)+'/ds-status',{ headers:await hd(), cache:'no-store' }), j=await r.json(); if(j.ok){ OPGELADEN=new Set(j.opgeladen||[]); var e=$('dsTel'); if(e) e.textContent=OPGELADEN.size+' van '+Object.keys(CAT.datasheets).length+' opgeladen'; } }catch(e){}
+  }
+  function kop(){
+    if(!R.beheer) return '';
+    var opt=LIJST.map(function(p){ return '<option value="'+esc(p.id)+'"'+(p.id===PID?' selected':'')+'>'+esc(p.naam)+(p.catalogus?' · '+p.items+' items'+(p.zichtbaar?' · zichtbaar':' · verborgen'):' · nog geen catalogus')+'</option>'; }).join('');
+    return '<div class="card rij"><label class="sub">Installateur</label> <select id="kies">'+opt+'</select>'+
+      ' <label class="btn ghost" style="margin-left:auto">⬆ Importeer catalogus (JSON)<input type="file" id="imp" accept="application/json,.json" style="display:none"></label> <button class="btn ghost" id="exp" type="button"'+(CAT?'':' disabled')+'>⬇ Exporteer JSON</button>'+
+      ' <span class="msg" id="msg"></span></div>';
+  }
+  function beheer(){
+    if(!R.beheer||!CAT) return '';
+    var t=CAT.toegang||{}, n=CAT.datasheets?Object.keys(CAT.datasheets).length:0;
+    return '<details class="card" style="margin-top:10px"'+(t.zichtbaar?'':' open')+'><summary>Toegang en datasheets (beheer)</summary>'+
+      '<div class="rij" style="margin-top:10px"><label><input type="checkbox" id="zicht"'+(t.zichtbaar?' checked':'')+'> Tegel «Catalogus» zichtbaar voor de gebruikers van '+esc((CAT.partner||{}).naam||PID)+'</label></div>'+
+      '<div class="rij" style="margin-top:8px"><label class="sub" style="min-width:210px">Ziet ook inkoop, marges en methode<br>(naast de contactpersoon van de partner)</label><input type="text" id="inkMails" style="flex:1;min-width:240px" placeholder="e-mailadressen, gescheiden door een komma" value="'+esc((t.inkoop_zichtbaar_voor||[]).join(', '))+'"> <button class="btn klein" id="bewToe" type="button">Bewaar toegang</button></div>'+
+      '<p class="sub" style="margin:8px 0 0">Zonder dit recht ziet een gebruiker enkel verkoopprijzen, prestaties, garanties en datasheets.</p>'+
+      '<div class="rij" style="margin-top:12px"><b style="font-size:13px">Datasheets</b> <span class="sub" id="dsTel">'+n+' in de catalogus</span> <label class="btn ghost klein" style="margin-left:auto">⬆ Datasheets opladen (pdf, naam = id)<input type="file" id="dsUp" accept="application/pdf,.pdf" multiple style="display:none"></label> <span class="msg" id="dsMsg"></span></div>'+
+      '</details>';
+  }
+  function toon(){
+    var h=kop();
+    if(!CAT){ h+='<div class="state">Voor deze installateur is er nog geen catalogus.'+(R.beheer?' Importeer een JSON in het formaat fluctus-catalogus/1.':'')+'</div>'; $('wrap').innerHTML=h; bind(); return; }
+    var M=CAT.methode||null, I=CAT.items||[], tel=function(f){ return I.filter(f).length; };
+    h+=beheer();
+    h+='<h2>'+esc((CAT.partner||{}).naam||PID)+' <span class="sub">versie '+esc(CAT.versie||'')+(CAT.bijgewerkt?' · bijgewerkt '+esc(new Date(CAT.bijgewerkt).toLocaleDateString('nl-BE')):'')+'</span></h2>'+
+      '<div class="kpi"><div>Items<b>'+I.length+'</b></div><div>Met datasheet<b>'+tel(function(x){ return x.datasheets&&x.datasheets.length; })+'</b></div><div>Met prestaties<b>'+tel(function(x){ return x.prestaties&&x.prestaties.length; })+'</b></div><div>Met garantie<b>'+tel(function(x){ return x.garantie&&x.garantie.standaard&&x.garantie.standaard.length; })+'</b></div>'+
+      (R.inkoop?'<div>Zonder inkoopprijs<b>'+tel(function(x){ return !(x.prijs&&+x.prijs.inkoop>0); })+'</b></div>':'')+'</div>';
+    if(R.inkoop&&M){
+      var K=(M.adviesmarge&&M.adviesmarge.klassen)||[];
+      h+='<details class="card" style="margin-top:14px"><summary>Methode</summary><div class="meth" style="margin-top:10px">'+
+        '<div class="card"><b>Standaard verkoopprijs</b><br>'+esc(M.standaard_verkoop||'')+'<br><span class="sub">Onvoorzien '+esc(M.onvoorzien_pct)+' % op de kostprijs, zonder Bebat'+(M.onvoorzien_tonen_aan_klant===false?' — niet zichtbaar voor de klant':'')+'</span></div>'+
+        '<div class="card"><b>Uren</b> aan '+eur(M.uurtarief_kost)+'/u (kost)<br>'+Object.keys(M.uren_per_toestel||{}).map(function(k){ return esc(k.replace(/_/g,' '))+': '+esc(M.uren_per_toestel[k])+' u'; }).join(' · ')+'</div>'+
+        '<div class="card"><b>Adviesmarge per grootteklasse</b><br>'+K.map(function(k){ return (k.van?'vanaf '+eur(k.van).replace(',00',''):'')+(k.van&&k.tot?' ':'')+(k.tot?'tot '+eur(k.tot).replace(',00',''):'')+': <b>'+k.pct+' %</b>'; }).join(' · ')+(M.adviesmarge&&M.adviesmarge.glijdend_tussen_klassen?'<br><span class="sub">glijdend tussen de klassen · basis: '+esc(M.adviesmarge.basis||'')+'</span>':'')+'</div>'+
+        '<div class="card"><b>Marge per kostcategorie</b><br>'+Object.keys(M.marge_per_kostcategorie||{}).map(function(k){ return esc(k)+': '+esc(M.marge_per_kostcategorie[k])+' %'; }).join(' · ')+'<br><span class="sub">'+esc(M.keuring||'')+'</span></div>'+
+        '<div class="card"><b>Transport en inklaring</b><br>'+Object.keys(M.transport||{}).map(function(k){ return esc(k.replace(/_/g,' '))+': '+esc(M.transport[k]); }).join(' · ')+'</div>'+
+        '<div class="card"><b>Koppelregels</b><br>'+(CAT.koppelregels||[]).map(function(k){ var w=k.bij_groep||k.bij_kostcategorie||k.bij_subgroep_bevat||''; return esc(w)+' → '+(k.voeg_toe||[]).map(function(id){ var it=I.filter(function(x){ return x.id===id; })[0]; return esc(it?it.naam:id); }).join(' + ')+' <span class="sub">(per '+esc(k.per||'stuk')+')</span>'; }).join('<br>')+'</div></div></details>';
+    }
+    var G=(CAT.groepen||[]).map(function(g){ return g.naam; });
+    h+='<h2>Items</h2><div class="card rij"><input type="search" id="zoek" placeholder="Zoek op naam, type of merk…"> <select id="fg"><option value="">Alle groepen</option>'+G.map(function(g){ return '<option>'+esc(g)+'</option>'; }).join('')+'</select>'+
+      (R.inkoop?' <select id="fb"><option value="">Alle bronnen</option><option value="sollit">Sollit</option><option value="beide">Beide</option><option value="ec">Enkel EC</option></select> <select id="fk"><option value="">Alle kostcategorieën</option>'+(CAT.kostcategorieen||[]).map(function(k){ return '<option>'+esc(k)+'</option>'; }).join('')+'</select>':'')+
+      ' <label class="sub"><input type="checkbox" id="fd"> enkel met datasheet</label> <span class="sub" id="tel"></span></div>'+
+      '<p class="sub" style="margin:6px 2px 0">Klik op een item voor de prestaties, de garantie en de datasheet. 📄 = datasheet · 📊 = prestaties · 🛡 = garantie</p>'+
+      '<div class="tbl-wrap" style="margin-top:8px;max-height:70vh;overflow:auto"><table><thead><tr><th>Item</th><th></th><th>Eenheid</th>'+
+      (R.inkoop?'<th>Bron</th><th>Kostcat.</th><th class="r">Inkoop</th><th class="r">Opslag</th><th class="r">Transport</th><th class="r">Inklaring</th>':'')+'<th class="r">'+(R.inkoop?'Standaard verkoop':'Verkoopprijs (excl. btw)')+'</th></tr></thead><tbody id="tb"></tbody></table></div>';
+    $('wrap').innerHTML=h; bind(); rows();
+  }
+  function rows(){
+    var q=(($('zoek')||{}).value||'').toLowerCase(), fg=($('fg')||{}).value||'', fb=($('fb')||{}).value||'', fk=($('fk')||{}).value||'', fd=!!($('fd')||{}).checked, laatst='', n=0, kol=R.inkoop?10:4;
+    var html=(CAT.items||[]).map(function(x,i){ return [x,i]; }).filter(function(a){ var x=a[0]; if(fg&&x.groep!==fg) return false; if(fb&&x.bron!==fb) return false; if(fk&&x.kostcategorie!==fk) return false; if(fd&&!(x.datasheets&&x.datasheets.length)) return false;
+      if(q){ var t=(x.naam+' '+(x.subgroep||'')+' '+((x.sollit||{}).artikelnr||'')+' '+((x.sollit||{}).naam||'')+' '+((x.ec||{}).naam||'')+' '+(x.datasheets||[]).map(function(d){ return d.naam; }).join(' ')).toLowerCase(); if(t.indexOf(q)<0) return false; } return true; })
+      .map(function(a){ var x=a[0]; n++; var p=x.prijs||{}, g=(x.groep!==laatst)?'<tr class="groep"><td colspan="'+kol+'">'+esc(x.groep)+'</td></tr>':''; laatst=x.groep;
+        var ic=(x.datasheets&&x.datasheets.length?'📄':'')+(x.prestaties&&x.prestaties.length?'📊':'')+(x.garantie&&((x.garantie.standaard||[]).length||(x.garantie.opties||[]).length)?'🛡':'');
+        return g+'<tr class="it" data-i="'+a[1]+'"><td>'+esc(x.naam)+(R.inkoop&&x.sollit&&x.sollit.artikelnr?'<div class="sub">'+esc(x.sollit.artikelnr)+'</div>':'')+(x.subgroep&&x.subgroep!==x.groep?'<div class="sub">'+esc(x.subgroep)+'</div>':'')+'</td><td class="ico">'+ic+'</td><td>'+esc(x.eenheid||'')+'</td>'+
+          (R.inkoop?'<td><span class="pill '+esc(x.bron)+'">'+esc(x.bron)+'</span></td><td>'+esc(x.kostcategorie||'')+'</td><td class="r">'+eur(p.inkoop)+'</td><td class="r">'+pct(p.opslag_pct)+'</td><td class="r">'+eur(p.transport)+'</td><td class="r">'+eur(p.inklaring)+'</td>':'')+
+          '<td class="r"><b>'+eur(p.standaard_verkoop)+'</b></td></tr>'; }).join('');
+    $('tb').innerHTML=html||'<tr><td colspan="'+kol+'" class="state">Geen items.</td></tr>'; $('tel').textContent=n+' items';
+  }
+  function itemVan(id){ return (CAT.items||[]).filter(function(x){ return x.id===id; })[0]; }
+  function detail(x){
+    var p=x.prijs||{}, h='<button class="x" id="sluit" aria-label="Sluiten">×</button><h3>'+esc(x.naam)+'</h3><div class="sub">'+esc(x.groep||'')+(x.subgroep&&x.subgroep!==x.groep?' · '+esc(x.subgroep):'')+' · '+esc(x.eenheid||'')+'</div>';
+    h+='<h4>Prijs</h4><table>'+(R.inkoop?'<tr><td>Inkoop</td><td>'+eur(p.inkoop)+'</td></tr><tr><td>Opslag</td><td>'+pct(p.opslag_pct)+'</td></tr>'+(p.transport?'<tr><td>Transport</td><td>'+eur(p.transport)+'</td></tr>':'')+(p.inklaring?'<tr><td>Inklaring</td><td>'+eur(p.inklaring)+'</td></tr>':''):'')+
+      '<tr><td><b>'+(R.inkoop?'Standaard verkoop':'Verkoopprijs (excl. btw)')+'</b></td><td><b>'+eur(p.standaard_verkoop)+'</b></td></tr></table>';
+    var D=x.datasheets||[];
+    h+='<h4>Datasheet</h4>'+(D.length?'<div class="ds">'+D.map(function(d,i){ var niet=!d.url&&OPGELADEN&&!OPGELADEN.has(d.id); return '<button class="btn ghost klein" data-ds="'+i+'" type="button"'+(niet?' disabled title="nog niet opgeladen"':'')+'>📄 '+esc(d.naam)+(d.bytes?' <span class="sub">('+mb(d.bytes)+')</span>':'')+'</button>'; }).join('')+'</div><div class="sub" id="dsInfo"></div>':'<div class="sub">Geen datasheet beschikbaar.</div>');
+    var Pr=x.prestaties||[];
+    h+='<h4>Belangrijkste prestaties</h4>'+(Pr.length?'<table>'+Pr.map(function(r){ return '<tr><td>'+esc(r.l)+'</td><td>'+esc(r.w)+'</td></tr>'; }).join('')+'</table>'+(x.prestaties_gecontroleerd===false?'<div class="waars">Overgenomen uit de datasheet van de fabrikant, nog niet nagekeken. De datasheet blijft de referentie.</div>':''):'<div class="sub">Nog geen prestaties ingevuld.</div>');
+    var g=x.garantie;
+    h+='<h4>Garantie</h4>';
+    if(g&&((g.standaard||[]).length||(g.opties||[]).length||g.opmerking)){
+      h+=(g.standaard||[]).length?'<b style="font-size:12.5px">Standaard</b><ul class="gar">'+g.standaard.map(function(s){ return '<li>'+esc(s.wat)+': <b>'+esc(s.jaar)+' jaar</b>'+(s.tekst?' <span class="sub">— '+esc(s.tekst)+'</span>':'')+'</li>'; }).join('')+'</ul>':'<div class="sub">Standaardtermijn: op te vragen bij de leverancier.</div>';
+      h+=(g.opties||[]).length?'<b style="font-size:12.5px">Uitbreiding (optie)</b><ul class="gar">'+g.opties.map(function(o){ var it=o.item_id&&itemVan(o.item_id); return '<li>'+esc(o.tekst)+(it?' — '+eur((it.prijs||{}).standaard_verkoop):'')+'</li>'; }).join('')+'</ul>':'';
+      if(g.opmerking) h+='<div class="sub" style="margin-top:6px">'+esc(g.opmerking)+'</div>';
+      h+='<div class="sub" style="margin-top:6px">Bron: '+esc(g.bron==='sollit'?'catalogus (Sollit)':(g.bron==='datasheet'?'datasheet van de fabrikant':'op te vragen bij de leverancier'))+'.</div>';
+    } else h+='<div class="sub">Op te vragen bij de leverancier.</div>';
+    h+='<p class="sub" style="margin-top:14px">De garanties komen van de fabrikant of leverancier. '+esc((CAT.partner||{}).naam||'De installateur')+' volgt ze voor u op.</p>';
+    if(R.inkoop&&x.opmerking) h+='<h4>Interne opmerking</h4><div class="sub">'+esc(x.opmerking)+'</div>';
+    $('pan').innerHTML=h; $('pan').classList.add('open'); $('ov').classList.add('open'); $('pan').setAttribute('aria-hidden','false');
+    $('sluit').onclick=sluit;
+    Array.prototype.forEach.call($('pan').querySelectorAll('[data-ds]'),function(b){ b.onclick=function(){ openDs(D[+b.getAttribute('data-ds')]); }; });
+  }
+  function sluit(){ $('pan').classList.remove('open'); $('ov').classList.remove('open'); $('pan').setAttribute('aria-hidden','true'); }
+  async function openDs(d){
+    if(!d) return; if(d.url){ window.open(d.url,'_blank','noopener'); return; }
+    var w=window.open('','_blank'), info=$('dsInfo'); if(info) info.textContent='⏳ datasheet laden…';
+    try{ var h=await hd(); delete h['Content-Type']; var r=await fetch(PROXY+'/api/catalogus/'+encodeURIComponent(PID)+'/ds/'+encodeURIComponent(d.id),{ headers:h });
+      if(!r.ok){ var j=await r.json().catch(function(){ return {}; }); throw new Error(j.error||('HTTP '+r.status)); }
+      var u=URL.createObjectURL(await r.blob()); if(w) w.location.href=u; else location.href=u; if(info) info.textContent=''; }
+    catch(e){ if(w) w.close(); if(info) info.textContent='⚠ '+e.message; }
+  }
+  function bind(){
+    var k=$('kies'); if(k) k.onchange=function(){ PID=k.value; history.replaceState(null,'','?p='+encodeURIComponent(PID)); laad(); };
+    var zk=$('zoek'); if(zk) zk.oninput=rows;   /* geen onchange: die vuurt bij blur en hertekent de tabel net op het moment van de klik */
+    ['fg','fb','fk','fd'].forEach(function(id){ var e=$(id); if(e) e.onchange=rows; });
+    var tb=$('tb'); if(tb) tb.onclick=function(ev){ var tr=ev.target.closest&&ev.target.closest('tr.it'); if(tr) detail(CAT.items[+tr.getAttribute('data-i')]); };
+    $('ov').onclick=sluit; document.onkeydown=function(e){ if(e.key==='Escape') sluit(); };
+    var ex=$('exp'); if(ex) ex.onclick=function(){ var b=new Blob([JSON.stringify(CAT,null,1)],{type:'application/json'}), a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='catalogus-'+PID+'-'+(CAT.versie||'')+'.json'; a.click(); };
+    var im=$('imp'); if(im) im.onchange=async function(){ var f=im.files&&im.files[0]; if(!f) return; var m=$('msg');
+      try{ var c=JSON.parse(await f.text()); if(!c||!c.partner||c.partner.id!==PID) throw new Error('partner.id in het bestand is «'+((c&&c.partner&&c.partner.id)||'?')+'», niet «'+PID+'»');
+        if(!confirm('Catalogus voor '+PID+' vervangen door versie '+(c.versie||'?')+' ('+(c.items||[]).length+' items)? De huidige versie gaat naar het archief.')) return;
+        m.textContent='⏳ bewaren…'; var r=await fetch(PROXY+'/api/catalogus/'+encodeURIComponent(PID),{ method:'PUT', headers:await hd(), body:JSON.stringify({ catalogus:c }) }), j=await r.json().catch(function(){ return {}; });
+        if(!r.ok||!j.ok) throw new Error(j.error||('HTTP '+r.status)); m.textContent='✓ bewaard: versie '+j.versie+', '+j.items+' items'; await herlaadLijst(); await laad(); }
+      catch(e){ m.textContent='⚠ '+e.message; } im.value=''; };
+    var bt=$('bewToe'); if(bt) bt.onclick=async function(){ var m=$('msg')||{};
+      try{ var mails=($('inkMails').value||'').split(/[,;\s]+/).filter(Boolean), r=await fetch(PROXY+'/api/catalogus/'+encodeURIComponent(PID)+'/toegang',{ method:'PATCH', headers:await hd(), body:JSON.stringify({ zichtbaar:!!$('zicht').checked, inkoop_zichtbaar_voor:mails }) }), j=await r.json().catch(function(){ return {}; });
+        if(!r.ok||!j.ok) throw new Error(j.error||('HTTP '+r.status)); CAT.toegang=j.toegang; bt.textContent='✓ Bewaard'; setTimeout(function(){ bt.textContent='Bewaar toegang'; },2500); await herlaadLijst(); var s=$('kies'); if(s) s.outerHTML=kop().match(/<select id="kies">[\s\S]*?<\/select>/)[0]; bind(); }
+      catch(e){ alert('Toegang niet bewaard: '+e.message); } };
+    var zc=$('zicht'); if(zc) zc.onchange=function(){ if(bt) bt.click(); };
+    var up=$('dsUp'); if(up) up.onchange=async function(){ var F=Array.prototype.slice.call(up.files||[]), m=$('dsMsg'), ok=0, fout=[];
+      for(var i=0;i<F.length;i++){ var f=F[i], id=(f.name.match(/([a-f0-9]{16})\.pdf$/i)||[])[1];
+        if(!id||!(CAT.datasheets||{})[id.toLowerCase()]){ fout.push(f.name+' (onbekende id)'); continue; }
+        m.textContent='⏳ '+(i+1)+'/'+F.length+' '+f.name;
+        try{ var b64=await new Promise(function(res,rej){ var fr=new FileReader(); fr.onload=function(){ res(String(fr.result).split(',')[1]); }; fr.onerror=rej; fr.readAsDataURL(f); });
+          var r=await fetch(PROXY+'/api/catalogus/'+encodeURIComponent(PID)+'/ds/'+id.toLowerCase(),{ method:'PUT', headers:await hd(), body:JSON.stringify({ b64:b64 }) }), j=await r.json().catch(function(){ return {}; });
+          if(!r.ok||!j.ok) throw new Error(j.error||('HTTP '+r.status)); ok++; }
+        catch(e){ fout.push(f.name+' ('+e.message+')'); } }
+      m.textContent='✓ '+ok+' opgeladen'+(fout.length?' · ⚠ '+fout.length+' mislukt: '+fout.slice(0,5).join('; '):''); up.value=''; dsStatus(); };
+  }
+  async function herlaadLijst(){ try{ var r2=await fetch(PROXY+'/api/catalogus',{ headers:await hd(), cache:'no-store' }); if(r2.ok) LIJST=(await r2.json()).partners||LIJST; }catch(e2){} }
+  start();
+})();
+</script>
+</body>
+</html>
