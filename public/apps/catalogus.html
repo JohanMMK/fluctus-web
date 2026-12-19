@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Catalogus · Energie-Compas</title>
+<!-- catalogus.html v0.3.0 (2026-12-19, Johan): ITEM BEWERKEN — enkel wie inkoop en marges mag zien: in het detail «🔒 Vergrendeld · ontgrendelen om te wijzigen»
+     → velden (naam, eenheid, kostcategorie, actief, prijzen, prestaties, garantie, interne opmerking, reden) → «💾 Bewaren en vergrendelen» of «Annuleren».
+     Enkel gewijzigde velden gaan naar de server (PATCH /api/catalogus/:partner/item/:id, server ≥ 15.616.0); elke wijziging staat in het logboek
+     (wie, wanneer, oud → nieuw), zichtbaar onder «Wijzigingen» in het detail. Intussen door iemand anders gewijzigd → melding, niets overschreven. -->
 <!-- catalogus.html v0.2.1 (2026-12-19, Johan): melding bij de prestaties positief: «✓ Via OCR uit de datasheet van de fabrikant» (was «nog niet nagekeken»).
      catalogus.html v0.2.0 (2026-12-19, Johan): TEGEL «Catalogus» (server ≥ 15.613.0).
      Managers: alle installateurs, import/export, zichtbaarheid per partner, wie inkoop/marges ziet, datasheets opladen.
@@ -56,7 +60,13 @@
   .pan h3{ color:var(--navy); margin:0 30px 4px 0; font-size:17px; }
   .pan h4{ color:var(--navy); font-size:13.5px; margin:18px 0 6px; }
   .pan .x{ position:absolute; top:12px; right:14px; border:none; background:none; font-size:22px; cursor:pointer; color:var(--muted); }
-  .pan table td{ padding:5px 8px; } .pan table td:first-child{ color:var(--muted); width:46%; }
+  .pan table td{ padding:5px 8px; }
+.slot{ display:flex; align-items:center; gap:8px; margin:10px 0 2px; padding:8px 10px; border-radius:10px; background:#F4F6FA; font-size:13px; color:var(--muted); }
+.slot.open{ background:#FFF4E5; color:#7A4B00; border:1px solid #F3D9A4; }
+.bw label{ display:block; font-size:12px; color:var(--muted); margin:8px 0 2px; } .bw input[type=text], .bw input[type=number], .bw textarea, .bw select{ width:100%; box-sizing:border-box; font:inherit; font-size:13.5px; padding:6px 8px; border:1px solid #D5DBE3; border-radius:8px; }
+.bw .rij2{ display:grid; grid-template-columns:1fr 1fr; gap:8px; } .bw .rij3{ display:grid; grid-template-columns:2fr 70px 3fr 26px; gap:6px; margin-top:4px; } .bw .rijp{ display:grid; grid-template-columns:1fr 1fr 26px; gap:6px; margin-top:4px; }
+.bw .weg{ border:none; background:none; color:#8A97AB; cursor:pointer; font-size:15px; } .bw .plus{ margin-top:6px; }
+.hist{ font-size:12.5px; } .hist li{ margin:6px 0; } .hist .v{ color:var(--muted); } .hist del{ color:#B23; } .hist ins{ color:#1E7B4A; text-decoration:none; } .pan table td:first-child{ color:var(--muted); width:46%; }
   .ds{ display:flex; gap:8px; flex-wrap:wrap; }
   .info{ background:#E9F7EF; border:1px solid #BFE5CE; border-radius:8px; padding:7px 10px; font-size:11.5px; color:#1E6B45; margin-top:8px; }
   .gar li{ margin:3px 0; font-size:13px; }
@@ -182,9 +192,71 @@
     } else h+='<div class="sub">Op te vragen bij de leverancier.</div>';
     h+='<p class="sub" style="margin-top:14px">De garanties komen van de fabrikant of leverancier. '+esc((CAT.partner||{}).naam||'De installateur')+' volgt ze voor u op.</p>';
     if(R.inkoop&&x.opmerking) h+='<h4>Interne opmerking</h4><div class="sub">'+esc(x.opmerking)+'</div>';
+    if(R.inkoop){ h=h.replace('</h3>','</h3><div class="slot"><span>🔒 Vergrendeld'+(x._gewijzigd?' · laatst gewijzigd '+esc(new Date(x._gewijzigd).toLocaleString('nl-BE'))+(x._gewijzigd_door?' door '+esc(x._gewijzigd_door):''):'')+'</span> <button class="btn ghost klein" id="ontgr" type="button" style="margin-left:auto">🔓 Ontgrendelen om te wijzigen</button></div>'+(MELD?'<div class="info">'+esc(MELD)+'</div>':''));
+      h+='<h4>Wijzigingen</h4><div class="hist" id="hist"><span class="sub">laden…</span></div>'; }   // v0.3.0
+    MELD='';
     $('pan').innerHTML=h; $('pan').classList.add('open'); $('ov').classList.add('open'); $('pan').setAttribute('aria-hidden','false');
     $('sluit').onclick=sluit;
     Array.prototype.forEach.call($('pan').querySelectorAll('[data-ds]'),function(b){ b.onclick=function(){ openDs(D[+b.getAttribute('data-ds')]); }; });
+    if(R.inkoop){ $('ontgr').onclick=function(){ bewerk(x); }; histLaad(x); }
+  }
+  // v0.3.0: BEWERKEN — ontgrendelen → wijzigen → bewaren (= vergrendelen); enkel gewijzigde velden naar de server, alles in het logboek
+  var MELD='', VELD={ naam:'Naam', eenheid:'Eenheid', groep:'Groep', subgroep:'Subgroep', kostcategorie:'Kostcategorie', actief:'Actief', opmerking:'Interne opmerking', 'prijs.inkoop':'Inkoop', 'prijs.opslag_pct':'Opslag %', 'prijs.transport':'Transport', 'prijs.inklaring':'Inklaring', 'prijs.standaard_verkoop':'Standaard verkoop', prestaties:'Prestaties', prestaties_gecontroleerd:'Prestaties nagekeken', 'garantie.standaard':'Garantie standaard', 'garantie.opties':'Garantie opties', 'garantie.opmerking':'Garantie opmerking', 'garantie.bron':'Garantie bron' };
+  function waarde(v){ if(v==null||v==='') return '—'; if(typeof v==='boolean') return v?'ja':'nee'; if(typeof v==='number') return v.toLocaleString('nl-BE'); if(Array.isArray(v)) return v.length?v.map(function(r){ return r.l!=null?(r.l+': '+r.w):(r.wat!=null?(r.wat+(r.jaar!=null?' '+r.jaar+' j':'')+(r.tekst?' ('+r.tekst+')':'')):(r.tekst||JSON.stringify(r))); }).join(' · '):'(leeg)'; if(typeof v==='object') return JSON.stringify(v); return String(v); }
+  async function histLaad(x){ var el=$('hist'); if(!el) return;
+    try{ var r=await fetch(PROXY+'/api/catalogus/'+encodeURIComponent(PID)+'/log?id='+encodeURIComponent(x.id),{ headers:await hd(), cache:'no-store' }), j=await r.json().catch(function(){ return {}; });
+      if(!r.ok||!j.ok) throw new Error(j.error||('HTTP '+r.status)); var L=j.log||[]; if(!$('hist')) return;
+      $('hist').innerHTML=L.length?'<ul style="padding-left:16px;margin:0">'+L.map(function(e){ return '<li><b>'+esc(new Date(e.ts).toLocaleString('nl-BE'))+'</b> · '+esc(e.wie||'?')+(e.reden?' <span class="v">— «'+esc(e.reden)+'»</span>':'')+'<br>'+(e.wijzigingen||[]).map(function(w){ return esc(VELD[w.veld]||w.veld)+': <del>'+esc(waarde(w.oud))+'</del> → <ins>'+esc(waarde(w.nieuw))+'</ins>'; }).join('<br>')+'</li>'; }).join('')+'</ul>':'<span class="sub">Nog geen wijzigingen sinds de import.</span>'; }
+    catch(e){ if($('hist')) $('hist').innerHTML='<span class="sub">Logboek niet geladen: '+esc(e.message)+'</span>'; } }
+  function bewerk(x){
+    var p=x.prijs||{}, g=x.garantie||{}, ontgr=new Date().toISOString(), basis=x._gewijzigd||'', KC=CAT.kostcategorieen||[];
+    var inp=function(id,v,t,ph){ return '<input type="'+(t||'text')+'" id="'+id+'" value="'+esc(v==null?'':v)+'"'+(t==='number'?' step="any" min="0"':'')+(ph?' placeholder="'+esc(ph)+'"':'')+'>'; };
+    var prRij=function(r){ return '<div class="rijp"><input type="text" class="pl" value="'+esc(r.l||'')+'" placeholder="kenmerk"><input type="text" class="pw" value="'+esc(r.w||'')+'" placeholder="waarde"><button type="button" class="weg" title="regel weg">✕</button></div>'; };
+    var gsRij=function(r){ return '<div class="rij3"><input type="text" class="gw" value="'+esc(r.wat||'')+'" placeholder="wat (bv. Product)"><input type="number" class="gj" value="'+esc(r.jaar==null?'':r.jaar)+'" placeholder="jaar" step="any" min="0"><input type="text" class="gt" value="'+esc(r.tekst||'')+'" placeholder="toelichting"><button type="button" class="weg">✕</button></div>'; };
+    var goRij=function(r){ return '<div class="rijp" style="grid-template-columns:1fr 26px"><input type="text" class="go" value="'+esc(r.tekst||'')+'" placeholder="uitbreiding (optie)"><button type="button" class="weg">✕</button></div>'; };
+    var h='<button class="x" id="sluit" aria-label="Sluiten">×</button><h3>'+esc(x.naam)+'</h3><div class="slot open"><span>🔓 Ontgrendeld — wijzigingen worden gelogd</span></div><div class="bw">'+
+      '<label>Naam</label>'+inp('bNaam',x.naam)+
+      '<div class="rij2"><div><label>Eenheid</label>'+inp('bEenh',x.eenheid)+'</div><div><label>Kostcategorie</label><select id="bKc"><option value=""></option>'+KC.map(function(k){ return '<option'+(k===x.kostcategorie?' selected':'')+'>'+esc(k)+'</option>'; }).join('')+(x.kostcategorie&&KC.indexOf(x.kostcategorie)<0?'<option selected>'+esc(x.kostcategorie)+'</option>':'')+'</select></div></div>'+
+      '<label><input type="checkbox" id="bAct"'+(x.actief!==false?' checked':'')+'> Actief (in berekeningen en offertes)</label>'+
+      '<h4>Prijs</h4><div class="rij2"><div><label>Inkoop (€)</label>'+inp('bInk',p.inkoop,'number')+'</div><div><label>Opslag (%)</label>'+inp('bOps',p.opslag_pct,'number')+'</div><div><label>Transport (€)</label>'+inp('bTra',p.transport,'number')+'</div><div><label>Inklaring (€)</label>'+inp('bInkl',p.inklaring,'number')+'</div></div>'+
+      '<label>Standaard verkoop (€) <button type="button" class="btn ghost klein" id="bCalc" style="margin-left:6px">= inkoop × (1 + opslag)</button></label>'+inp('bVk',p.standaard_verkoop,'number')+
+      '<h4>Belangrijkste prestaties</h4><div id="bPr">'+(x.prestaties||[]).map(prRij).join('')+'</div><button type="button" class="btn ghost klein plus" id="bPrPlus">＋ regel</button>'+
+      '<label><input type="checkbox" id="bPrOk"'+(x.prestaties_gecontroleerd?' checked':'')+'> Prestaties nagekeken</label>'+
+      '<h4>Garantie</h4><label>Standaard</label><div id="bGs">'+(g.standaard||[]).map(gsRij).join('')+'</div><button type="button" class="btn ghost klein plus" id="bGsPlus">＋ regel</button>'+
+      '<label>Uitbreidingen (optie)</label><div id="bGo">'+(g.opties||[]).map(goRij).join('')+'</div><button type="button" class="btn ghost klein plus" id="bGoPlus">＋ regel</button>'+
+      '<label>Opmerking garantie</label>'+inp('bGopm',g.opmerking)+
+      '<h4>Intern</h4><label>Interne opmerking (enkel zichtbaar met inkooprecht)</label><textarea id="bOpm" rows="2">'+esc(x.opmerking||'')+'</textarea>'+
+      '<label>Reden van de wijziging (komt in het logboek)</label>'+inp('bRed','', 'text','bv. nieuwe prijslijst leverancier 12/2026')+
+      '<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="btn" id="bOk" type="button">💾 Bewaren en vergrendelen</button><button class="btn ghost" id="bAnn" type="button">Annuleren</button><span class="msg" id="bMsg"></span></div></div>';
+    $('pan').innerHTML=h; $('sluit').onclick=sluit;
+    var weg=function(root){ Array.prototype.forEach.call(root.querySelectorAll('.weg'),function(b){ b.onclick=function(){ b.parentNode.remove(); }; }); };
+    var plus=function(id,html){ var d=document.createElement('div'); d.innerHTML=html; var el=d.firstChild; $(id).appendChild(el); weg(el); var i=el.querySelector('input'); if(i) i.focus(); };
+    weg($('pan'));
+    $('bPrPlus').onclick=function(){ plus('bPr',prRij({})); }; $('bGsPlus').onclick=function(){ plus('bGs',gsRij({})); }; $('bGoPlus').onclick=function(){ plus('bGo',goRij({})); };
+    $('bCalc').onclick=function(){ var i=parseFloat(String($('bInk').value).replace(',','.')), o=parseFloat(String($('bOps').value).replace(',','.')); if(isFinite(i)&&isFinite(o)) $('bVk').value=Math.round(i*(1+o/100)*100)/100; };
+    $('bAnn').onclick=function(){ detail(x); };
+    $('bOk').onclick=async function(){
+      var num=function(id){ var v=String($(id).value||'').trim(); return v===''?null:+v.replace(',','.'); };
+      var nw={ naam:$('bNaam').value.trim(), eenheid:$('bEenh').value.trim(), kostcategorie:$('bKc').value, actief:!!$('bAct').checked, opmerking:$('bOpm').value.trim(),
+        prijs:{ inkoop:num('bInk'), opslag_pct:num('bOps'), transport:num('bTra'), inklaring:num('bInkl'), standaard_verkoop:num('bVk') },
+        prestaties:Array.prototype.map.call($('bPr').children,function(r){ return { l:r.querySelector('.pl').value.trim(), w:r.querySelector('.pw').value.trim() }; }).filter(function(r){ return r.l||r.w; }), prestaties_gecontroleerd:!!$('bPrOk').checked,
+        garantie:{ standaard:Array.prototype.map.call($('bGs').children,function(r){ var o={ wat:r.querySelector('.gw').value.trim() }, j=r.querySelector('.gj').value; if(String(j).trim()!=='') o.jaar=+String(j).replace(',','.'); var t=r.querySelector('.gt').value.trim(); if(t) o.tekst=t; return o; }).filter(function(r){ return r.wat; }),
+          opties:Array.prototype.map.call($('bGo').children,function(r){ return { tekst:r.querySelector('.go').value.trim() }; }).filter(function(r){ return r.tekst; }), opmerking:$('bGopm').value.trim() } };
+      // enkel wat echt verandert (geen ruis in het logboek)
+      var gelijk=function(a,b){ return JSON.stringify(a==null||a===''?null:a)===JSON.stringify(b==null||b===''?null:b); }, w={}, gw={};
+      ['naam','eenheid','kostcategorie','opmerking'].forEach(function(k){ if(!gelijk(nw[k],x[k])) w[k]=nw[k]; });
+      if(nw.actief!==(x.actief!==false)) w.actief=nw.actief;
+      var pw={}; Object.keys(nw.prijs).forEach(function(k){ if(!gelijk(nw.prijs[k],p[k])) pw[k]=nw.prijs[k]; }); if(Object.keys(pw).length) w.prijs=pw;
+      if(!gelijk(nw.prestaties,(x.prestaties||[]))) w.prestaties=nw.prestaties; if(nw.prestaties_gecontroleerd!==!!x.prestaties_gecontroleerd) w.prestaties_gecontroleerd=nw.prestaties_gecontroleerd;
+      var oG=(g.opties||[]).map(function(o){ return { tekst:o.tekst }; }); if(!gelijk(nw.garantie.standaard,(g.standaard||[]))) gw.standaard=nw.garantie.standaard; if(!gelijk(nw.garantie.opties,oG)) gw.opties=nw.garantie.opties.map(function(o){ var m=(g.opties||[]).filter(function(q){ return q.tekst===o.tekst&&q.item_id; })[0]; return m?{ tekst:o.tekst, item_id:m.item_id }:o; });
+      if(!gelijk(nw.garantie.opmerking,g.opmerking)) gw.opmerking=nw.garantie.opmerking; if(Object.keys(gw).length) w.garantie=gw;
+      if(!Object.keys(w).length){ MELD='Niets gewijzigd — vergrendeld.'; detail(x); return; }
+      var bt=$('bOk'); bt.disabled=true; $('bMsg').textContent='⏳ bewaren…';
+      try{ var r=await fetch(PROXY+'/api/catalogus/'+encodeURIComponent(PID)+'/item/'+encodeURIComponent(x.id),{ method:'PATCH', headers:await hd(), body:JSON.stringify({ wijzig:w, basis:basis, ontgrendeld:ontgr, reden:$('bRed').value.trim() }) }), j=await r.json().catch(function(){ return {}; });
+        if(r.status===409 && j.item){ var i0=CAT.items.indexOf(x); if(i0>=0) CAT.items[i0]=j.item; MELD='⚠ '+(j.error||'intussen gewijzigd')+'. Uw wijzigingen zijn niet bewaard.'; rows(); detail(j.item); return; }
+        if(!r.ok||!j.ok) throw new Error(j.error||('HTTP '+r.status));
+        var i1=CAT.items.indexOf(x); if(i1>=0) CAT.items[i1]=j.item; MELD='✓ Bewaard en vergrendeld ('+j.wijzigingen+' wijziging'+(j.wijzigingen===1?'':'en')+').'; rows(); detail(j.item); }
+      catch(e){ bt.disabled=false; $('bMsg').textContent='⚠ '+e.message; } };
   }
   function sluit(){ $('pan').classList.remove('open'); $('ov').classList.remove('open'); $('pan').setAttribute('aria-hidden','true'); }
   async function openDs(d){
