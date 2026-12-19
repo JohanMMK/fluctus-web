@@ -182,6 +182,8 @@ if (fs.existsSync(DIST)) {
   // 01-12 (Johan): korte link naar het Energie-Bezoek (eindbeeld uitlegvideo, QR) → de app, query blijft behouden
   // 01-12 (Johan): deelpagina uitlegvideo «Energie-Compas» (op gsm een knop naar het Energie-Bezoek, op pc de QR-code)
   app.get(/^\/video\/?$/i, (req, res, next) => { const f = path.join(DIST, 'video.html'); if (!fs.existsSync(f)) return next(); res.setHeader('Cache-Control', 'public, max-age=300'); res.sendFile(f); });
+  // 19-12 (Johan): niet-openbare rondleiding «Van bezoek tot Compas» (zes delen) — korte link zonder .html, nooit indexeren
+  app.get(/^\/rondleiding-k7q3m9\/?$/i, (req, res, next) => { const f = path.join(DIST, 'rondleiding-k7q3m9.html'); if (!fs.existsSync(f)) return next(); res.setHeader('Cache-Control', 'no-cache'); res.setHeader('X-Robots-Tag', 'noindex, nofollow'); res.sendFile(f); });
   app.get(/^\/bezoek\/?$/i, (req, res) => { const i = req.originalUrl.indexOf('?'); res.redirect(302, '/apps/zonnescan.html' + (i >= 0 ? req.originalUrl.slice(i) : '')); });
   app.get(/^\/app\/([a-z0-9]{5,12})\/?$/, async (req, res, next) => {
     const code = req.params[0], f = path.join(DIST, 'apps', 'zonnescan.html');
