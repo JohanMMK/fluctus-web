@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
+<!-- ek.html v0.345.1 (2026-12-19, Johan): EIGEN REFERENTIE bij een variant met eigen laadplein — de cel wordt naast de installatie ook ZONDER PV/batterij
+     met hetzelfde plein doorgerekend; besparing PV/batterij = die referentie − de cel (de laadkost zit niet meer in de «besparing»), laadsessies en de marge
+     van een betalend plein rekenen met die referentie, en het klantrapport van zo'n offerte draait met haar eigen plein. -->
 <!-- ek.html v0.345.0 (2026-12-19, Johan): LAADPLEIN PER VARIANT (fase 3) — elke offertevariant kan een eigen laadplein hebben (voertuigrijen,
      laadbeurten, palen), los van de invoer van het dossier. «🔌 Laadplein» op de actieve kaart en in «Variant hiervan» opent de ECHTE laadplein-editor
      van de invoer in een venster (zonder de invoer te wijzigen). De variant wordt exact doorgerekend met dat plein (laadsessies, laadverbruik, opbrengst),
@@ -2789,8 +2792,9 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
     // v0.30.0 (Johan): AUTOMATISCHE jaarlijkse sturingskost bovenop de (manuele) exploitatiekost — consistent met het klantrapport.
     //   4 €/kVA/jaar voor PV + batterij; laadpalen AC 30 / DC 300 €/paal/jaar. Per cel op diens eigen PV/batt/palen.
     var _pvKvaCell=Math.round(_anchorKwp(a)*10)/10;
-    var _acN=(a._custom&&a._ac!=null)?(+a._ac||0):(INV_OV?(+INV_OV.ac||0):_acDefault());
-    var _dcN=(a._custom&&a._dc!=null)?(+a._dc||0):(INV_OV?(+INV_OV.dc||0):_dcDefault());
+    var _odP=(a._offData&&(a._offData.ac!=null||a._offData.dc!=null))?a._offData:null;   // v0.345.1: offerte/variant → haar eigen palen (zoals _ekPalen)
+    var _acN=(a._custom&&a._ac!=null)?(+a._ac||0):(_odP?(+_odP.ac||0):(INV_OV?(+INV_OV.ac||0):_acDefault()));
+    var _dcN=(a._custom&&a._dc!=null)?(+a._dc||0):(_odP?(+_odP.dc||0):(INV_OV?(+INV_OV.dc||0):_dcDefault()));
     var _sturPvb=_isPart?0:Math.round(4*((_pvKvaCell>0?_pvKvaCell:0)+(battKw>0?battKw:0)));   // v0.33: sturingskost PV + batterij
     var _sturLp=_isPart?0:Math.round(30*_acN + 300*_dcN);   // v0.33: sturingskost laadpalen — elektrificatie-opex, apart (niet in de PV/batt-TVT)
     _opexJaar=(+_opexJaar||0)+_sturPvb;   // v0.33 (Johan): enkel de PV/batt-opex telt in de PV/batt-cashflow
@@ -2818,7 +2822,8 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
   function _laadsesVan(a){
     try{
       if(_ekIsPart()) return null;
-      if(typeof HM==='undefined' || !HM || HM.refKost==null || HM.gebouwSaldo==null) return null;
+      if(typeof HM==='undefined' || !HM || HM.refKost==null || (HM.gebouwSaldo==null && !(a&&a._refEigen))) return null;
+      var _gS=(HM.gebouwSaldo!=null)?(+HM.gebouwSaldo):(+HM.refKost);   // v0.345.1: zonder gebouw-run = de referentie van de invoer (zonder dit plein)
       var pt=(a && Array.isArray(a.per_type) && a.per_type.length) ? a.per_type : null;
       if(!pt && Array.isArray(HM.real)){ for(var i=0;i<HM.real.length;i++){ var r=HM.real[i]; if(r && Array.isArray(r.per_type) && r.per_type.length){ pt=r.per_type; break; } } }
       if(!pt) return null;
@@ -2827,8 +2832,9 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
       //   besparing en EK rekende enkel PV + batterij terwijl het energierapport het hele project toonde (DEMO Productie BV:
       //   € 38.492 ↔ € 118.793). Zelfde basis als het rapport (geladen EV-last). Zonder kade blijft de grootste van beide = ongewijzigd.
       var _mwhG=0; pt.forEach(function(x){ if(x && !x.betalend && +x.geladen_mwh>0) _mwhG+=(+x.geladen_mwh); });   /* v0.226.1: enkel de eigen vloot (een betalend laadplein blijft zoals voorheen) */
+      var _refK=(a&&a._refEigen)?(+a._refEigen.kost):(+HM.refKost);   // v0.345.1: variant met eigen laadplein → haar eigen referentie
       var _lpDen=Math.max(+HM.lpMwh||0, _mwhG); if(!(_lpDen>0)) return null;
-      var kostB=Math.max(0, ((+HM.refKost)-(+HM.gebouwSaldo))/_lpDen);
+      var kostB=Math.max(0, (_refK-_gS)/_lpDen);
       var adr=String(STATE_ADRES||(($('i-adres')&&$('i-adres').value)||'')), pc=+((adr.match(/\b(\d{4})\b/)||[])[1]||0);
       var gw=(pc>=1000&&pc<=1299)?'B':(((pc>=1300&&pc<=1499)||(pc>=4000&&pc<=7999))?'W':'V');
       var _cq=(function(){ var d=new Date(), s=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2), L=[{v:'2026-07-01',vl:0.3222,br:0.3719,wa:0.3783},{v:'2026-10-01',vl:0.3225,br:0.3688,wa:0.3779},{v:'2027-01-01',vl:0.3616,br:0.4136,wa:0.4188}], r=L[0]; L.forEach(function(x){ if(x.v<=s) r=x; }); return r; })(); var CREG={V:_cq.vl*1000,B:_cq.br*1000,W:_cq.wa*1000}[gw],   /* v0.225.0: CREG-tarief thuisladen per kwartaal (all-in incl. btw), automatisch het lopende kwartaal (Q1 2027 vanaf 1 januari) */
@@ -2850,9 +2856,11 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
     var omzet=+bz.opbrengst_eur||0, kC=+bz.kost_elek_eur||0, kN=(bz.kost_elek_net_eur!=null)?Math.min(kC,Math.max(0,+bz.kost_elek_net_eur||0)):0;
     var mwh=+bz.geladen_mwh||0, tot=0; (Array.isArray(a.per_type)?a.per_type:[]).forEach(function(x){ tot+=(+(x&&x.geladen_mwh)||0); });
     var aandeel=(tot>0&&mwh>0)?Math.min(1,mwh/tot):1, kost=kC;
-    if(typeof HM!=='undefined' && HM && HM.refKost!=null && HM.gebouwSaldo!=null && (+HM.refKost)>(+HM.gebouwSaldo)) kost=((+HM.refKost)-(+HM.gebouwSaldo))*aandeel;
+    var _rK=(a._refEigen)?(+a._refEigen.kost):((typeof HM!=='undefined'&&HM&&HM.refKost!=null)?(+HM.refKost):null);   // v0.345.1: eigen referentie van de variant
+    if(typeof HM!=='undefined' && HM && _rK!=null && HM.gebouwSaldo!=null && _rK>(+HM.gebouwSaldo)) kost=(_rK-(+HM.gebouwSaldo))*aandeel;
+    else if(a._refEigen && typeof HM!=='undefined' && HM && HM.refKost!=null && _rK>(+HM.refKost)) kost=(_rK-(+HM.refKost))*aandeel;   // v0.345.1: laadkost zonder installatie = eigen referentie − referentie van de invoer
     // v0.108.0 (Johan 21-10): netdeel van de laadkost uit de REFERENTIE zonder installatie (vroeger de verhouding van de cel mét installatie → te groot)
-    var sh=null; try{ if(HM && HM.refKost!=null && HM.refNetk!=null){ if(HM.gebouwSaldo!=null && HM.gebouwNetk!=null && (+HM.refKost)>(+HM.gebouwSaldo)) sh=((+HM.refNetk)-(+HM.gebouwNetk))/((+HM.refKost)-(+HM.gebouwSaldo)); else if(+HM.refKost>0) sh=(+HM.refNetk)/(+HM.refKost); } }catch(eS){}
+    var sh=null; try{ if(a._refEigen && a._refEigen.netk!=null && HM && HM.gebouwSaldo!=null && HM.gebouwNetk!=null && _rK>(+HM.gebouwSaldo)) sh=((+a._refEigen.netk)-(+HM.gebouwNetk))/(_rK-(+HM.gebouwSaldo)); else if(a._refEigen && a._refEigen.netk!=null && HM && HM.gebouwSaldo==null && HM.refNetk!=null && _rK>(+HM.refKost)) sh=((+a._refEigen.netk)-(+HM.refNetk))/(_rK-(+HM.refKost)); else if(HM && HM.refKost!=null && HM.refNetk!=null){ if(HM.gebouwSaldo!=null && HM.gebouwNetk!=null && (+HM.refKost)>(+HM.gebouwSaldo)) sh=((+HM.refNetk)-(+HM.gebouwNetk))/((+HM.refKost)-(+HM.gebouwSaldo)); else if(+HM.refKost>0) sh=(+HM.refNetk)/(+HM.refKost); } }catch(eS){}
     var net=(sh!=null&&isFinite(sh))?(kost*Math.max(0,Math.min(1,sh))):((kC>0)?(kost*kN/kC):0);
     return { omzet:omzet, kost:kost, net:net, marge:omzet-kost, aandeel:aandeel };   // v0.176.0: + aandeel betalend in het laadvolume
   }catch(e){ return null; } }
@@ -7826,11 +7834,13 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
     if(pr.kwh>0){ if(pr.rte>0) body.rte_pct=pr.rte; if(pr.dod>0) body.dod_pct=pr.dod; }
     if(pr.dcbKwh>0){ body.dc_buffer_kwh=pr.dcbKwh; body.dc_buffer_kw=(pr.dcbKw>0?pr.dcbKw:pr.dcbKwh); }   // v0.127.0: DC-laadbuffer (server 15.359.0)
     if(Array.isArray(pr.evRows) && window._ekPleinenVan){ var _plV=window._ekPleinenVan(pr.evRows); if(_plV) body.pleinen=_plV; }   // v0.345.0: laadplein van deze variant/offerte
-    return _post('/api/energiekompas/bedrijf-cel', body).then(function(j){
+    var _refP=(Array.isArray(pr.evRows) && body.pleinen)?_post('/api/energiekompas/bedrijf-cel', Object.assign({}, body, { pv_kwp:0, batt_kw:0, batt_kwh:0 })).catch(function(){ return null; }):Promise.resolve(null);   // v0.345.1: referentie = zelfde plein zonder installatie
+    return Promise.all([_post('/api/energiekompas/bedrijf-cel', body), _refP]).then(function(JJ){ var j=JJ[0], jr=JJ[1], _rE=(jr&&jr.ok&&jr.cel)?{ kost:+jr.cel.kost||0, netk:(jr.cel.netk!=null?+jr.cel.netk:null) }:null;
       if(!(j&&j.ok&&j.cel)) return null;
       if(Array.isArray(pr.evRows) && !(pr.prijsLp>0) && pr.prijsPvBatt>0 && +j.cel.capex_laadpalen>0){ var _lpC=Math.min(+j.cel.capex_laadpalen, pr.prijsPvBatt); pr=Object.assign({}, pr, { prijsLp:_lpC, prijsPvBatt:pr.prijsPvBatt-_lpC }); }   // v0.345.0: totaal van de offerte bevat de palen al → niet dubbel
       var c=j.cel, besp=(HM&&HM.refKost!=null)?(HM.refKost-c.kost):null, bespNet=(HM&&HM.refNetk!=null&&c.netk!=null)?(HM.refNetk-c.netk):null;
-      return { _offerte:true, _exact:true, pvKwp:c.pvKwp, battKw:c.battKw, battKwh:c.battKwh, kost:c.kost, capex:((pr.prijsPvBatt>0||pr.prijsLp>0)?Math.round((+pr.prijsPvBatt||+c.capex_pvbatt||0)+(+pr.prijsLp||+c.capex_laadpalen||0)):c.capex),   // v0.184.0: totale capex = offerteprijzen (Schreurs: was de standaardprijs € 313k i.p.v. € 522.849)
+      if(_rE){ besp=_rE.kost-c.kost; bespNet=(_rE.netk!=null&&c.netk!=null)?(_rE.netk-c.netk):bespNet; }   // v0.345.1: besparing t.o.v. hetzelfde laadplein zonder PV/batterij
+      return { _refEigen:_rE, _offerte:true, _exact:true, pvKwp:c.pvKwp, battKw:c.battKw, battKwh:c.battKwh, kost:c.kost, capex:((pr.prijsPvBatt>0||pr.prijsLp>0)?Math.round((+pr.prijsPvBatt||+c.capex_pvbatt||0)+(+pr.prijsLp||+c.capex_laadpalen||0)):c.capex),   // v0.184.0: totale capex = offerteprijzen (Schreurs: was de standaardprijs € 313k i.p.v. € 522.849)
         capex_pvbatt:(pr.prijsPvBatt>0?pr.prijsPvBatt:(c.capex_pvbatt!=null?+c.capex_pvbatt:null)),   // offerteprijs = investering PV+batterij
         capex_laadpalen:(pr.prijsLp>0?pr.prijsLp:(c.capex_laadpalen!=null?+c.capex_laadpalen:null)), ref_kost:(HM?HM.refKost:null),
         besparing:(besp!=null?Math.round(besp):null), besp_net:(bespNet!=null?Math.round(bespNet):null), cycli:(c.cycli!=null?+c.cycli:null),
@@ -8192,6 +8202,7 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
     if(!c){ el('off-rst').textContent=L3('Even geduld, de offerte wordt nog doorgerekend.','Un instant, l’offre est encore en calcul.','Please wait, the quote is still being calculated.'); return; }
     var p=pr(o.data||{}), body={}; if(p.kwh>0){ if(p.rte>0) body.rte_pct=p.rte; if(p.dod>0) body.dod_pct=p.dod; }
     if(p.dcbKwh>0){ body.dc_buffer_kwh=p.dcbKwh; body.dc_buffer_kw=(p.dcbKw>0?p.dcbKw:p.dcbKwh); }   // v0.127.0
+    if(Array.isArray(p.evRows) && window._ekPleinenVan){ var _plO=window._ekPleinenVan(p.evRows); if(_plO) body.pleinen=_plO; }   // v0.345.1: rapport van de offerte met haar laadplein
     var fn=window.toonKlantrapport||toonKlantrapport; await fn({ sel:c, body:body, offerte:o, st:'off-rst', bank:bank===true, studie:bank==='studie', grootte:(o.aanvaard&&o.aanvaard.grootte)||null, afschrijving:(o.aanvaard&&o.aanvaard.afschrijving)||null });
   }
   // v0.94.0: opties voor een rapport/dossier van een offerte (ZIP per project); null als de offerte nog niet doorgerekend is
@@ -8201,6 +8212,7 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
     if(!c) return null;
     var p=pr(o.data||{}), body={}; if(p.kwh>0){ if(p.rte>0) body.rte_pct=p.rte; if(p.dod>0) body.dod_pct=p.dod; }
     if(p.dcbKwh>0){ body.dc_buffer_kwh=p.dcbKwh; body.dc_buffer_kw=(p.dcbKw>0?p.dcbKw:p.dcbKwh); }   // v0.127.0
+    if(Array.isArray(p.evRows) && window._ekPleinenVan){ var _plO=window._ekPleinenVan(p.evRows); if(_plO) body.pleinen=_plO; }   // v0.345.1: rapport van de offerte met haar laadplein
     return { sel:c, body:body, offerte:o, bank:soort==='bank', studie:soort==='studie', grootte:(o.aanvaard&&o.aanvaard.grootte)||null, afschrijving:(o.aanvaard&&o.aanvaard.afschrijving)||null };
   };
   function koppel(){ var i=el('off-file'); if(i) i.onchange=function(){ var f=i.files&&i.files[0]; i.value=''; opladen(f); }; }
