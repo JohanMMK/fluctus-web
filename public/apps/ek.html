@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
+<!-- ek.html v0.350.0 (2026-12-19, Johan): «💾 Bewaar» met gewijzigde invoer (sinds de laatste berekening) → de server rekent het dossier op de achtergrond door
+     (prewarm, server ≥ 15.615.0), zodat het bewaarde rooster klaarstaat bij de volgende opening. Zelfde versie: «↻ Opnieuw doorrekenen» bij het rooster (enkel adviseurs) — forceert een volledige herberekening, ook als er een
+     bewaard resultaat is (server ≥ 15.615.0 bewaart roosters blijvend en herrekent pas bij marktdata > 30 dagen oud; ?vers=1 slaat die cache over). -->
 <!-- ek.html v0.349.0 (2026-12-19, Johan): NAAMSWIJZIGING ZONDER HERBEREKENING — klantnaam en BTW/KBO zitten niet meer in de invoer-signature (sinds v0.24.34
      startte een nieuwe naam een volledige herberekening, enkel om de naam te bewaren). Nu: bewaren via _ekPersistBevestigd (dossier) en Bedrijf & contact
      (/api/dossier/gegevens → projectnaam + BTW op het projectrecord, server ≥ 15.523.0). Het adres blijft wel herrekenen (locatie, net). -->
@@ -1841,7 +1844,7 @@ document.addEventListener('DOMContentLoaded', function(){ try{ if(window.EC_LANG
       </div>
     </div>
     <div class="card" id="heatmap-card">
-      <h2>Kies zelf je combinatie</h2>
+      <h2>Kies zelf je combinatie <button type="button" id="hm-vers" class="btn ghost sm noprint" style="display:none;float:right;font-size:12px;margin-top:2px" title="Rekent het rooster opnieuw door, ook als er een bewaard resultaat is (bv. na nieuwe marktprijzen of tarieven)" onclick="window._ekVersRekenen&&window._ekVersRekenen()">↻ Opnieuw doorrekenen</button></h2>
       <p class="hint" style="margin-top:0">Beweeg over een vakje om die combinatie te bekijken, <b>klik</b> om ze te kiezen en <b>dubbelklik</b> om een geschat vakje exact door te rekenen. Het <b>gestreepte</b> vakje is ons advies. Horizontaal = zonnepanelen (kWp) · verticaal = batterij. Kies per rooster een kengetal om er twee te vergelijken.</p>
       <div class="hmdetail hm-keuze" id="hm-detail"></div>   <!-- v0.148.0: welke combinatie je bekijkt / gekozen hebt -->
       <div class="hmpair">
@@ -2244,7 +2247,8 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
     var ctl=(typeof AbortController!=='undefined')?new AbortController():null, tm=ctl?setTimeout(function(){ try{ctl.abort();}catch(e){} }, ms||300000):null;
     try{
       var _h={'Content-Type':'application/json'}; if(PREWARM) _h['X-EK-Batch']='1';   // v0.44.3: prewarm = lage voorrang
-      var r=await fetch(API+path,{ method:'POST', headers:_h, body:JSON.stringify(body), signal:ctl?ctl.signal:undefined });
+      var _pv=path; if(window._EK_VERS && /bedrijf-sweep/.test(path)) _pv+=(path.indexOf('?')<0?'?':'&')+'vers=1';   // v0.350.0: herberekening forceren
+      var r=await fetch(API+_pv,{ method:'POST', headers:_h, body:JSON.stringify(body), signal:ctl?ctl.signal:undefined });
       var j=await r.json().catch(function(){return null;});
       if(!r.ok){ var er=new Error((j&&j.error)||('HTTP '+r.status)); er.druk=!!(j&&j.code==='server_druk')||r.status===503; throw er; }
       return j;
@@ -4314,12 +4318,13 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
       try{ window._invAutoSave&&window._invAutoSave('bewaar'); }catch(eAs){}
       if(!TOKEN && !STATE_CODE){ await _ekMaakDossier({ stil:true }); if(!STATE_CODE) throw new Error(L('dossier aanmaken lukte niet','création du dossier impossible','could not create the file')); }
       var j=await _ekPersistBevestigd(); if(!j || !j.ok) throw new Error((j&&j.error)||L('niet bewaard','non enregistré','not saved'));
-      try{ await fetch(API+'/api/ek/bewaar',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ token:TOKEN }) }); }catch(eB){}
+      var _rek=false; try{ _rek=(_inputSig()!==LAST_SIG); }catch(eSg){}   // v0.350.0: invoer gewijzigd sinds de laatste berekening → server rekent op de achtergrond door (blijvend bewaard, volgende opening snel)
+      try{ await fetch(API+'/api/ek/bewaar',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ token:TOKEN, rekenen:_rek }) }); }catch(eB){}
       try{ if(history.replaceState && TOKEN){ var _u=new URL(location.href); if(!_u.searchParams.get('case')){ _u.searchParams.set('case',TOKEN); history.replaceState(null,'',_u.toString()); } } }catch(eU){}
       try{ _ekDossierStap(); }catch(eDs){}
       ok=true;
     }catch(e){ fout=e.message||''; }
-    if(btn){ btn.textContent=ok?('✓ '+L('Bewaard','Enregistré','Saved')+(STATE_CODE?' · '+STATE_CODE:'')):('⚠ '+L('Niet bewaard','Non enregistré','Not saved')); btn.title=ok?'':fout;
+    if(btn){ btn.textContent=ok?('✓ '+L('Bewaard','Enregistré','Saved')+(STATE_CODE?' · '+STATE_CODE:'')+((typeof _rek!=='undefined'&&_rek)?' · '+L('wordt op de achtergrond doorgerekend','calcul en arrière-plan','calculating in the background'):'')):('⚠ '+L('Niet bewaard','Non enregistré','Not saved')); btn.title=ok?'':fout;
       setTimeout(function(){ btn.disabled=false; btn.textContent=tx; btn.title=L('Bewaar het dossier zoals het nu is, zonder eerst te berekenen','Enregistrer le dossier tel quel, sans calcul préalable','Save the file as it is, without calculating first'); }, ok?2500:5000); }
     return ok;
   };
@@ -4581,6 +4586,10 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
       if(PREWARM) Promise.resolve(p).then(function(){ window.__ekPrewarm=(HM?'klaar':'fout'); }, function(){ window.__ekPrewarm='fout'; });
     });
   }
+  // v0.350.0 (Johan 19-12): HERBEREKENING FORCEREN — negeert het bewaarde rooster (server ≥ 15.615.0: ?vers=1) en rekent alles opnieuw
+  window._ekVersRekenen=function(){ var b=$('hm-vers'); if(b){ b.disabled=true; b.textContent='⏳ wordt opnieuw doorgerekend…'; } window._EK_VERS=1; LAST_SIG='';
+    Promise.resolve().then(function(){ return toonRapport(); }).catch(function(){}).then(function(){ window._EK_VERS=0; if(b){ b.disabled=false; b.textContent='↻ Opnieuw doorrekenen'; } }); };
+  setInterval(function(){ try{ var b=$('hm-vers'); if(b){ var z=!!_ekAdvView(); if((b.style.display!=='none')!==z) b.style.display=z?'':'none'; } }catch(e){} }, 1500);   // enkel voor adviseurs
   async function toonRapport(){
     if(window._EK_LAAD_FOUT){ try{ window._ekLaadFoutToon(); }catch(eG){} return; }   // v0.174.0: dossier niet geladen → niets rekenen of bewaren
     if(window._EK_LAAD_BEZIG){ try{ var _bs=$('btn-start'); if(_bs){ var _bo=_bs.textContent; _bs.textContent='⏳ Je dossier wordt nog geladen…'; setTimeout(function(){ _bs.textContent=_bo; }, 3000); } }catch(eLb){} return; }   // v0.179.1: nog aan het laden → niets rekenen of bewaren
