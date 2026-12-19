@@ -1,4 +1,7 @@
-/* ec-assistent.js v1.0.0 (2026-12-19, Johan): HULPASSISTENT — vraagvak dat antwoordt uit de kennisbank (server ≥ 15.623.0,
+/* ec-assistent.js v1.1.0 (2026-12-19, Johan): + ECAssistent.modal(opt) (zelfde vraagvak in een venster, met link naar de kennisbank) en
+   ECAssistent.intro({waar}) — melding «Nieuw: de hulplijn» bij de eerste 3 aanmeldingen na de lancering (per gebruiker, geteld op
+   last_sign_in_at van de Supabase-sessie in deze browser; «Niet meer tonen» stopt meteen). Enkel aangemelde gebruikers, nooit klanten.
+   ec-assistent.js v1.0.0 (2026-12-19, Johan): HULPASSISTENT — vraagvak dat antwoordt uit de kennisbank (server ≥ 15.623.0,
    POST /api/kb/vraag). Gebruik: ECAssistent.box(element, { api, app, klant, headers: async () => ({Authorization:…}), taal,
    onTeam: () => {…} }). Toont het antwoord, de gebruikte fiches (link naar /apps/hulpassistent.html#fiche=<id>) en, als de
    assistent het niet weet, «Stel je vraag aan het team». De assistent leest geen dossiers en verstuurt niets. */
@@ -52,5 +55,65 @@
     });
     return { root: root, vraag: function (v) { inp.value = v; root.querySelector('.eca-f').requestSubmit ? root.querySelector('.eca-f').requestSubmit() : btn.click(); } };
   }
-  window.ECAssistent = { box: box, versie: '1.0.0' };
+
+  // ── v1.1.0: venster met het vraagvak ──
+  function modal(opt) {
+    opt = opt || {}; var o = document.getElementById('eca-mod'); if (o) o.remove();
+    var taal = (opt.taal || window.EC_LANG || 'nl'), L = { nl: ['Hulp', '📘 Kennisbank', 'Sluiten'], fr: ['Aide', '📘 Base de connaissances', 'Fermer'], en: ['Help', '📘 Knowledge base', 'Close'], de: ['Hilfe', '📘 Wissensdatenbank', 'Schließen'] }[taal] || ['Hulp', '📘 Kennisbank', 'Sluiten'];
+    o = document.createElement('div'); o.id = 'eca-mod'; o.setAttribute('data-i18n-skip', '1');
+    o.style.cssText = 'position:fixed;inset:0;z-index:2147482000;background:rgba(15,28,48,.45);display:flex;align-items:flex-start;justify-content:center;padding:5vh 12px;overflow:auto';
+    o.innerHTML = '<div role="dialog" aria-modal="true" aria-label="' + L[0] + '" style="background:#fff;border-radius:16px;max-width:680px;width:100%;box-shadow:0 18px 50px rgba(0,0,0,.25);padding:14px 16px 16px;font:14.5px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1A1F2B">' +
+      '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><b style="flex:1;color:#1F3864;font-size:18px">❓ ' + L[0] + (opt.context ? ' <span style="font-weight:400;font-size:13px;color:#6B7689">· ' + esc(opt.context) + '</span>' : '') + '</b>' +
+      (opt.klant ? '' : '<a href="' + (opt.kbUrl || '/apps/hulpassistent.html') + (opt.app ? (/\?/.test(opt.kbUrl || '') ? '&' : '?') + 'app=' + encodeURIComponent(opt.app) : '') + '" target="_blank" rel="noopener" style="font-size:13px;color:#2a44a8;text-decoration:none">' + L[1] + '</a>') +
+      '<button type="button" class="eca-mx" aria-label="' + L[2] + '" style="border:1px solid #D6E0EC;background:#fff;color:#1F3864;font-weight:700;padding:6px 12px;border-radius:9px;cursor:pointer">✕</button></div><div class="eca-mb"></div></div>';
+    document.body.appendChild(o);
+    function dicht() { o.remove(); document.removeEventListener('keydown', esc2); }
+    function esc2(e) { if (e.key === 'Escape') dicht(); }
+    o.addEventListener('click', function (e) { if (e.target === o) dicht(); }); o.querySelector('.eca-mx').onclick = dicht; document.addEventListener('keydown', esc2);
+    var team = opt.onTeam ? function (v) { dicht(); opt.onTeam(v); } : null;
+    var b = box(o.querySelector('.eca-mb'), Object.assign({}, opt, { onTeam: team }));
+    try { o.querySelector('.eca-in').focus(); } catch (e) {}
+    if (opt.vraag) b.vraag(opt.vraag);
+    return b;
+  }
+  // ── v1.1.0: intro «Nieuw: de hulplijn» — eerste 3 aanmeldingen ──
+  function sessie() {
+    try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (!/^sb-.*-auth-token$/.test(k)) continue;
+      var j = JSON.parse(localStorage.getItem(k) || 'null'), u = j && (j.user || (j.currentSession && j.currentSession.user)); if (u && u.id) return { id: u.id, login: u.last_sign_in_at || '' }; } } catch (e) {}
+    return null;
+  }
+  function intro(opt) {
+    opt = opt || {}; var s = sessie(); if (!s || document.getElementById('eca-intro')) return false;
+    var KEY = 'eca_intro_v1_' + s.id, st = { n: 0, logins: [], uit: false };
+    try { st = Object.assign(st, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+    if (st.uit || st.n >= 3) return false;
+    if (st.logins.indexOf(s.login) >= 0 && !opt.forceer) return false;   // deze aanmelding al getoond
+    st.n += 1; st.logins.push(s.login); st.logins = st.logins.slice(-5);
+    function bewaar() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+    bewaar();
+    var rest = 3 - st.n, kb = opt.kbUrl || '/apps/hulpassistent.html';
+    var o = document.createElement('div'); o.id = 'eca-intro'; o.setAttribute('data-i18n-skip', '1');
+    o.style.cssText = 'position:fixed;inset:0;z-index:2147482500;background:rgba(15,28,48,.55);display:flex;align-items:center;justify-content:center;padding:16px';
+    var li = function (ico, t, s2) { return '<div style="display:flex;gap:10px;align-items:flex-start;margin:8px 0"><span style="font-size:20px;line-height:1.2">' + ico + '</span><div><b style="color:#1F3864">' + t + '</b><div style="color:#5A6577;font-size:13.5px">' + s2 + '</div></div></div>'; };
+    o.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Nieuw: de hulplijn" style="background:#fff;border-radius:18px;max-width:560px;width:100%;max-height:92vh;overflow:auto;box-shadow:0 24px 60px rgba(0,0,0,.3);font:15px/1.55 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1A1F2B">' +
+      '<div style="background:linear-gradient(135deg,#1F3864,#2E5B8F);color:#fff;padding:18px 20px;border-radius:18px 18px 0 0"><div style="font-size:13px;opacity:.85;letter-spacing:.04em;text-transform:uppercase">Nieuw</div><div style="font-size:22px;font-weight:800;margin-top:2px">💡 De hulplijn is er</div>' +
+      '<div style="margin-top:6px;opacity:.95">Je krijgt meteen antwoord op je vragen over Energie-Bezoek, Energie-Compas, de offerte, tekenen en de catalogus.</div></div>' +
+      '<div style="padding:14px 20px 6px"><div style="font-weight:700;color:#1F3864;margin-bottom:2px">Waar vind je ze?</div>' +
+      li('❓', '«❓ Hulp» in Energie-Compas', 'In de tabbalk van elk dossier, en bovenaan in «💬 Hulpvraag».') +
+      li('📱', '❓ rechtsboven in Energie-Bezoek', 'Ook op je gsm, tijdens het bezoek.') +
+      li('💡', 'Tegel «Kennisbank» in Mijn portal', 'Alle stappen van bezoek tot getekende offerte, met schermbeelden.') +
+      '<div style="font-weight:700;color:#1F3864;margin:12px 0 2px">Hoe gebruik je ze?</div>' +
+      '<div style="color:#3A4350">Typ je vraag in gewone woorden, bv. <i>«Hoe laat ik de klant digitaal tekenen?»</i> of <i>«Hoe geef ik korting op de offerte?»</i>. Je krijgt de stappen en het pad in de app. Weet de assistent het niet, dan stel je je vraag met één klik aan het team.</div></div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:14px 20px 18px"><button type="button" class="eca-i-try" style="border:0;background:#05B050;color:#fff;font-weight:800;padding:11px 16px;border-radius:10px;cursor:pointer">🤖 Probeer het nu</button>' +
+      '<button type="button" class="eca-i-ok" style="border:1px solid #D6E0EC;background:#fff;color:#1F3864;font-weight:700;padding:11px 16px;border-radius:10px;cursor:pointer">Begrepen</button>' +
+      '<span style="margin-left:auto;font-size:12px;color:#8A93A3">' + (rest > 0 ? 'Je ziet dit nog ' + rest + '× bij het aanmelden · ' : '') + '<a href="#" class="eca-i-uit" style="color:#8A93A3">niet meer tonen</a></span></div></div>';
+    document.body.appendChild(o);
+    function dicht() { o.remove(); }
+    o.querySelector('.eca-i-ok').onclick = dicht;
+    o.querySelector('.eca-i-uit').onclick = function (e) { e.preventDefault(); st.uit = true; bewaar(); dicht(); };
+    o.querySelector('.eca-i-try').onclick = function () { dicht(); if (opt.probeer) { try { opt.probeer(); return; } catch (e) {} } window.open(kb, '_blank', 'noopener'); };
+    o.addEventListener('click', function (e) { if (e.target === o) dicht(); });
+    return true;
+  }
+  window.ECAssistent = { box: box, modal: modal, intro: intro, versie: '1.1.0' };
 })();
