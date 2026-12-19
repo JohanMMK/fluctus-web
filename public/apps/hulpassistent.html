@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<!-- hulpassistent.html v1.0.0 (2026-12-19, Johan): KENNISBANK + HULPASSISTENT (server ≥ 15.623.0). Alle fiches van Energie-Bezoek, Energie-Compas,
+     de tab ECS, de offerte, tekenen en uitvoering; zoeken, filteren per app, fiche met pad/stappen/beeld; veelgestelde vragen en begrippen;
+     bovenaan het vraagvak van de assistent (ec-assistent.js). Aangemeld als manager of installateur → ook de interne fiches (🔒). -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kennisbank · Energie-Compas</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/apps/ec-assistent.js?v=1.0.0"></script>
+<style>
+  :root{--navy:#1F3864;--green:#05B050;--line:#D6E0EC;--muted:#6B7689;--bg:#F4F7FB;--lila:#5B3FA0}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);font:14.5px/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#1A1F2B}
+  header{background:#fff;border-bottom:1px solid var(--line);padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  header img{height:28px} header b{color:var(--navy);font-size:16px} .who{margin-left:auto;color:var(--muted);font-size:12px}
+  main{max-width:1280px;margin:0 auto;padding:14px 16px 40px}
+  .grid{display:grid;grid-template-columns:340px 1fr;gap:14px;align-items:start}
+  @media (max-width:860px){ .grid{grid-template-columns:1fr} .lijst{max-height:none!important} }
+  .kaart{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px} .tabs button,.chips button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 11px;font:inherit;font-size:13px;cursor:pointer;color:var(--navy)}
+  .tabs button.on,.chips button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .chips{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0}
+  input[type=search]{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:9px;font:inherit}
+  .lijst{max-height:calc(100vh - 330px);overflow:auto;margin-top:4px}
+  .grp{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:10px 0 4px}
+  .it{display:block;width:100%;text-align:left;border:0;background:none;padding:6px 8px;border-radius:8px;cursor:pointer;font:inherit;color:#1A1F2B}
+  .it:hover{background:#F1F5FB} .it.on{background:#E6EEF9;color:var(--navy);font-weight:600}
+  .lock{color:var(--lila);font-size:12px}
+  .pad{display:inline-block;background:#EEF3FA;border-radius:6px;padding:1px 8px;font-size:12.5px;color:var(--navy)}
+  h2{margin:4px 0 6px;color:var(--navy);font-size:20px} h3{color:var(--navy);font-size:14px;margin:14px 0 4px}
+  .fiche img{max-width:100%;border:1px solid var(--line);border-radius:10px;margin:8px 0}
+  .fiche ol,.fiche ul{margin:4px 0 4px 20px;padding:0} .klant{background:#F0FAF4;border:1px solid #C8E9D4;border-radius:10px;padding:8px 11px}
+  .letop{background:#FFF8EC;border:1px solid #F2DDB4;border-radius:10px;padding:8px 11px}
+  .vr span{display:inline-block;background:#F4F7FB;border:1px solid var(--line);border-radius:999px;padding:2px 9px;margin:2px 3px 2px 0;font-size:12.5px;cursor:pointer}
+  .rel a{margin-right:10px} a{color:#2a44a8}
+  .faq dt{font-weight:700;color:var(--navy);margin-top:10px} .faq dd{margin:2px 0 0}
+  .fout{background:#FEF2F2;border:1px solid #F2C7C7;color:#8a1f1f;padding:12px;border-radius:10px} .muted{color:var(--muted)}
+</style>
+</head>
+<body>
+<header><img src="/apps/ec-logo.png" alt="Energie-Compas"><b>Kennisbank</b><span class="muted" id="sub">van bezoek tot getekende offerte</span><span class="who" id="who"></span></header>
+<main>
+  <div id="ast"></div>
+  <div id="root"><div class="muted" style="padding:20px">Laden…</div></div>
+</main>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id);};
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  var CFG=null, sb=null, SESSION=null, PROXY='https://lucid-amazement-production.up.railway.app', KB=null, NIV='publiek', ZOEK='', APP='', TAB='fiches', SEL=null, AST=null;
+  var Q=new URLSearchParams(location.search), KLANT=Q.get('klant')==='1';
+  async function hdr(){ var h={}; try{ if(sb){ var d=await sb.auth.getSession(); if(d&&d.data&&d.data.session){ SESSION=d.data.session; } } }catch(e){} if(SESSION&&SESSION.access_token&&!KLANT) h.Authorization='Bearer '+SESSION.access_token; return h; }
+  function appNaam(id){ var a=(KB.apps||[]).find(function(x){return x.id===id;}); return a?a.naam:id; }
+  function match(f){ if(APP&&f.app!==APP) return false; if(!ZOEK) return true; var t=(f.titel+' '+f.samenvatting+' '+(f.vragen||[]).join(' ')+' '+(f.tags||[]).join(' ')+' '+f.pad).toLowerCase(); return ZOEK.split(/\s+/).every(function(w){ return t.indexOf(w)>=0; }); }
+  function lijstH(){
+    var F=KB.fiches.filter(match), o='', cur=null;
+    if(!F.length) return '<div class="muted" style="padding:8px">Geen fiche gevonden. Stel je vraag aan de assistent hierboven.</div>';
+    F.forEach(function(f){ if(f.app!==cur){ cur=f.app; o+='<div class="grp">'+esc(appNaam(cur))+'</div>'; }
+      o+='<button type="button" class="it'+(SEL===f.id?' on':'')+'" data-id="'+esc(f.id)+'">'+esc(f.titel)+(f.intern?' <span class="lock" title="Intern: kost, marge of catalogus">🔒</span>':'')+'</button>'; });
+    return o; }
+  function ficheH(f){
+    if(!f) return '<div class="muted">Kies links een fiche, of stel je vraag aan de assistent.</div>';
+    var o='<div class="fiche"><div class="muted" style="font-size:12px">'+esc(appNaam(f.app))+(f.intern?' · <span class="lock">🔒 intern — nooit aan een klant tonen</span>':'')+'</div><h2>'+esc(f.titel)+'</h2><div class="pad">'+esc(f.pad)+'</div><p>'+esc(f.samenvatting)+'</p>';
+    if(f.beeld) o+='<img src="'+esc(f.beeld)+'" alt="'+esc(f.titel)+'" loading="lazy">';
+    if(f.stappen&&f.stappen.length) o+='<h3>Stappen</h3><ol>'+f.stappen.map(function(s){return '<li>'+esc(s)+'</li>';}).join('')+'</ol>';
+    if(f.tips&&f.tips.length) o+='<h3>Tips</h3><ul>'+f.tips.map(function(s){return '<li>'+esc(s)+'</li>';}).join('')+'</ul>';
+    if(f.let_op&&f.let_op.length) o+='<h3>Let op</h3><div class="letop">'+f.let_op.map(esc).join('<br>')+'</div>';
+    if(f.voor_klant) o+='<h3>Zo leg je het uit aan de klant</h3><div class="klant">'+esc(f.voor_klant)+'</div>';
+    if(f.vragen&&f.vragen.length) o+='<h3>Vragen die hier een antwoord op krijgen</h3><div class="vr">'+f.vragen.map(function(v){return '<span data-v="'+esc(v)+'" title="Stel deze vraag aan de assistent">'+esc(v)+'</span>';}).join('')+'</div>';
+    var rel=(f.gerelateerd||[]).map(function(id){ return KB.fiches.find(function(x){return x.id===id;}); }).filter(Boolean);
+    if(rel.length) o+='<h3>Zie ook</h3><div class="rel">'+rel.map(function(r){ return '<a href="#fiche='+encodeURIComponent(r.id)+'">'+esc(r.titel)+'</a>'; }).join('')+'</div>';
+    return o+'</div>'; }
+  function faqH(){ return '<dl class="faq">'+(KB.faq||[]).map(function(q){ return '<dt>'+esc(q.vraag)+(q.intern?' <span class="lock">🔒</span>':'')+'</dt><dd>'+esc(KLANT&&q.voor_klant?q.voor_klant:q.antwoord)+' <span class="rel">'+(q.fiches||[]).map(function(id){ var f=KB.fiches.find(function(x){return x.id===id;}); return f?'<a href="#fiche='+encodeURIComponent(id)+'">'+esc(f.titel)+'</a>':''; }).join(' ')+'</span></dd>'; }).join('')+'</dl>'; }
+  function begrH(){ return '<dl class="faq">'+(KB.begrippen||[]).filter(function(b){ return !ZOEK||(b.term+' '+b.uitleg+' '+(b.ook||[]).join(' ')).toLowerCase().indexOf(ZOEK)>=0; }).map(function(b){ return '<dt>'+esc(b.term)+(b.ook&&b.ook.length?' <span class="muted" style="font-weight:400">('+esc(b.ook.join(', '))+')</span>':'')+'</dt><dd>'+esc(b.uitleg)+'</dd>'; }).join('')+'</dl>'; }
+  function render(){
+    var apps=[{id:'',naam:'Alles'}].concat((KB.apps||[]).filter(function(a){ return KB.fiches.some(function(f){return f.app===a.id;}); }));
+    $('root').innerHTML='<div class="tabs">'+[['fiches','📘 Fiches ('+KB.fiches.length+')'],['faq','❓ Veelgestelde vragen ('+(KB.faq||[]).length+')'],['begrippen','📖 Begrippen ('+(KB.begrippen||[]).length+')']].map(function(t){ return '<button type="button" data-tab="'+t[0]+'" class="'+(TAB===t[0]?'on':'')+'">'+t[1]+'</button>'; }).join('')+'</div>'+
+      (TAB==='fiches'?'<div class="grid"><div class="kaart"><input type="search" id="zk" placeholder="Zoek in de fiches…" value="'+esc(ZOEK)+'"><div class="chips">'+apps.map(function(a){ return '<button type="button" data-app="'+esc(a.id)+'" class="'+(APP===a.id?'on':'')+'">'+esc(a.naam)+'</button>'; }).join('')+'</div><div class="lijst" id="lijst">'+lijstH()+'</div></div><div class="kaart" id="det">'+ficheH(KB.fiches.find(function(x){return x.id===SEL;}))+'</div></div>'
+        :TAB==='faq'?'<div class="kaart">'+faqH()+'</div>':'<div class="kaart"><input type="search" id="zk" placeholder="Zoek een begrip…" value="'+esc(ZOEK)+'">'+begrH()+'</div>');
+    var zk=$('zk'); if(zk){ zk.oninput=function(){ ZOEK=zk.value.trim().toLowerCase(); if(TAB==='fiches') $('lijst').innerHTML=lijstH(); else render(); }; }
+    if(TAB==='begrippen'&&zk){ zk.focus(); var L=zk.value.length; try{ zk.setSelectionRange(L,L); }catch(e){} }
+  }
+  document.addEventListener('click',function(ev){
+    var t=ev.target.closest&&ev.target.closest('[data-tab],[data-app],[data-id],[data-v]'); if(!t) return;
+    if(t.hasAttribute('data-tab')){ TAB=t.getAttribute('data-tab'); render(); }
+    else if(t.hasAttribute('data-app')){ APP=t.getAttribute('data-app'); render(); }
+    else if(t.hasAttribute('data-id')){ location.hash='fiche='+encodeURIComponent(t.getAttribute('data-id')); }
+    else if(t.hasAttribute('data-v')&&AST){ AST.vraag(t.getAttribute('data-v')); window.scrollTo({top:0,behavior:'smooth'}); }
+  });
+  function hash(){ var m=location.hash.match(/fiche=([^&]+)/); if(!m||!KB) return; var id=decodeURIComponent(m[1]);
+    if(!KB.fiches.find(function(x){return x.id===id;})){ $('det')&&($('det').innerHTML='<div class="muted">Deze fiche is niet beschikbaar'+(NIV==='intern'?'':' (intern — meld je aan als installateur)')+'.</div>'); return; }
+    SEL=id; TAB='fiches'; render(); var d=$('det'); if(d&&window.innerWidth<860) d.scrollIntoView({behavior:'smooth'}); }
+  window.addEventListener('hashchange',hash);
+  (async function(){
+    try{
+      try{ var rc=await fetch('/api/config'); CFG=await rc.json(); PROXY=(CFG.fluctusProxyUrl||PROXY).replace(/\/+$/,'');
+        if(CFG.supabaseUrl&&CFG.supabaseAnonKey&&window.supabase){ sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey); var d=await sb.auth.getSession(); SESSION=d.data.session; } }catch(e){}
+      var r=await fetch(PROXY+'/api/kb?cb='+Date.now(),{ headers: await hdr(), cache:'no-store' }); var j=await r.json().catch(function(){return{};});
+      if(!r.ok||!j.ok) throw new Error(j.error||('status '+r.status));
+      KB=j.kb; NIV=j.niveau;
+      $('who').textContent=(SESSION&&!KLANT?'aangemeld · ':'')+(NIV==='intern'?'volledige kennisbank (met 🔒 interne fiches)':'publieke kennisbank');
+      AST=window.ECAssistent.box($('ast'),{ api:PROXY, app:Q.get('app')||'', klant:KLANT, headers:hdr, kbUrl:location.pathname+(KLANT?'?klant=1':'') });
+      render(); if(location.hash) hash(); var vq=Q.get('vraag'); if(vq) AST.vraag(vq);
+    }catch(e){ $('root').innerHTML='<div class="fout">De kennisbank kon niet geladen worden: '+esc(e.message)+'</div>'; }
+  })();
+})();
+</script>
+</body>
+</html>
