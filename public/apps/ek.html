@@ -3,6 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
+<!-- ek.html v0.345.0 (2026-12-19, Johan): LAADPLEIN PER VARIANT (fase 3) — elke offertevariant kan een eigen laadplein hebben (voertuigrijen,
+     laadbeurten, palen), los van de invoer van het dossier. «🔌 Laadplein» op de actieve kaart en in «Variant hiervan» opent de ECHTE laadplein-editor
+     van de invoer in een venster (zonder de invoer te wijzigen). De variant wordt exact doorgerekend met dat plein (laadsessies, laadverbruik, opbrengst),
+     de tab ECS prijst de palen ervan, en bij «✔ Deze offerte kiezen» gaat het plein mee in de offerte (data.ev_rows, server ≥ 15.614.0) samen met de
+     laadpalenprijs (prijs_lp) → een gekozen offerte rekent voortaan met haar eigen plein. Zonder eigen plein: zoals de invoer (ongewijzigd gedrag). -->
 <!-- ek.html v0.344.0 (2026-12-19, Johan): MARGE EENDUIDIG in de offerte-studio — de schuif heet «Marge op materiaal en werk» (alles behalve ontkoppelbord en Bebat);
      het ontkoppelbord EME heeft een eigen invoer ernaast (marge uit de catalogus); het resultaat heet «Totale marge ECS» met een uitleg waarom die lager ligt
      (ontkoppelbord, Bebat zonder marge, afwijkende lijnen, korting). -->
@@ -2286,6 +2291,26 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
   var KLANTTYPE=null, EV_ROWS=[], _KTYPE_USER=false;
   // v0.148.3: enkel een echte wijziging door de gebruiker (voertuigen of klanttype) schakelt het voertuig-vangnet uit
   try{ ['input','change'].forEach(function(t){ document.addEventListener(t, function(e){ try{ if(e.isTrusted && e.target && e.target.closest && e.target.closest('#ev-blok,#i-ktype,#ek-ev-def,.ev-tab')) window._EK_EV_USER=true; }catch(x){} }, true); }); }catch(eU){}
+  // v0.345.0: LAADPLEIN PER VARIANT — pleinen bouwen uit andere voertuigrijen (zelfde regels als de invoer), palen tellen, editor als venster
+  function _evRowsNorm(rows){ return (Array.isArray(rows)?rows:[]).map(function(r){ return { type:(r&&r.type)||'personenwagen', aantal:Math.max(0,Math.round(+(r&&r.aantal)||0)), moment:(r&&r.moment)||'overdag', weekend:!!(r&&r.weekend), betalend:!!(r&&r.betalend), paal_kw:Math.max(0,+(r&&r.paal_kw)||0), laadverm_kw:Math.max(0,+(r&&r.laadverm_kw)||0), verkoop:Math.max(0,+(r&&r.verkoop)||0), palen:((r&&+r.palen>0)?Math.round(+r.palen):undefined), vs:((r&&r.vs!=null)?_evUur(r.vs,19):undefined), ve:((r&&r.ve!=null)?_evUur(r.ve,7):undefined), merk:(r&&r.merk)||'', vd:null, kade:null }; }).slice(0,8); }
+  function _evRowsKort(rows){ return (Array.isArray(rows)?rows:[]).map(function(r){ var o={ type:r.type||'personenwagen', aantal:Math.max(0,Math.round(+r.aantal||0)), moment:r.moment||'overdag', weekend:!!r.weekend, betalend:!!r.betalend };
+    if(+r.paal_kw>0) o.paal_kw=+r.paal_kw; if(+r.laadverm_kw>0) o.laadverm_kw=+r.laadverm_kw; if(+r.verkoop>0) o.verkoop=+r.verkoop; if(+r.palen>0) o.palen=Math.round(+r.palen); if(r.moment==='eigen'&&r.vs!=null&&r.ve!=null){ o.vs=r.vs; o.ve=r.ve; } if(r.merk) o.merk=r.merk; return o; }).slice(0,8); }
+  window._ekPleinenVan=function(rows){ if(KLANTTYPE!=='bedrijf') return null; var bR=EV_ROWS, bP=PALEN_DC; try{ EV_ROWS=_evRowsNorm(rows); PALEN_DC=0; return _pleinenV2(); }catch(e){ return null; } finally{ EV_ROWS=bR; PALEN_DC=bP; } };
+  window._ekPalenVan=function(pl){ var ac=0, dc=0; (pl||[]).forEach(function(p){ if(!p) return; var kw=+p.paal_kw||+p.laadverm_kw||0;
+      if(p.type_plein==='bezoekers'||p.type_plein==='kade'){ var n=Math.max(1,Math.round(+p.aantal_palen||1)); if(kw>=50) dc+=n; else ac+=Math.ceil(n/2); }
+      else { var w=Math.max(0,Math.round(+p.aantal||0)); if(kw>=50) dc+=w; else ac+=Math.ceil(w/2); } }); return { ac:ac, dc:dc }; };
+  window._ekEvRowsNu=function(){ return (KLANTTYPE==='bedrijf')?_evRowsKort(EV_ROWS.filter(function(r){ return r && (+r.aantal||0)>0; })):[]; };
+  // de echte editor van de invoer in een venster: tijdelijk eigen rijen, invoer onaangeroerd; geeft de rijen terug (of null bij annuleren)
+  window._ekEvModal=function(rows, titel){ return new Promise(function(klaar){ var blok=$('ev-bedr'); if(!blok || KLANTTYPE!=='bedrijf'){ klaar(null); return; }
+    var ouder=blok.parentNode, na=blok.nextSibling, verborgen=blok.classList.contains('hidden'), bR=EV_ROWS, bP=PALEN_DC;
+    window._EV_MODAL=true; EV_ROWS=_evRowsNorm(rows); if(!EV_ROWS.length) EV_ROWS=[{type:'personenwagen',aantal:0,moment:'overdag',weekend:false}];
+    var m=document.createElement('div'); m.className='vm-ov'; m.id='ek-ev-modal'; m.setAttribute('data-i18n-skip','1');
+    m.innerHTML='<div class="vm-m" style="max-width:920px"><div class="vm-h"><b>'+String(titel||'Laadplein').replace(/[<>&]/g,'')+'</b><button type="button" class="vm-x" data-ev="x">×</button></div><div class="vm-b" id="ek-ev-modal-b"><p class="vm-n" style="margin-bottom:8px">Zelfde laadplein-scherm als in de invoer, maar enkel voor deze variant: de invoer van het dossier blijft zoals ze is. Betalend = passanten (aantal = laadbeurten per dag); anders = eigen vloot (aantal = voertuigen).</p></div><div class="vm-f"><button type="button" class="ecs-knop" data-ev="invoer" style="margin-right:auto">↺ Zoals de invoer</button><button type="button" class="ecs-knop" data-ev="x">Annuleer</button><button type="button" class="ecs-knop hoofd" data-ev="ok">Bewaar laadplein</button></div></div>';
+    document.body.appendChild(m); $('ek-ev-modal-b').appendChild(blok); blok.classList.remove('hidden'); PALEN_DC=0; _evRenderRows();
+    var dicht=function(res){ var uit=_evRowsKort(EV_ROWS.filter(function(r){ return r && (+r.aantal||0)>0; }));
+      EV_ROWS=bR; PALEN_DC=bP; if(na) ouder.insertBefore(blok, na); else ouder.appendChild(blok); if(verborgen) blok.classList.add('hidden'); _evRenderRows(); window._EV_MODAL=false; m.remove();
+      klaar(res==='ok'?uit:(res==='invoer'?'invoer':null)); };
+    m.addEventListener('click', function(ev){ var b=ev.target.closest&&ev.target.closest('[data-ev]'); if(!b) return; dicht(b.getAttribute('data-ev')); }); }); };
   window._ekEvRows=function(){ if(KLANTTYPE!=='bedrijf'){ var n=_evPartTotal(); return n>0?[{type:'personenwagen',aantal:n,betalend:false}]:[]; } return EV_ROWS; };   // v0.140.0: voor de iconen (type voertuig) · v0.201.1: residentieel = de wagens uit de tijdsblokken (toonde de oude bedrijfsrij)
   // v0.36 (Johan): één bron voor 'is dit een particulier dossier?' (CTX van de laatste berekening, anders de klanttype-keuze).
   function _ekIsPart(){ return !!((typeof CTX!=='undefined' && CTX && CTX.particulier!=null) ? CTX.particulier : (KLANTTYPE==='particulier')); }
@@ -2312,7 +2337,8 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
   function _evBedrTotal(){ return EV_ROWS.reduce(function(s,r){return s+Math.max(0,+r.aantal||0);},0); }
   function _evHeavyCount(){ if(KLANTTYPE!=='bedrijf') return 0; return EV_ROWS.reduce(function(s,r){ return s+((r.type==='lichte_vracht'||r.type==='vrachtwagen'||r.type==='bus')?Math.max(0,+r.aantal||0):0); },0); }   // v0.24.56 (Johan): DC voor lichte vrachtwagen + vrachtwagen + bus (1 DC per voertuig)
   function _evTotal(){ return KLANTTYPE==='bedrijf'?_evBedrTotal():_evPartTotal(); }
-  function _evSync(){ var n=_evTotal(); var h=$('i-ev'); if(h) h.value=n; var pt=$('ev-part-tot');
+  function _evSync(){ if(window._EV_MODAL) return;   // v0.345.0: laadplein van een variant in het venster → invoer niet bijwerken
+    var n=_evTotal(); var h=$('i-ev'); if(h) h.value=n; var pt=$('ev-part-tot');
     var _pvAny=false; try{ _pvAny=Object.keys(_EV_PART_ID).some(function(b){ return _evPartCars(b).some(function(r){ return !!_vehVd(r); }); }); }catch(eP){}
     if(pt) pt.textContent = (KLANTTYPE==='particulier') ? ('Totaal: '+n+' personenwagen'+(n===1?'':'s')+' · '+(_pvAny?'kWh/km per gekozen model':_evNum(_evType('personenwagen').kwhkm)+' kWh/km')+' · '+_evType('personenwagen').kmjaar+' km/j') : '';
     if(KLANTTYPE!=='bedrijf'){ try{ var _sig=Object.keys(_EV_PART_ID).map(function(b){ return Math.min(20,_evPartAantal(b)); }).join('|'); if(_sig!==window._EV_PART_SIG){ window._EV_PART_SIG=_sig; _evPartVehRender(); } }catch(eR){} } }
@@ -4171,6 +4197,11 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
   window._ekOffKeuzeBewaar=function(id){ try{ var tk=''; try{ tk=TOKEN||''; }catch(x){} if(!tk) return;
     var rol='klant'; try{ rol=(EK_KLANTVIEW||!(EK_IS_OEKENE||EK_IS_ADV||EK_PREPADV))?'klant':'adviseur'; }catch(x){}
     Promise.resolve(_ekHdrOpt()).then(function(hd){ return fetch(API+'/api/ek/keuze',{ method:'POST', headers:hd, body:JSON.stringify({ token:tk, rol:rol, offerte_keuze:id||null }) }); }).catch(function(){}); }catch(e){} };
+  window._ekCelInRooster=function(c){ var H=HM; if(!H||!H.rows||!H.cols||!c) return false;   // v0.345.0: variantcel met eigen laadplein
+    var kw=Math.round(+c.battKw||0), kwh=Math.round(+c.battKwh||0), cx=Math.round(+c.pvKwp||0), ry=(kw>0)?_ekBattKey(kw,kwh):(H.rows.indexOf(0)>=0?0:H.rows[0]);
+    H.battMap=H.battMap||{}; if(kw>0 && !H.battMap[ry]) H.battMap[ry]={kw:kw,kwh:kwh}; if(H.rows.indexOf(ry)<0){ H.rows.push(ry); H.rows.sort(function(a,b){return a-b;}); } if(H.cols.indexOf(cx)<0){ H.cols.push(cx); H.cols.sort(function(a,b){return a-b;}); }
+    c._ry=ry; c._cx=cx; c._exact=true; H.sel=c;
+    try{ if(window._ekSelKeySync) window._ekSelKeySync(); }catch(eS){} try{ renderRapport(c); }catch(eR){} try{ _hmDetail(c); }catch(eD){} try{ renderHeatmap(); }catch(eH){} try{ if(window._ekSelKeySync) window._ekSelKeySync(); }catch(eS2){} return true; };
   window._ekOffInRooster=function(id){
     try{
       var H=HM; if(!H || !H.rows || !H.cols || !window._ekOffOpt) return false;
@@ -7786,12 +7817,18 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
     return { pv:Math.round(pv*10)/10, kw:kw, kwh:kwh, rte:Math.round(rte*10)/10, dod:Math.round(dod*10)/10, ac:ac, dc:dc,
       prijsPvBatt:Math.round((prijsPv+prijsBatt+prijsOk)*_ekBtwInstF()), prijsLp:Math.round(prijsLp*_ekBtwInstF()), totaal:Math.round(+x.totaal||0) };   // v0.237.0: offerte excl. btw → particulier incl.
   }
+  // v0.345.0: een VARIANT zonder offerte met een eigen laadplein exact doorrekenen en als selectie in het rooster zetten
+  window._ekVarCel=function(o){ var pl=window._ekPleinenVan?window._ekPleinenVan(o.rows||[]):null, P=window._ekPalenVan?window._ekPalenVan(pl||[]):{ac:0,dc:0};
+    return _offSimCel({ pv:+o.pv||0, kw:+o.kw||0, kwh:+o.kwh||0, evRows:(o.rows||[]), prijsPvBatt:0, prijsLp:0, totaal:null }).then(function(c){ if(!c) return null;
+      c._offData={ pv_kwp:+o.pv||0, batt_kw:+o.kw||0, batt_kwh:+o.kwh||0, ac:P.ac, dc:P.dc, ev_rows:(o.rows||[]) }; c._varCel=true; try{ window._ekCelInRooster&&window._ekCelInRooster(c); }catch(e){} return c; }); };
   function _offSimCel(pr){
     var body=Object.assign({}, window._RAP_PAYLOAD||{}, { pv_kwp:pr.pv, batt_kw:pr.kw, batt_kwh:pr.kwh });
     if(pr.kwh>0){ if(pr.rte>0) body.rte_pct=pr.rte; if(pr.dod>0) body.dod_pct=pr.dod; }
     if(pr.dcbKwh>0){ body.dc_buffer_kwh=pr.dcbKwh; body.dc_buffer_kw=(pr.dcbKw>0?pr.dcbKw:pr.dcbKwh); }   // v0.127.0: DC-laadbuffer (server 15.359.0)
+    if(Array.isArray(pr.evRows) && window._ekPleinenVan){ var _plV=window._ekPleinenVan(pr.evRows); if(_plV) body.pleinen=_plV; }   // v0.345.0: laadplein van deze variant/offerte
     return _post('/api/energiekompas/bedrijf-cel', body).then(function(j){
       if(!(j&&j.ok&&j.cel)) return null;
+      if(Array.isArray(pr.evRows) && !(pr.prijsLp>0) && pr.prijsPvBatt>0 && +j.cel.capex_laadpalen>0){ var _lpC=Math.min(+j.cel.capex_laadpalen, pr.prijsPvBatt); pr=Object.assign({}, pr, { prijsLp:_lpC, prijsPvBatt:pr.prijsPvBatt-_lpC }); }   // v0.345.0: totaal van de offerte bevat de palen al → niet dubbel
       var c=j.cel, besp=(HM&&HM.refKost!=null)?(HM.refKost-c.kost):null, bespNet=(HM&&HM.refNetk!=null&&c.netk!=null)?(HM.refNetk-c.netk):null;
       return { _offerte:true, _exact:true, pvKwp:c.pvKwp, battKw:c.battKw, battKwh:c.battKwh, kost:c.kost, capex:((pr.prijsPvBatt>0||pr.prijsLp>0)?Math.round((+pr.prijsPvBatt||+c.capex_pvbatt||0)+(+pr.prijsLp||+c.capex_laadpalen||0)):c.capex),   // v0.184.0: totale capex = offerteprijzen (Schreurs: was de standaardprijs € 313k i.p.v. € 522.849)
         capex_pvbatt:(pr.prijsPvBatt>0?pr.prijsPvBatt:(c.capex_pvbatt!=null?+c.capex_pvbatt:null)),   // offerteprijs = investering PV+batterij
@@ -7914,7 +7951,7 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
   function pr(d){
     var _bF=(typeof window._ekBtwInfo==='function' && window._ekBtwInfo().particulier)?(1+window._ekBtwInfo().installatie_pct/100):1;   // v0.237.0
     var lp=(d.prijs_lp!=null)?+d.prijs_lp:0, pvb=(d.prijs_pv!=null||d.prijs_batt!=null)?((+d.prijs_pv||0)+(+d.prijs_batt||0)):((d.totaal!=null)?Math.max(0,(+d.totaal)-lp):0);
-    return { pv:+d.pv_kwp||0, kw:+d.batt_kw||((+d.batt_kwh||0)>0?Math.round((+d.batt_kwh)/2):0), kwh:+d.batt_kwh||0, rte:+d.rte||0, dod:+d.dod||0, ac:d.ac!=null?+d.ac:null, dc:d.dc!=null?+d.dc:null,
+    return { evRows:(Array.isArray(d.ev_rows)?d.ev_rows:null), pv:+d.pv_kwp||0, kw:+d.batt_kw||((+d.batt_kwh||0)>0?Math.round((+d.batt_kwh)/2):0), kwh:+d.batt_kwh||0, rte:+d.rte||0, dod:+d.dod||0, ac:d.ac!=null?+d.ac:null, dc:d.dc!=null?+d.dc:null,
       prijsPvBatt:Math.round(pvb*_bF), prijsLp:Math.round(lp*_bF), totaal:(d.totaal!=null?Math.round(+d.totaal):null),   // v0.237.0: particulier incl. btw
       dcbKw:+d.dc_buffer_kw||0, dcbKwh:+d.dc_buffer_kwh||0 };   // v0.127.0: DC-laadbuffer
   }
@@ -12095,10 +12132,10 @@ window._ekAmb=(function(){
       var x=ac?{ pv:o&&o.pvO, kw:c.bkw, kwh:c.bkwh, dc:c.dc, ac:c.ac }:{ pv:od.pv_kwp, kw:od.batt_kw, kwh:od.batt_kwh, dc:od.dc, ac:od.ac }, prijs=ac?vk:((EV[v.n]!=null&&num(EV[v.n])>0)?num(EV[v.n]):(+od.totaal||0));
       var kp=ac&&c?[(c.besp!=null?'<div>Besparing<b>'+eur(c.bespProj!=null&&c.plan==='project'?c.bespProj:c.besp)+'/j</b></div>':''),((c.tvtProj!=null||c.tvt!=null)?'<div>Terugverdiend<b>'+f1(c.tvtProj!=null?c.tvtProj:c.tvt)+' j</b></div>':''),(mk!=null?'<div>Marge<b>'+(Math.round(mk*1000)/10).toLocaleString('nl-BE')+' %</b></div>':'')].join(''):'';
       return '<div class="okd'+(ac?' actief':'')+'"><div class="okd-kop"><b>V'+v.n+' · '+esc(naam)+'</b>'+(gek?'<span class="okd-chip ok">gekozen</span>':(v.off?'<span class="okd-chip">in het dossier</span>':'<span class="okd-chip nw">nog niet bewaard</span>'))+'</div>'+
-        '<div class="okd-sub">'+esc(cfg(x))+'</div><div class="okd-prijs">'+(prijs>0?eur(prijs):'—')+'</div>'+(kp?'<div class="okd-kpi">'+kp+'</div>':'')+
-        '<div class="okd-kn">'+(ac?'<button type="button" class="ecs-knop" data-act="okd-studio">✎ Prijs zetten</button>':'<button type="button" class="ecs-knop hoofd" data-act="okd-open" data-n="'+v.n+'">Open</button>')+
+        '<div class="okd-sub">'+esc(cfg(x))+'</div>'+(function(){ var t=ac?evTxt(vevGet(s,v.n)):evTxt(Array.isArray(od.ev_rows)?od.ev_rows:null); return '<div class="okd-lp">🔌 '+esc(t!=null?t:('zoals de invoer: '+invoerEvTxt()))+(t!=null?' <span class="okd-chip" style="background:#EEF6FF">eigen plein</span>':'')+'</div>'; })()+'<div class="okd-prijs">'+(prijs>0?eur(prijs):'—')+'</div>'+(kp?'<div class="okd-kpi">'+kp+'</div>':'')+
+        '<div class="okd-kn">'+(ac?'<button type="button" class="ecs-knop" data-act="okd-studio">✎ Prijs zetten</button><button type="button" class="ecs-knop" data-act="okd-lp">🔌 Laadplein</button>':'<button type="button" class="ecs-knop hoofd" data-act="okd-open" data-n="'+v.n+'">Open</button>')+
         '<button type="button" class="ecs-knop" data-act="okd-var" data-n="'+v.n+'">⧉ Variant hiervan</button>'+(ac?'<button type="button" class="ecs-knop" data-act="offerte">📄 Offerte</button>':'')+'</div></div>'; }).join('');
-    return '<div class="okd-wrap"><div class="okd-titel">Offertes van dit dossier <span class="ecs-noot" style="margin:0">— elke variant krijgt een eigen offertenummer (…-V2, -V3). De invoer van het dossier blijft dezelfde.</span></div><div class="okd-grid">'+kaartH+
+    return '<div class="okd-wrap"><div class="okd-titel">Offertes van dit dossier <span class="ecs-noot" style="margin:0">— elke variant krijgt een eigen offertenummer (…-V2, -V3) en kan een eigen laadplein hebben; de invoer van het dossier blijft dezelfde.</span></div><div class="okd-grid">'+kaartH+
       '<div class="okd nieuw" data-act="okd-var" data-n="'+cur+'"><div><div style="font-size:30px;line-height:1">＋</div><b>Nieuwe variant</b><div class="ecs-noot" style="margin:2px 0 0">vertrekt van V'+cur+'</div></div></div></div></div>'; }
   // modal «Variant hiervan»: batterij en PV uit het rooster, back-up, naam
   var VM=null;
@@ -12110,7 +12147,7 @@ window._ekAmb=(function(){
       '<div class="vm-blok"><h4>Naam <span>komt op de offerte en in de mails</span></h4><input type="text" id="vm-naam" value="'+esc(VM.naam)+'" style="width:100%"></div>'+
       '<div class="vm-blok"><h4>Batterij'+(String(VM.ry)!==String(VM.b.ry)?' <span class="vm-w">'+esc(rowL(VM.b.ry))+' → '+esc(rowL(VM.ry))+'</span>':'')+'</h4><div class="vm-k">'+chip(RO.rows.slice().sort(function(a,b){ var A=RO.battMap&&RO.battMap[a], B=RO.battMap&&RO.battMap[b]; return ((A&&+A.kwh)||0)-((B&&+B.kwh)||0); }), VM.ry, VM.b.ry, rowL, 'data-ry')+'</div></div>'+
       '<div class="vm-blok"><h4>Zonnepanelen (nieuw)'+(String(VM.cx)!==String(VM.b.cx)?' <span class="vm-w">'+esc(colL(VM.b.cx))+' → '+esc(colL(VM.cx))+'</span>':'')+'</h4><div class="vm-k">'+chip(RO.cols.slice().sort(function(a,b){ return a-b; }), VM.cx, VM.b.cx, colL, 'data-cx')+'</div></div>'+
-      '<div class="vm-blok"><h4>Laadplein</h4><div class="vm-n">Zoals in de invoer van het dossier'+(VM.lp?': '+esc(VM.lp):': geen laadplein')+'. Een laadplein enkel voor deze variant (zonder de invoer te wijzigen) volgt in de volgende stap.</div></div>'+
+      '<div class="vm-blok"><h4>Laadplein'+(evKey(VM.rows)!==evKey(VM.b.rows)?' <span class="vm-w">gewijzigd</span>':'')+'</h4><div class="vm-n">'+esc(VM.rows?evTxt(VM.rows):'zoals de invoer van het dossier: '+invoerEvTxt())+'</div><button type="button" class="ecs-knop" data-vm="lp" style="margin-top:6px">🔌 Laadplein voor deze variant…</button>'+(VM.rows?'<button type="button" class="ecs-knop" data-vm="lp-invoer" style="margin-top:6px">↺ Zoals de invoer</button>':'')+'</div>'+
       '<div class="vm-blok"><h4>Back-up bij netuitval'+(VM.bu!==VM.b.bu?' <span class="vm-w">gewijzigd</span>':'')+'</h4><div class="vm-k">'+chip(bu, VM.bu, VM.b.bu, function(v){ return v?BU[v].n:'geen'; }, 'data-bu')+'</div></div>'+
       '<div class="vm-info">Na «Maak variant» rekent het rooster deze combinatie exact door. Zet daarna de prijs in de studio en klik «✔ Deze offerte kiezen»: dan komt V'+VM.nv+' als eigen offerte in het dossier.'+(window._EK_OFF_KEUZE?' Er is nu een offerte gekozen: die keuze staat even uit terwijl u de variant uitwerkt; «Open» op haar kaart zet ze terug.':'')+'</div>'; }
   function vmOpen(van){ var RO=null; try{ RO=window._ekRooster?window._ekRooster():null; }catch(e){} if(!RO||!RO.rows||!RO.rows.length){ alertLoos('Het rooster is nog niet klaar.'); return; }
@@ -12121,7 +12158,8 @@ window._ekAmb=(function(){
     if(ry==null) ry=RO.rows[0];
     var cx=(RO.sel && van===cur && RO.cols.indexOf(RO.sel.cx)>=0)?RO.sel.cx:RO.cols.slice().sort(function(a,b){ return Math.abs(a-pv)-Math.abs(b-pv); })[0];
     var nv=L.reduce(function(a,v){ return Math.max(a,v.n); },1)+1, lp=((+c.dc||0)?c.dc+' × DC':'')+((+c.ac||0)?((+c.dc||0)?' + ':'')+c.ac+' × AC':'');
-    VM={ van:van, nv:nv, ro:RO, ry:ry, cx:cx, bu:buK(s)||'', naam:'', lp:lp, b:{ ry:ry, cx:cx, bu:buK(s)||'' } };
+    var vR=(van===cur)?vevGet(s,van):(Array.isArray(od.ev_rows)?od.ev_rows:null);   // v0.345.0: laadplein van de bron
+    VM={ van:van, nv:nv, ro:RO, ry:ry, cx:cx, bu:buK(s)||'', naam:'', lp:lp, rows:vR, b:{ ry:ry, cx:cx, bu:buK(s)||'', rows:vR } };
     var m=document.createElement('div'); m.id='ecs-vm'; m.className='vm-ov'; m.innerHTML='<div class="vm-m"><div class="vm-h"><b>Nieuwe variant V'+nv+' van V'+van+'</b><button type="button" class="vm-x" data-vm="x">×</button></div><div class="vm-b"></div><div class="vm-f"><button type="button" class="ecs-knop" data-vm="x">Annuleer</button><button type="button" class="ecs-knop hoofd" data-vm="ok">Maak variant</button></div></div>';
     document.body.appendChild(m); vmRender();
     m.addEventListener('click', function(ev){ var t=ev.target; if(t===m){ vmSluit(); return; } var b=t.closest&&t.closest('[data-vm],[data-ry],[data-cx],[data-bu]'); if(!b||!VM) return;
@@ -12130,6 +12168,9 @@ window._ekAmb=(function(){
       else if(b.hasAttribute('data-bu')){ VM.bu=b.getAttribute('data-bu'); }
       else if(b.getAttribute('data-vm')==='x'){ vmSluit(); return; }
       else if(b.getAttribute('data-vm')==='ok'){ vmMaak(); return; }
+      else if(b.getAttribute('data-vm')==='lp-invoer'){ VM.rows=null; }
+      else if(b.getAttribute('data-vm')==='lp'){ var nm0=el('vm-naam'); if(nm0) VM.naam=nm0.value; var mv=el('ecs-vm'); if(mv) mv.style.display='none';
+        window._ekEvModal&&window._ekEvModal(VM.rows||(window._ekEvRowsNu?window._ekEvRowsNu():[]), 'Laadplein voor V'+VM.nv).then(function(rows){ if(mv) mv.style.display=''; if(rows==='invoer') VM.rows=null; else if(rows) VM.rows=rows; vmRender(); }); return; }
       var nm=el('vm-naam'); if(nm) VM.naam=nm.value; vmRender(); });
     m.addEventListener('input', function(ev){ if(ev.target.id==='vm-naam' && VM) VM.naam=ev.target.value; }); }
   function vmMaak(){ if(!VM) return; var V=VM, s=S(), cur=Math.max(1,Math.round(+s.variant||1)), nm=el('vm-naam'), naam=String((nm&&nm.value)||V.naam||'').trim();
@@ -12137,19 +12178,46 @@ window._ekAmb=(function(){
     s.scen_var=(s.scen_var&&typeof s.scen_var==='object')?s.scen_var:{}; if(naam) s.scen_var[V.nv]=naam;
     varWissel(s, V.nv); if(V.van!==cur) vstLaad(s, V.van);   // prijsinstellingen van de bron
     s.eind=''; s.var_off=''; if(V.bu!==(buK(s)||'')){ s.bu=V.bu||'geen'; s.eiland=false; }
+    vevSet(s, V.nv, Array.isArray(V.rows)?V.rows:null);   // v0.345.0
     bewaar(s); vmSluit();
-    var kies=function(){ try{ window._ekKiesCel&&window._ekKiesCel(V.ry, V.cx); }catch(eK){} var k=el('sec-ecs'); if(k) k._sig=''; render(); };
+    var kies=function(){ if(Array.isArray(V.rows) && window._ekVarCel){ var bm=(V.ro.battMap&&V.ro.battMap[V.ry])||((+V.ry>0&&+V.ry<100000)?{ kw:Math.round(+V.ry/2), kwh:+V.ry }:{ kw:0, kwh:0 });   // eigen laadplein → exact met dat plein
+        window._ekVarCel({ pv:+V.cx||0, kw:+bm.kw||0, kwh:+bm.kwh||0, rows:V.rows }).then(function(){ var k2=el('sec-ecs'); if(k2) k2._sig=''; render(); }); return; }
+      try{ window._ekKiesCel&&window._ekKiesCel(V.ry, V.cx); }catch(eK){} var k=el('sec-ecs'); if(k) k._sig=''; render(); };
     if(window._EK_OFF_KEUZE){ try{ window._ekTerugNaarVast&&window._ekTerugNaarVast(); }catch(eT){} setTimeout(kies, 400); } else kies();
     var x=el('ecs-mail-st'); ECS_MST={ h:esc('V'+V.nv+' gemaakt — het rooster rekent de combinatie exact door. Zet de prijs in de studio en klik «✔ Deze offerte kiezen».'), k:'ok' }; if(x){ x.innerHTML=ECS_MST.h; x.className='ecs-noot ok'; } }
   // bewaarde stand per variant (vsa = prijsinstellingen + manuele prijs, vsb = configuratie) — om wijzigingen te herkennen en terug te zetten
   function vstObj(s){ var a={}, b={}; VST_K.forEach(function(k){ if(s[k]!=null && s[k]!=='') a[k]=s[k]; }); VSC_K.forEach(function(k){ if(s[k]!=null && s[k]!=='') b[k]=s[k]; }); if(s.eind!=null && s.eind!=='') a.eind=s.eind; return { a:a, b:b }; }
   function vsaZet(s){ var n=Math.max(1,Math.round(+s.variant||1)), o=vstObj(s); if(JSON.stringify(o.a).length>990){ delete o.a.k_mo; } if(JSON.stringify(o.a).length>990){ delete o.a.k_extra; } s['vsa_'+n]=o.a; s['vsb_'+n]=o.b; }
+  // v0.345.0: laadplein per variant — vev_<n> = { k:aantal, "0":{t,a,m,w,b,pk,lk,v,p,vs,ve,mk} } (objecten, de keuzes bewaren geen lijsten)
+  function vevGet(s, n){ var o=s['vev_'+n]; if(!(o&&typeof o==='object')) return null; var R=[]; for(var i=0;i<Math.min(8,+o.k||0);i++){ var r=o[String(i)]; if(!r) continue;
+      var x={ type:r.t||'personenwagen', aantal:+r.a||0, moment:r.m||'overdag', weekend:!!r.w, betalend:!!r.b }; if(r.pk) x.paal_kw=+r.pk; if(r.lk) x.laadverm_kw=+r.lk; if(r.v) x.verkoop=+r.v; if(r.p) x.palen=+r.p; if(r.vs!=null&&r.ve!=null){ x.vs=+r.vs; x.ve=+r.ve; } if(r.mk) x.merk=r.mk; R.push(x); } return R; }
+  function vevSet(s, n, rows){ if(!Array.isArray(rows)){ delete s['vev_'+n]; return; } var o={ k:Math.min(8,rows.length) };
+    rows.slice(0,8).forEach(function(r,i){ var x={ t:r.type, a:Math.round(+r.aantal||0), m:r.moment }; if(r.weekend) x.w=1; if(r.betalend) x.b=1; if(+r.paal_kw>0) x.pk=+r.paal_kw; if(+r.laadverm_kw>0) x.lk=+r.laadverm_kw; if(+r.verkoop>0) x.v=+r.verkoop; if(+r.palen>0) x.p=Math.round(+r.palen); if(r.vs!=null&&r.ve!=null){ x.vs=r.vs; x.ve=r.ve; } if(r.merk) x.mk=String(r.merk).slice(0,30); o[String(i)]=x; });
+    s['vev_'+n]=o; }
+  function evKey(rows){ return Array.isArray(rows)?JSON.stringify(rows.map(function(r){ return [r.type, Math.round(+r.aantal||0), r.moment, !!r.weekend, !!r.betalend, +r.paal_kw||0, +r.laadverm_kw||0, +r.verkoop||0, +r.palen||0, r.vs==null?'':r.vs, r.ve==null?'':r.ve]; })):'invoer'; }
+  var EV_NM={ personenwagen:['personenwagen','personenwagens'], bestelwagen:['bestelwagen','bestelwagens'], lichte_vracht:['lichte vrachtwagen','lichte vrachtwagens'], vrachtwagen:['vrachtwagen','vrachtwagens'], bus:['bus','bussen'] };
+  function evTxt(rows){ if(!Array.isArray(rows)) return null; var R=rows.filter(function(r){ return (+r.aantal||0)>0; }); if(!R.length) return 'geen laadplein';
+    return R.map(function(r){ var nm=EV_NM[r.type]||[r.type,r.type]; if(r.betalend) return 'betalend: '+r.aantal+' laadbeurten/dag'+(+r.palen>0?' op '+r.palen+' palen':'')+(+r.paal_kw>0?' van '+r.paal_kw+' kW':'');
+      return r.aantal+' '+nm[r.aantal===1?0:1]+(+r.laadverm_kw>0?' ('+r.laadverm_kw+' kW)':''); }).join(' + '); }
+  function invoerEvTxt(){ try{ var R=window._ekEvRowsNu?window._ekEvRowsNu():[]; return R.length?evTxt(R):'geen laadplein'; }catch(e){ return ''; } }
   function offVan(n){ return ecsOffAlle().filter(function(x){ return varVan(x.data&&x.data.referentie)===n; })[0]||null; }
   // '' = bewaard · 'concept' = nog geen offerte · 'gewijzigd' = offerte bestaat maar instellingen of prijs zijn anders
   function varVuil(s){ var n=Math.max(1,Math.round(+s.variant||1)), ox=offVan(n); if(!ox) return 'concept';
-    var o=vstObj(s), sa=s['vsa_'+n], sb=s['vsb_'+n]; if(sa&&typeof sa==='object' && JSON.stringify(sa)!==JSON.stringify(o.a)) return 'gewijzigd'; if(sb&&typeof sb==='object' && JSON.stringify(sb)!==JSON.stringify(o.b)) return 'gewijzigd';
+    var o=vstObj(s), sa=s['vsa_'+n], sb=s['vsb_'+n]; if(sa&&typeof sa==='object' && JSON.stringify(sa)!==JSON.stringify(o.a)) return 'gewijzigd';
+    if(evKey(vevGet(s,n))!==evKey(Array.isArray(ox.data&&ox.data.ev_rows)?ox.data.ev_rows:null)) return 'gewijzigd';   // v0.345.0: ander laadplein dan in de offerte if(sb&&typeof sb==='object' && JSON.stringify(sb)!==JSON.stringify(o.b)) return 'gewijzigd';
     try{ var c=combo(); if(c){ var d=dossier(), oo=ontwerp(s,c,d), P=prijsOL(s,c,d,oo), vk=vkVan(s,c,oo,P), t=+(ox.data&&ox.data.totaal)||0; if(t>0 && vk>0 && Math.abs(vk-t)>1) return 'gewijzigd'; } }catch(e){}
     return ''; }
+  // v0.345.0: laadplein van de actieve variant aanpassen → variant opnieuw exact doorrekenen met dat plein
+  function huidigeCel(){ var H=window.HM, c=null; try{ var S2=window._ekSelectie?window._ekSelectie():null; c=S2&&S2.cel; }catch(e){} return c||(H&&(H.sel||H.best))||null; }
+  function lpVar(){ if(!window._ekEvModal){ alertLoos('Het laadplein-scherm is niet beschikbaar.'); return; } var s=S(), cur=Math.max(1,Math.round(+s.variant||1)), ox=offVan(cur);
+    var start=vevGet(s,cur)||((ox&&Array.isArray(ox.data&&ox.data.ev_rows))?ox.data.ev_rows:null)||(window._ekEvRowsNu?window._ekEvRowsNu():[]), SV=(s.scen_var&&typeof s.scen_var==='object')?s.scen_var:{};
+    window._ekEvModal(start, 'Laadplein van V'+cur+(SV[cur]?' · '+SV[cur]:'')).then(function(rows){ if(rows==null) return; var s2=S(); vevSet(s2, cur, rows==='invoer'?null:rows); bewaar(s2); lpHerreken(s2); }); }
+  function lpHerreken(s){ var c=huidigeCel(); if(!c){ var k0=el('sec-ecs'); if(k0) k0._sig=''; render(); return; } var n=Math.max(1,Math.round(+s.variant||1)), rows=vevGet(s,n);
+    var zet=function(){ var x=el('ecs-mail-st'); ECS_MST={ h:esc('⏳ V'+n+' wordt doorgerekend met '+(rows?'zijn eigen laadplein':'het laadplein van de invoer')+'…'), k:'' }; if(x){ x.innerHTML=ECS_MST.h; x.className='ecs-noot'; }
+      var p=rows?(window._ekVarCel?window._ekVarCel({ pv:+c.pvKwp||0, kw:+c.battKw||0, kwh:+c.battKwh||0, rows:rows }):Promise.resolve(null)):Promise.resolve(null);
+      if(!rows){ try{ window._ekKiesCel&&window._ekKiesCel(c._ry, c._cx); }catch(eK){} }
+      p.then(function(cc){ ECS_MST={ h:esc(rows?(cc?'✓ V'+n+' rekent met zijn eigen laadplein. Zet de prijs en klik «✔ Deze offerte kiezen» om het plein in de offerte te bewaren.':'Doorrekenen lukte niet — probeer opnieuw.'):'✓ V'+n+' volgt opnieuw het laadplein van de invoer.'), k:(rows&&!cc)?'nee':'ok' }; var k=el('sec-ecs'); if(k) k._sig=''; render(); }); };
+    if(window._EK_OFF_KEUZE){ try{ window._ekTerugNaarVast&&window._ekTerugNaarVast(); }catch(eT){} setTimeout(zet, 400); } else zet(); }
   function okdOpen(n){ var s=S(); n=Math.max(1,Math.round(+n||1)); if(n===Math.max(1,Math.round(+s.variant||1))) return; var v=varVuil(s); if(v){ vrOpen(n, v); return; } okdNaar(n); }
   function vrSluit(){ var m=el('ecs-vr'); if(m) m.remove(); }
   function vrOpen(n, v){ vrSluit(); var s=S(), cur=Math.max(1,Math.round(+s.variant||1)), SV=(s.scen_var&&typeof s.scen_var==='object')?s.scen_var:{}, naam=String(SV[cur]||'').trim()||(cur===1?'Basis':'Variant '+cur), nv=varLijst(s).reduce(function(a,x){ return Math.max(a,x.n); },1)+1;
@@ -12169,10 +12237,12 @@ window._ekAmb=(function(){
         varWissel(s3, nv); vrWeg(s3, cur, 'gewijzigd'); s3.var_off=''; bewaar(s3); var k=el('sec-ecs'); if(k) k._sig=''; render();
         ecsVast().then(function(ok){ if(ok) okdNaar(n); }); return; } }); }
   // de variant «cur» terugzetten (gewijzigd) of wissen (concept); s staat al op een andere variant
-  function vrWeg(s, cur, v){ if(v==='concept'){ ['vst_','vsc_','vsa_','vsb_'].forEach(function(p){ delete s[p+cur]; }); if(s.scen_var&&typeof s.scen_var==='object') delete s.scen_var[cur]; if(s.eind_var&&typeof s.eind_var==='object') delete s.eind_var[cur]; }
-    else { var sa=s['vsa_'+cur], sb=s['vsb_'+cur]; if(sa&&typeof sa==='object'){ var a=Object.assign({}, sa); s.eind_var=(s.eind_var&&typeof s.eind_var==='object')?s.eind_var:{}; s.eind_var[cur]=(a.eind!=null)?a.eind:''; delete a.eind; s['vst_'+cur]=a; } else { delete s['vst_'+cur]; if(s.eind_var&&typeof s.eind_var==='object') s.eind_var[cur]=''; } if(sb&&typeof sb==='object') s['vsc_'+cur]=Object.assign({}, sb); else delete s['vsc_'+cur]; } }
+  function vrWeg(s, cur, v){ if(v==='concept'){ ['vst_','vsc_','vsa_','vsb_','vev_'].forEach(function(p){ delete s[p+cur]; }); if(s.scen_var&&typeof s.scen_var==='object') delete s.scen_var[cur]; if(s.eind_var&&typeof s.eind_var==='object') delete s.eind_var[cur]; }
+    else { try{ var _ox=offVan(cur); vevSet(s, cur, (_ox&&Array.isArray(_ox.data&&_ox.data.ev_rows))?_ox.data.ev_rows:null); }catch(eV){}   // v0.345.0
+      var sa=s['vsa_'+cur], sb=s['vsb_'+cur]; if(sa&&typeof sa==='object'){ var a=Object.assign({}, sa); s.eind_var=(s.eind_var&&typeof s.eind_var==='object')?s.eind_var:{}; s.eind_var[cur]=(a.eind!=null)?a.eind:''; delete a.eind; s['vst_'+cur]=a; } else { delete s['vst_'+cur]; if(s.eind_var&&typeof s.eind_var==='object') s.eind_var[cur]=''; } if(sb&&typeof sb==='object') s['vsc_'+cur]=Object.assign({}, sb); else delete s['vsc_'+cur]; } }
   function okdNaar(n, na){ var s=S(); n=Math.max(1,Math.round(+n||1)); if(n===Math.max(1,Math.round(+s.variant||1))) return; var zonder=!(s['vst_'+n]&&typeof s['vst_'+n]==='object'); varWissel(s, n);
-    if(zonder && offVan(n)){ ['k_mo','k_extra','k_kort_pct','k_rond'].forEach(function(k){ s[k]=''; }); }   // offerte van vóór de studio: geen studio-instellingen van een andere variant meenemen
+    if(zonder && offVan(n)){ ['k_mo','k_extra','k_kort_pct','k_rond'].forEach(function(k){ s[k]=''; }); }
+    try{ var _oxN=offVan(n); if(_oxN) vevSet(s, n, Array.isArray(_oxN.data&&_oxN.data.ev_rows)?_oxN.data.ev_rows:null); }catch(eVN){}   // v0.345.0: het plein van de offerte geldt   // offerte van vóór de studio: geen studio-instellingen van een andere variant meenemen
     if(na) na(s);
     var ox=ecsOffAlle().filter(function(x){ return varVan(x.data&&x.data.referentie)===n; })[0];
     if(ox){ s.var_off=ox.id; bewaar(s); if(ox.id!==window._EK_OFF_KEUZE){ try{ window._ekZetOfferteAlsConfig&&window._ekZetOfferteAlsConfig(ox.id); }catch(eZ){} } }
@@ -12412,11 +12482,11 @@ window._ekAmb=(function(){
     '#sec-ecs .std-meer{margin-top:10px;font-size:13px}#sec-ecs .std-meer>summary{cursor:pointer;color:#5A6577}#sec-ecs .std-warn{margin-top:10px;background:#FFF4E5;border:1px solid #F3D9A4;border-radius:8px;padding:8px 10px;font-size:12.5px;color:#7A4B00}'+
     '#sec-ecs .okd-wrap{margin:10px 0}#sec-ecs .okd-titel{font-weight:700;color:var(--navy,#1F3A5F);margin:0 0 6px}#sec-ecs .okd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}'+
     '#sec-ecs .okd{border:1px solid #D5DBE3;border-radius:12px;padding:12px;background:#fff;display:flex;flex-direction:column;gap:6px}#sec-ecs .okd.actief{border-color:var(--navy,#1F3A5F);box-shadow:0 0 0 3px rgba(31,58,95,.12)}'+
-    '#sec-ecs .okd-kop{display:flex;justify-content:space-between;gap:6px;align-items:flex-start;color:var(--navy,#1F3A5F)}#sec-ecs .okd-sub{font-size:12px;color:#5A6577}#sec-ecs .okd-prijs{font-size:22px;font-weight:800;color:var(--navy,#1F3A5F)}'+
+    '#sec-ecs .okd-kop{display:flex;justify-content:space-between;gap:6px;align-items:flex-start;color:var(--navy,#1F3A5F)}#sec-ecs .okd-sub{font-size:12px;color:#5A6577}#sec-ecs .okd-lp{font-size:12px;color:#12315E}#sec-ecs .okd-prijs{font-size:22px;font-weight:800;color:var(--navy,#1F3A5F)}'+
     '#sec-ecs .okd-chip{font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;background:#EEF2F8;color:#12315E;white-space:nowrap}#sec-ecs .okd-chip.ok{background:#E6F6EC;color:#0A7D3C}#sec-ecs .okd-chip.nw{background:#FFF4E5;color:#B45309}'+
     '#sec-ecs .okd-kpi{display:flex;gap:6px;flex-wrap:wrap}#sec-ecs .okd-kpi div{background:#F4F7FB;border-radius:8px;padding:4px 8px;font-size:11.5px;color:#5A6577}#sec-ecs .okd-kpi b{display:block;font-size:13.5px;color:#26323F}'+
     '#sec-ecs .okd-kn{display:flex;flex-wrap:wrap;margin-top:auto}#sec-ecs .okd.nieuw{border:2px dashed #C7D2E0;background:transparent;align-items:center;justify-content:center;text-align:center;color:#5A6577;cursor:pointer;min-height:150px}#sec-ecs .okd.nieuw:hover{border-color:var(--navy,#1F3A5F);color:var(--navy,#1F3A5F)}'+
-    '.vm-ov{position:fixed;inset:0;background:rgba(18,49,94,.38);z-index:9999;display:flex;align-items:flex-start;justify-content:center;padding:40px 12px;overflow:auto;font-family:inherit}.vm-m{background:#fff;border-radius:14px;max-width:660px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.25)}'+
+    '.vm-ov .ecs-knop{font:inherit;font-size:13px;padding:6px 12px;border-radius:8px;border:1px solid #1F3A5F;background:#fff;color:#1F3A5F;cursor:pointer;margin:4px 6px 0 0}.vm-ov .ecs-knop.hoofd{background:#1F3A5F;color:#fff}.vm-ov .ecs-knop:disabled{opacity:.5}.vm-ov{position:fixed;inset:0;background:rgba(18,49,94,.38);z-index:9999;display:flex;align-items:flex-start;justify-content:center;padding:40px 12px;overflow:auto;font-family:inherit}.vm-m{background:#fff;border-radius:14px;max-width:660px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.25)}'+
     '.vm-h{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid #E1E7EF;color:#1F3A5F;font-size:16px}.vm-x{border:0;background:none;font-size:22px;cursor:pointer;color:#8A97AB}.vm-b{padding:12px 18px}.vm-f{padding:12px 18px;border-top:1px solid #E1E7EF;display:flex;justify-content:flex-end;gap:6px;background:#FAFBFD;border-radius:0 0 14px 14px}'+
     '.vm-blok{border:1px solid #E1E7EF;border-radius:10px;padding:10px 12px;margin:8px 0}.vm-blok h4{margin:0 0 6px;font-size:13.5px;color:#1F3A5F;display:flex;justify-content:space-between;align-items:center;gap:8px}.vm-blok h4 span{font-weight:500;font-size:11.5px;color:#7A8597}'+
     '.vm-k{display:flex;flex-wrap:wrap;gap:6px}.vm-k button{font:inherit;font-size:13px;font-weight:600;border:1.5px solid #D5DBE3;background:#fff;border-radius:9px;padding:6px 10px;cursor:pointer;color:#26323F}.vm-k button.on{border-color:#1F3A5F;background:#EEF3FA;color:#1F3A5F}.vm-k small{display:block;font-weight:500;font-size:10.5px;color:#7A8597}'+
@@ -12620,7 +12690,7 @@ window._ekAmb=(function(){
     if(/^(k_mg|k_mb|k_onv|k_kort_pct|korting_eur)$/.test(k) && ev.type==='input'){ studioLive(); return; }   // v0.343.0: live, volledige render bij change
     if(ev.type==='change'||t.type==='range'||t.type==='checkbox'||t.tagName==='SELECT') render(); }
   function klik(ev){ var a=ev.target.closest&&ev.target.closest('[data-act]'); if(!a) return; ev.preventDefault(); var act=a.getAttribute('data-act');
-    if(/^(kx-add|kx-del|k-kmode|k-rond|k-herstel|k-eind-wis|okd-open|okd-var|okd-studio)$/.test(act)){ var sS=S(), rr=function(){ bewaar(sS); var kS=el('sec-ecs'); if(kS) kS._sig=''; render(); };   // v0.343.0: studio en kaarten
+    if(/^(kx-add|kx-del|k-kmode|k-rond|k-herstel|k-eind-wis|okd-open|okd-var|okd-studio|okd-lp)$/.test(act)){ var sS=S(), rr=function(){ bewaar(sS); var kS=el('sec-ecs'); if(kS) kS._sig=''; render(); };   // v0.343.0: studio en kaarten
       if(act==='kx-add'){ var p=KX_PRE[+a.getAttribute('data-i')]||KX_PRE[KX_PRE.length-1], kx=(sS.k_extra&&typeof sS.k_extra==='object')?sS.k_extra:{}, nid=String(Object.keys(kx).reduce(function(m,x){ return Math.max(m,+x||0); },0)+1); kx[nid]={ t:(p[0]==='Eigen lijn'?'':p[0]), k:kxPreKost(p), m:'', o:false }; sS.k_extra=kx; rr(); return; }
       if(act==='kx-del'){ var kx2=(sS.k_extra&&typeof sS.k_extra==='object')?sS.k_extra:{}; delete kx2[a.getAttribute('data-id')]; sS.k_extra=kx2; rr(); return; }
       if(act==='k-kmode'){ if(a.getAttribute('data-m')==='pct'){ sS.k_kort_pct=sS.k_kort_pct||'5'; sS.korting_eur=''; } else { sS.k_kort_pct=''; } rr(); return; }
@@ -12629,6 +12699,7 @@ window._ekAmb=(function(){
       if(act==='k-eind-wis'){ sS.eind=''; rr(); return; }
       if(act==='okd-open'){ okdOpen(a.getAttribute('data-n')); return; }
       if(act==='okd-var'){ vmOpen(Math.max(1,Math.round(+a.getAttribute('data-n')||1))); return; }
+      if(act==='okd-lp'){ lpVar(); return; }
       if(act==='okd-studio'){ var st0=document.querySelector('#sec-ecs .std-grid'); if(st0) st0.scrollIntoView({ behavior:'smooth', block:'start' }); return; } }
     if(act==='taal'){ try{ window.ECS_I18N && window.ECS_I18N.zetTaal(a.getAttribute('data-t')||'nl'); }catch(eT){} var kt=el('sec-ecs'); if(kt) kt._sig=''; render(); return; }   // v0.298.0
     // v0.332.0 (Johan 17-12): «✉ Naar Jan om na te kijken» — enkel de kostendetail-mail aan Jan (kostendetail + A4 + samenvatting + link), eerst aligneren, dan bevestigen
@@ -12785,7 +12856,10 @@ window._ekAmb=(function(){
   //   dossier (tab Offertes, server ≥ 15.576.0), wordt doorgerekend met haar eigen configuratie en prijs en gekozen. Daarna rekenen antwoordkaart,
   //   A4, rapport en de kerncijfers van deze tab (besparing, terugverdientijd) met die offerte.
   function syncData(D){ var C=D.config||{}, cc=combo()||{}, x={ referentie:String(D.nr||''), datum:String(D.datum||'').slice(0,20), pv_kwp:Math.round((+C.pvNieuw||0)*10)/10, batt_kw:Math.round((+C.bkw||0)*10)/10, batt_kwh:Math.round(+C.bkwh||0), totaal:Math.round((D.tot&&D.tot.excl)||0) };
-    if(cc.ac>0) x.ac=cc.ac; if(cc.dc>0) x.dc=cc.dc; try{ var _v=vastVk(); if(_v>0 && _v<x.totaal) x.vast_eur=_v; }catch(eV){} return x; }
+    if(cc.ac>0) x.ac=cc.ac; if(cc.dc>0) x.dc=cc.dc; try{ var _v=vastVk(); if(_v>0 && _v<x.totaal) x.vast_eur=_v; }catch(eV){}
+    try{ var _s=S(), _n=Math.max(1,Math.round(+_s.variant||1)), _r=vevGet(_s,_n); if(_r){ x.ev_rows=_r; if(!(cc.ac>0)) x.ac=0; if(!(cc.dc>0)) x.dc=0; }   // v0.345.0: laadplein van deze variant
+      var _c=combo(), _d=dossier(), _o=ontwerp(_s,_c,_d), _P=prijsOL(_s,_c,_d,_o); if(_P&&_P.kat){ var _lp=_P.rijen.filter(function(r){ return r[6] && (r[6].g===KG.dc || r[6].g===KG.ac); }).reduce(function(a,r){ return a+(+r[3]||0); },0); if(_lp>0 && _lp<x.totaal) x.prijs_lp=Math.round(_lp); } }catch(eLp){}   // laadpalenprijs apart → geen dubbele telling
+    return x; }
   // v0.335.0 (Johan 17-12, Clarys): VASTE KOSTEN van de offerte (in verkoopprijs, incl. contingency en marge) — wat niet meeschaalt met PV of batterij:
   //   netontkoppelbord (EME-offerte of schatting) + transport, ALSB, kabel ALSB, sturing (Voltmasters/EMS/TC5), aarding, keuring, studies, uren, klein materiaal, maatwerk, data.
   //   Het rooster rekent daarmee elke cel: vast + kv × raming(PV + batterij) (zie _ekOffNiveau / _cellPF).
