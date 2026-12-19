@@ -1,3 +1,4 @@
+// mijnec.js v1.29.0 — 2026-12-19 — melding «💡 De hulplijn is er» bij de eerste 3 aanmeldingen (wie de tegel Kennisbank heeft; /apps/ec-assistent.js 1.1.0).
 // mijnec.js v1.28.0 — 2026-12-19 — tegel «💡 Kennisbank» (/apps/hulpassistent.html) in de laag Adviseurs: hoe alles werkt van bezoek tot getekende offerte + de hulpassistent; zichtbaar voor wie Energie-Compas, Energie-Bezoek, de Lead Generator of de catalogus heeft (managers altijd).
 // mijnec.js v1.27.0 — 2026-12-19 — tegel Catalogus naar de eerste rij helemaal rechts (laag 1); Projecten schuift dan één plaats naar links. Zonder catalogus ongewijzigd.
 // mijnec.js v1.26.0 — 2026-12-19 — tegel «📚 Catalogus» (/apps/catalogus.html) in de laag Adviseurs: enkel managers en gebruikers van een partner waarvan de catalogus op «zichtbaar» staat (server ≥ 15.613.0 beslist); elke gebruiker ziet enkel de catalogus van zijn eigen bedrijf.
@@ -385,6 +386,18 @@ async function render() {
   const nieuw = apps.map((a) => a.id).join(',');
   if (!vorige || vorige.map((a) => a.id).join(',') !== nieuw) { renderLauncher(apps); hulpTeller(SESSION.access_token); }
   tegelsInCache(uid, apps);
+  hulplijnIntro(apps);   // v1.29.0
+}
+
+// v1.29.0 (Johan 19-12): «💡 De hulplijn is er» — bij de eerste 3 aanmeldingen na de lancering een melding met waar de hulpassistent
+//   staat en hoe je hem gebruikt (ec-assistent.js 1.1.0 telt per gebruiker op last_sign_in_at). Enkel wie de tegel Kennisbank heeft.
+let _hulpIntro = false;
+function hulplijnIntro(apps) {
+  if (_hulpIntro || !apps.some((a) => a && a.id === 'kennisbank')) return;
+  _hulpIntro = true;
+  const go = () => { try { window.ECAssistent.intro({ waar: 'portal', kbUrl: '/apps/hulpassistent.html' }); } catch (e) { /* stil */ } };
+  if (window.ECAssistent) return go();
+  const s = document.createElement('script'); s.src = '/apps/ec-assistent.js?v=1.1.0'; s.onload = go; document.head.appendChild(s);
 }
 
 window.addEventListener('DOMContentLoaded', async () => {
