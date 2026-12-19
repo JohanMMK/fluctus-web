@@ -1,3 +1,4 @@
+// mijnec.js v1.27.0 — 2026-12-19 — tegel Catalogus naar de eerste rij helemaal rechts (laag 1); Projecten schuift dan één plaats naar links. Zonder catalogus ongewijzigd.
 // mijnec.js v1.26.0 — 2026-12-19 — tegel «📚 Catalogus» (/apps/catalogus.html) in de laag Adviseurs: enkel managers en gebruikers van een partner waarvan de catalogus op «zichtbaar» staat (server ≥ 15.613.0 beslist); elke gebruiker ziet enkel de catalogus van zijn eigen bedrijf.
 // mijnec.js v1.25.0 — 2026-12-12 — volgorde: Adviseurs = Lead Generator, Energie-Bezoek, Energie-Compas, Logboek; Projecten op de eerste rij helemaal rechts (boven Logboek).
 // mijnec.js v1.24.0 — 2026-12-12 — tegel «📱 Energie-Bezoek» (/bezoek → de app op de gsm; partners krijgen hun eigen app, bv. /app/ecspower) in de laag Adviseurs, zelfde toegang als de Lead Generator (gatedBy gemeenteplan).
@@ -112,7 +113,7 @@ function tegelTekst(a) { const L = _FR ? 'fr' : (_EN ? 'en' : null), x = L && TE
 //   laag 2 = erkende adviseurs (profiel in Gebruikers / contract-domein) + managers: Lead Generator, Energie-Compas;
 //   laag 3 = beheer, enkel managers (David + Johan): Simulator, Gebruikers, Mandaten, Profiel-import, Demo, Hulpvragen,
 //            Lead Generator — opvolging (+ Contracten enkel oekene). Daaronder ongewijzigd: «Minder gebruikt».
-const LAAG = { energiemarkt: 1, projecten: 1, gemeenteplan: 2, bezoek: 2, ek: 2, logboek: 2, catalogus: 2, simulator: 3, gebruikers: 3, mandaten: 3, 'profiel-import': 3, demo: 3, hulp: 3, contracten: 3, 'leadgen-log': 3 };
+const LAAG = { energiemarkt: 1, projecten: 1, gemeenteplan: 2, bezoek: 2, ek: 2, logboek: 2, catalogus: 1, simulator: 3, gebruikers: 3, mandaten: 3, 'profiel-import': 3, demo: 3, hulp: 3, contracten: 3, 'leadgen-log': 3 };
 const LAAG_LABEL = { 2: _t('Adviseurs', 'Conseillers', 'Advisers'), 3: _t('Beheer', 'Gestion', 'Management'), 4: _t('Minder gebruikt', 'Moins utilisé', 'Less used') };
 function laagVan(a) { return LAAG[a.id] || (NIET_ACTIEF.has(a.id) ? 4 : 3); }
 
@@ -270,7 +271,7 @@ async function toegankelijkeApps(token, email) {
 const NIET_ACTIEF = new Set(['adviseur', 'energiekompas', 'academy', 'kamino', 'betaalplein', 'thuisladen', 'campagne']);
 
 // v1.25.0 (Johan 12-12): volgorde binnen een laag = de flow van lead tot opvolging
-const TEGEL_ORDE = { energiemarkt: 1, projecten: 2, gemeenteplan: 1, bezoek: 2, ek: 3, logboek: 4, catalogus: 5 };
+const TEGEL_ORDE = { energiemarkt: 1, projecten: 2, catalogus: 3, gemeenteplan: 1, bezoek: 2, ek: 3, logboek: 4 };   // v1.27.0: catalogus op de eerste rij, helemaal rechts
 function renderLauncher(apps) {
   const host = $('apps'); host.innerHTML = '';
   if (!apps.length) {
@@ -287,6 +288,7 @@ function renderLauncher(apps) {
     deel.forEach((a) => gesorteerd.push(a));
   });
   apps = gesorteerd;
+  const _metCat = apps.some((a) => a && a.id === 'catalogus' && laagVan(a) === 1);   // v1.27.0 (Johan 19-12): catalogus zichtbaar → Projecten één plaats naar links, Catalogus helemaal rechts
   apps.forEach((a) => {
     if (a._scheiding) {
       const sep = document.createElement('div');
@@ -302,7 +304,8 @@ function renderLauncher(apps) {
     const _tt = tegelTekst(a);   // v1.12.0: FR/EN
     t.innerHTML = `<div class="ico">${a.ico}</div><h3>${_tt.naam}</h3><p>${_tt.beschrijving}</p>`;
     if (laagVan(a) === 4) { t.style.opacity = '.6'; t.style.background = '#f7f8fa'; }
-    if (a.id === 'projecten' && laagVan(a) === 1) t.style.gridColumn = '-2 / -1';   // v1.25.0: eerste rij, helemaal rechts (boven Logboek)
+    if (a.id === 'projecten' && laagVan(a) === 1) t.style.gridColumn = _metCat ? '-3 / -2' : '-2 / -1';   // v1.25.0: eerste rij, helemaal rechts (boven Logboek) · v1.27.0: met catalogus één plaats naar links
+    if (a.id === 'catalogus' && laagVan(a) === 1) t.style.gridColumn = '-2 / -1';   // v1.27.0: catalogus helemaal rechts op de eerste rij
     host.appendChild(t);
   });
 }
