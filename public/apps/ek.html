@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
+<!-- ek.html v0.351.0 (2026-12-19, Johan): INSTALLATEUR PER DOSSIER — de tab ECS rekent met de catalogus van de partner van het dossier (STATE_PARTNER, bv. demo-installateur); zonder eigen catalogus → die van ECS-POWER. Firmagegevens (offerte, kostendetail) volgen dezelfde partner; ECS blijft standaard. -->
 <!-- ek.html v0.350.0 (2026-12-19, Johan): «💾 Bewaar» met gewijzigde invoer (sinds de laatste berekening) → de server rekent het dossier op de achtergrond door
      (prewarm, server ≥ 15.615.0), zodat het bewaarde rooster klaarstaat bij de volgende opening. Zelfde versie: «↻ Opnieuw doorrekenen» bij het rooster (enkel adviseurs) — forceert een volledige herberekening, ook als er een
      bewaard resultaat is (server ≥ 15.615.0 bewaart roosters blijvend en herrekent pas bij marktdata > 30 dagen oud; ?vers=1 slaat die cache over). -->
@@ -11970,10 +11971,14 @@ window._ekAmb=(function(){
 
   // ── v0.342.0 (Johan 19-12): PRIJS VOLGENS DE CATALOGUS EN DE METHODE VAN DE INSTALLATEUR
   //   De catalogus (inkoopprijzen, methode) komt uit de privé-bucket via de proxy (GET /api/catalogus/ecs-power, enkel met inkooprecht); niets ervan staat in deze pagina.
-  var KAT={ cat:null, idx:null, rechten:null, bezig:false, ts:0, fout:'' };
-  function katLaad(force){ if(KAT.bezig) return; if(!force && KAT.ts && Date.now()-KAT.ts<300000) return; KAT.bezig=true;
-    (async function(){ try{ var hd=(await _ekAuthHeaders())||{}; delete hd['Content-Type'];
-        var r=await fetch(API+'/api/catalogus/ecs-power?cb='+Date.now(),{ headers:hd, cache:'no-store' }), j=await r.json().catch(function(){ return {}; });
+  var KAT={ cat:null, idx:null, rechten:null, bezig:false, ts:0, fout:'', pid:null, wil:null };
+  // v0.351.0: catalogus van de installateur van het dossier (STATE_PARTNER); geen eigen catalogus of geen recht → ECS-POWER (zoals voorheen)
+  function katWil(){ try{ var p=(typeof STATE_PARTNER!=='undefined'&&STATE_PARTNER)?String(STATE_PARTNER):''; return /^[a-z0-9][a-z0-9_-]{1,60}$/.test(p)?p:'ecs-power'; }catch(e){ return 'ecs-power'; } }
+  function katLaad(force){ if(KAT.bezig) return; var wil=katWil(); if(!force && KAT.ts && Date.now()-KAT.ts<300000 && KAT.wil===wil) return; KAT.bezig=true; KAT.wil=wil;
+    (async function(){ try{ var hd=(await _ekAuthHeaders())||{}; delete hd['Content-Type']; var pid=wil;
+        var r=await fetch(API+'/api/catalogus/'+encodeURIComponent(pid)+'?cb='+Date.now(),{ headers:hd, cache:'no-store' }), j=await r.json().catch(function(){ return {}; });
+        if(pid!=='ecs-power' && !(r.ok && j.ok && j.catalogus && j.catalogus.methode && j.rechten && j.rechten.inkoop)){ pid='ecs-power'; r=await fetch(API+'/api/catalogus/ecs-power?cb='+Date.now(),{ headers:hd, cache:'no-store' }); j=await r.json().catch(function(){ return {}; }); }
+        KAT.pid=pid;
         if(r.ok && j.ok && j.catalogus && j.catalogus.methode && j.rechten && j.rechten.inkoop){ KAT.cat=j.catalogus; KAT.idx={}; (j.catalogus.items||[]).forEach(function(x){ if(x&&x.id) KAT.idx[x.id]=x; }); KAT.rechten=j.rechten; KAT.fout=''; }
         else { KAT.cat=null; KAT.idx=null; KAT.fout=(j&&j.error)||(r.ok?'geen inkooprecht op de catalogus':'HTTP '+r.status); } }
       catch(e){ KAT.fout=String(e.message||e); }
@@ -12315,7 +12320,20 @@ window._ekAmb=(function(){
     else { s.var_off=''; bewaar(s); }
     var k=el('sec-ecs'); if(k) k._sig=''; render(); }
   // ── v0.261.0: OFFERTE ZOALS ECS — opgebouwd uit EC (combinatie, kerncijfers, keuzes ECS) + de EME-offerte zoals ontvangen in EC
-  var ECS_FIRMA={ naam:'ECS-POWER', bv:'Eurocontractor bv', adres:'Oudstrijderslaan 61 A', gemeente:'B-8860 Lendelede', tel:'+32 (0)51 66 03 99', mail:'info@ecs-power.be', web:'www.ecs-power.be', btw:'BE 0787 148 169', contact:'Jan De Poorter', contactTel:'+32 499 64 21 00', contactMail:'jan.de.poorter@ecs-power.be' };
+  var _F_ECS={ naam:'ECS-POWER', bv:'Eurocontractor bv', adres:'Oudstrijderslaan 61 A', gemeente:'B-8860 Lendelede', tel:'+32 (0)51 66 03 99', mail:'info@ecs-power.be', web:'www.ecs-power.be', btw:'BE 0787 148 169', contact:'Jan De Poorter', contactTel:'+32 499 64 21 00', contactMail:'jan.de.poorter@ecs-power.be' };
+  // v0.351.0: firmagegevens volgen de installateur van het dossier (catalogus KAT.pid); ECS-POWER blijft standaard
+  var _F_DEMO={ naam:'Demo Installateur', bv:'Demo Installateur bv', adres:'Voorbeeldstraat 1', gemeente:'B-8800 Roeselare', tel:'+32 (0)51 00 00 00', mail:'demo@energie-compas.eu', web:'www.energie-compas.eu', btw:'BE 0000.000.000', contact:'Demo Adviseur', functie:'Zaakvoerder', contactTel:'+32 (0)470 00 00 00', contactMail:'demo@energie-compas.eu' };
+  function firmaPid(){ return KAT.pid||'ecs-power'; }
+  function firmaECS(){ return firmaPid()==='ecs-power'; }
+  function firma(){ var p=firmaPid(); if(p==='ecs-power') return _F_ECS;
+    var F=Object.assign({ naam:'', bv:'', adres:'', gemeente:'', tel:'', mail:'', web:'', btw:'', contact:'', functie:'', contactTel:'', contactMail:'' }, p==='demo-installateur'?_F_DEMO:{});
+    try{ var r=(_PARTNERS_CAT||[]).filter(function(x){ return x&&x.id===p; })[0], kp=KAT.cat&&KAT.cat.partner;
+      if(r){ if(r.naam){ F.bv=r.naam; if(!F.naam) F.naam=String(r.naam).replace(/\s+(bv|nv|bvba|cv|vof)$/i,''); }
+        if(r.adres&&typeof r.adres==='object'){ if(r.adres.straat) F.adres=r.adres.straat; if(r.adres.postcode||r.adres.gemeente) F.gemeente='B-'+[r.adres.postcode,r.adres.gemeente].filter(Boolean).join(' '); }
+        if(r.contact&&typeof r.contact==='object'){ if(r.contact.mail){ F.mail=r.contact.mail; F.contactMail=F.contactMail||r.contact.mail; } if(r.contact.tel) F.tel=r.contact.tel; }
+        if(r.btw) F.btw=r.btw; }
+      else if(kp&&kp.naam&&!F.naam){ F.naam=kp.naam; F.bv=kp.naam; } }catch(e){}
+    if(!F.naam) F.naam=F.bv||p; return F; }
   var EME_VOORBEELD={ demasure:{ eme_nr:'Q26DR0083', eme_cfg:'SIVACON-S4-M-1600ZD-VM-5FD-MRA4-2232-00000-35KA-FLUVIUS-eCON+EMS-TC5 (896 kVA)', eme_eur:'46922.54', eme_lt:'10 weken' } };
   // v0.270.0: de oude batNaam(s)/batBlok(s) hier overschreven de catalogus (altijd «CIS 240») — weg
   function offerteHTML(s, c, d, o, P){
@@ -12364,11 +12382,11 @@ window._ekAmb=(function(){
       '.pb{page-break-before:always}@media print{.knoppen{display:none}.blad{padding:0}}';
     var h='<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>Offerte '+E(nr)+' — '+E(d.klant||'')+'</title><style>'+css+'</style></head><body>'+
       '<div class="knoppen"><button onclick="window.print()">🖨 Afdrukken / PDF</button></div><div class="blad">'+
-      '<div class="kop"><div class="logo">'+ECS_FIRMA.naam+'<small>'+ECS_FIRMA.bv+' · '+ECS_FIRMA.adres+' · '+ECS_FIRMA.gemeente+'</small></div><div class="noot" style="text-align:right">Tel '+ECS_FIRMA.tel+'<br>'+ECS_FIRMA.mail+'<br>'+ECS_FIRMA.web+'<br>BTW '+ECS_FIRMA.btw+'</div></div>'+
+      '<div class="kop"><div class="logo">'+firma().naam+'<small>'+firma().bv+' · '+firma().adres+' · '+firma().gemeente+'</small></div><div class="noot" style="text-align:right">Tel '+firma().tel+'<br>'+firma().mail+'<br>'+firma().web+'<br>BTW '+firma().btw+'</div></div>'+
       '<h1>Offerte: '+(c.pv?'fotovoltaïsche installatie met ':'')+'batterijopslagsysteem, energiebeheersysteem (EMS)'+(c.dc||c.ac?' en laadinfrastructuur':'')+'</h1>'+
       '<p class="concept">CONCEPT — opgemaakt door Energie-Compas, na te kijken en vast te leggen door ECS.</p>'+
       '<table class="meta"><tr><td><b>Datum</b></td><td>'+dt(nu)+'</td><td><b>Offertenummer</b></td><td>'+E(nr)+'</td></tr><tr><td><b>Vervaldatum</b></td><td>'+dt(vd)+'</td><td><b>Dossier</b></td><td>'+E(code||'—')+'</td></tr></table>'+
-      '<table class="meta" style="margin-top:8px"><tr><td style="width:50%"><b>Offerte bestemd voor</b><br>'+E(d.klant||'')+(adres?'<br>'+E(adres):'')+(tel?'<br>'+E(tel):'')+(mail?'<br>'+E(mail):'')+'</td><td><b>Uw contactpersoon</b><br>'+ECS_FIRMA.contact+'<br>'+ECS_FIRMA.contactTel+'<br>'+ECS_FIRMA.contactMail+'</td></tr></table>'+
+      '<table class="meta" style="margin-top:8px"><tr><td style="width:50%"><b>Offerte bestemd voor</b><br>'+E(d.klant||'')+(adres?'<br>'+E(adres):'')+(tel?'<br>'+E(tel):'')+(mail?'<br>'+E(mail):'')+'</td><td><b>Uw contactpersoon</b><br>'+firma().contact+'<br>'+firma().contactTel+'<br>'+firma().contactMail+'</td></tr></table>'+
       '<h2>1. Context en doelstellingen van het project</h2><p>De onderneming beschikt momenteel over '+(d.bestpv?'een fotovoltaïsche installatie van '+f0(d.bestpv)+' kWp, ':'')+'een elektriciteitsaansluiting van '+f0(d.toegang)+' kVA'+(d.ms&&d.cabine?' en een transformatorcabine van '+f0(d.cabine)+' kVA':'')+'.'+(afn?' Met een jaarlijkse netafname van ongeveer '+f0(afn)+' MWh'+(inj?' en een netinjectie van '+f0(inj)+' MWh':'')+' beschikt de site over een interessant potentieel voor energieoptimalisatie.':'')+' De energiestudie van Energie-Compas heeft dit potentieel in kaart gebracht op basis van het werkelijke energieprofiel van uw onderneming.</p>'+
       '<p>Het project heeft tot doel uw energiekosten structureel te verlagen, het eigenverbruik van uw zonne-energie te verhogen, vermogenspieken en netkosten te beheersen en de opportuniteiten van de dynamische elektriciteitsmarkten te benutten'+(c.dc||c.ac?', en tegelijk uw laadinfrastructuur voor elektrische voertuigen uit te bouwen':'')+', met behoud van de bestaande aansluitcapaciteit.</p>'+
       '<h2>2. Een oplossing gedimensioneerd op basis van uw werkelijke energieprofiel</h2><p>De dimensionering is gebaseerd op een simulatie over een volledig jaar in kwartierwaarden (35.040 intervallen), met de marktprijzen van de afgelopen twaalf maanden. De voor dit project geselecteerde configuratie is als volgt:</p>'+
@@ -12386,10 +12404,10 @@ window._ekAmb=(function(){
       '<tr class="tot"><td>Totaal excl. btw</td><td class="r">'+eurD(vk)+'</td></tr><tr><td>BTW 0 %</td><td class="r">'+eurD(0)+'</td></tr><tr class="tot"><td>Totaal incl. btw</td><td class="r">'+eurD(vk)+'</td></tr></table>'+
       '<p><b>Betalingsvoorwaarden:</b> 30 % bij akkoord op de offerte · 60 % in functie van de vooruitgang der werken · 10 % na ingebruikname.</p>'+
       '<h2>Werkwijze en startprincipe</h2><ul><li>Detailengineering (ca. 2 weken) na ondertekening: stabiliteitsstudie (aparte offerte), finale lay-out, eendraadschema DC en AC ter goedkeuring van de netbeheerder.</li><li>Aankoopfase (ca. 3 weken)'+(o.nob&&s.eme_lt?'; levertermijn netontkoppelbord '+E(s.eme_lt):'')+'.</li><li>Bouwfase (ca. 5 weken): VGP en kick-off met alle betrokken partijen, uitvoering conform AREI.</li><li>Opstartfase (ca. 2 weken): AREI-keuring, netkoppeling met de netbeheerder, oplevering en final acceptance test.</li></ul><p>Totale doorlooptijd project: ca. 12 weken.</p>'+
-      '<p class="noot">Op deze offerte zijn de bijzondere voorwaarden voor de verkoop van fotovoltaïsche installaties en batterijopslagsystemen en de algemene verkoopsvoorwaarden van '+ECS_FIRMA.bv+' van toepassing ('+ECS_FIRMA.web+').</p>'+
-      '<table class="meta" style="margin-top:20px"><tr><td style="width:50%">Voor akkoord:<br><br>Datum: '+dt(nu)+'<br>'+ECS_FIRMA.contact+'</td><td>Voor akkoord:<br><br>Datum:<br>'+E(d.klant||'')+'</td></tr></table>'+
+      '<p class="noot">Op deze offerte zijn de bijzondere voorwaarden voor de verkoop van fotovoltaïsche installaties en batterijopslagsystemen en de algemene verkoopsvoorwaarden van '+firma().bv+' van toepassing ('+firma().web+').</p>'+
+      '<table class="meta" style="margin-top:20px"><tr><td style="width:50%">Voor akkoord:<br><br>Datum: '+dt(nu)+'<br>'+firma().contact+'</td><td>Voor akkoord:<br><br>Datum:<br>'+E(d.klant||'')+'</td></tr></table>'+
       (o.nob?'<h2 class="pb">Bijlage — technische beschrijving netontkoppelbord (EME)</h2><table><tr><td style="width:170px">Offerte EME</td><td>'+E(s.eme_nr||'nog te ontvangen')+'</td></tr><tr><td>Configuratie</td><td>'+E(s.eme_cfg||o.soort)+'</td></tr><tr><td>Vermogen achter het bord</td><td>'+f1(o.som)+' kVA</td></tr><tr><td>Relais / meting</td><td>'+E(o.soort.indexOf('eCON')>=0?'SEG-MRA4: netontkoppeling, injectiebeperking en energiemeting op de aankomst':'gecertificeerd ontkoppelrelais volgens C10/11')+'</td></tr><tr><td>EMS-koppeling</td><td>Modbus TCP naar '+o.ems+'</td></tr><tr><td>Telecontrole</td><td>'+(o.tc5?'TC5 voorzien (IEC 60870-5-104)':'niet voorzien; uitbreidbaar')+'</td></tr><tr><td>Weigerschakelaar</td><td>in het bord</td></tr>'+(s.eme_lt?'<tr><td>Levertermijn</td><td>'+E(s.eme_lt)+'</td></tr>':'')+'</table>':'')+
-      '<div class="voet">'+ECS_FIRMA.bv+' · '+ECS_FIRMA.adres+' · '+ECS_FIRMA.gemeente+' · '+ECS_FIRMA.tel+' · '+ECS_FIRMA.mail+' · '+ECS_FIRMA.web+'</div></div></body></html>';
+      '<div class="voet">'+firma().bv+' · '+firma().adres+' · '+firma().gemeente+' · '+firma().tel+' · '+firma().mail+' · '+firma().web+'</div></div></body></html>';
     return h;
   }
   // ── v0.262.0: OFFERTE IN DE NIEUWE TEMPLATE (/apps/ecs-offerte.html) — context (landbouw / kantoor / industrie) kiest de beelden
@@ -12440,8 +12458,8 @@ window._ekAmb=(function(){
       '.knop{position:fixed;top:10px;right:10px;font:600 12px Poppins,Arial;padding:8px 14px;border-radius:20px;border:0;background:#08425F;color:#fff;cursor:pointer}';
     var h='<!doctype html><html lang="'+_TA+'"><head><meta charset="utf-8"><title>Kostendetail — '+esc(klantG(s).naam||'')+'</title><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet"><style>'+css+'</style></head><body>'+
       '<button class="knop" onclick="window.print()">🖨 Afdrukken / PDF</button><div class="blad">'+
-      '<div class="kop"><img src="'+location.origin+'/ec-img/ecs/logo-ecs-power.png" alt="ECS-POWER"><div class="r"><b>Kostendetail</b>'+((window._ekScenNaam&&window._ekScenNaam())?'<br><b style="color:#B45309">'+esc(window._ekScenNaam())+'</b>':'')+'<br>'+esc(code||'')+' · '+nu.toLocaleDateString('nl-BE')+'</div></div>'+
-      '<span class="intern">Intern document ECS-POWER — niet voor de klant</span><h1>Kostendetail voor de verkoopprijs</h1>'+
+      '<div class="kop">'+(firmaECS()?'<img src="'+location.origin+'/ec-img/ecs/logo-ecs-power.png" alt="ECS-POWER">':'<b style="font:700 20px Poppins,Arial;color:#08425F">'+esc(firma().naam)+'</b>')+'<div class="r"><b>Kostendetail</b>'+((window._ekScenNaam&&window._ekScenNaam())?'<br><b style="color:#B45309">'+esc(window._ekScenNaam())+'</b>':'')+'<br>'+esc(code||'')+' · '+nu.toLocaleDateString('nl-BE')+'</div></div>'+
+      '<span class="intern">Intern document '+esc(firma().naam)+' — niet voor de klant</span><h1>Kostendetail voor de verkoopprijs</h1>'+
       '<div class="meta"><span>Klant</span><b>'+esc(klantG(s).naam||'—')+'</b><span>Dossier</span><span style="color:#26323F">'+esc(code||'—')+(s.off_nr?' · '+esc(s.off_nr):'')+'</span><span>Installatie</span><span style="color:#26323F">'+cfg.map(esc).join(' · ')+'</span></div>'+
       '<div class="kpi"><div class="n">Verkoopprijs nu<b>'+(vk?eur(vk):'—')+'</b></div><div>Raming ontwerplogica<b>'+eur(P.tot)+'</b></div><div>Gekende kostprijs<b>'+eur(kost)+'</b></div><div>Raming zonder kostprijs<b>'+eur(zonder)+'</b></div><div>Kostbasis (indicatief)<b>'+eur(basis)+'</b></div></div>'+
       '<table class="det"><colgroup><col style="width:5mm"><col><col style="width:12mm"><col style="width:16mm"><col style="width:19mm"><col style="width:18mm"><col style="width:16mm"><col style="width:22mm"></colgroup><thead><tr><th>#</th><th>Post</th><th class="r">Aantal</th><th class="r">Eenheidsprijs</th><th class="r">Raming (verkoop)</th><th class="r">Kostprijs</th><th class="r">Marge op kost</th><th>Uw verkoopprijs</th></tr></thead><tbody>'+rows+
@@ -12521,7 +12539,7 @@ window._ekAmb=(function(){
     if(o.nob) comp.push(o.lsKast?'nob_ls':'nob_eme'); if(o.ems!=='Solis') comp.push(o.ems==='Voltmasters'?'ems_voltmasters':'ems_eniris');   // v0.334.0: Solis = geen apart EMS if(c.dc) comp.push(dcM(s).lib); if(c.ac) comp.push('laad_ac22');
     var nCfg=null; try{ var H=window.HM; if(H&&H.rows&&H.cols&&typeof _cellAt==='function'){ var nC=0; H.rows.forEach(function(ry){ H.cols.forEach(function(cx){ if(_cellAt(H,ry,cx)) nC++; }); }); nCfg=nC||null; } if(!nCfg && H&&H.realRows&&H.realCols) nCfg=H.realRows.length*H.realCols.length; }catch(e){}   // v0.302.0: zelfde telling als de A4 (doorgerekende cellen)
     var proj=(c.plan==='project'&&c.bespProj!=null);
-    return { v:1, scenario:(window._ekScenNaam?window._ekScenNaam():''), lang:offT(s), profiel:(d.profiel?'gemeten':'slp'), nr:nr, datum:iso(nu), geldig:iso(vd), dossier:code, ctx:(s.ctx||ctxAuto(d)), concept:!s.vast,
+    return { v:1, partner:firmaPid(), firma:(firmaECS()?null:firma()), scenario:(window._ekScenNaam?window._ekScenNaam():''), lang:offT(s), profiel:(d.profiel?'gemeten':'slp'), nr:nr, datum:iso(nu), geldig:iso(vd), dossier:code, ctx:(s.ctx||ctxAuto(d)), concept:!s.vast,
       klant:(function(){ var g=klantG(s); return { naam:g.naam, kbo:g.kbo, contact:g.contact, adres:adres, mail:g.mail||mail, tel:g.tel||tel }; })(),   // v0.348.0: één bron (dossier)
       situatie:{ bestvar:(d.bestpv>0?s.bestvar:''), bestpv:d.bestpv||0, toegang:d.toegang||0, cabine:d.cabine||0, ms:!!d.ms, afname:afn, injectie:inj },
       config:{ pvNieuw:o.pvO, pvTot:pvTot, panelen:{ n:pan, wp:o.pn.p.wp, naam:o.pn.p.naam }, bkwh:(nb?Math.round(nb*batBlok(s,c.bkwh)):c.bkwh), bkw:(nb&&batM(s,c.bkwh).pcsKw?nb*batM(s,c.bkwh).pcsKw:c.bkw), nob:(o.nob?{ soort:o.soort, som:o.som, tc5:!!o.tc5, ls:!!o.lsKast, kva:o.kastKva||null }:null), ems:o.ems, dc:c.dc||0, ac:c.ac||0, omv:omv, batt:(nb?nb+' × '+bNaam:'') },
