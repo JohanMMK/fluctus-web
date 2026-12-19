@@ -1,3 +1,4 @@
+// mijnec.js v1.28.0 — 2026-12-19 — tegel «💡 Kennisbank» (/apps/hulpassistent.html) in de laag Adviseurs: hoe alles werkt van bezoek tot getekende offerte + de hulpassistent; zichtbaar voor wie Energie-Compas, Energie-Bezoek, de Lead Generator of de catalogus heeft (managers altijd).
 // mijnec.js v1.27.0 — 2026-12-19 — tegel Catalogus naar de eerste rij helemaal rechts (laag 1); Projecten schuift dan één plaats naar links. Zonder catalogus ongewijzigd.
 // mijnec.js v1.26.0 — 2026-12-19 — tegel «📚 Catalogus» (/apps/catalogus.html) in de laag Adviseurs: enkel managers en gebruikers van een partner waarvan de catalogus op «zichtbaar» staat (server ≥ 15.613.0 beslist); elke gebruiker ziet enkel de catalogus van zijn eigen bedrijf.
 // mijnec.js v1.25.0 — 2026-12-12 — volgorde: Adviseurs = Lead Generator, Energie-Bezoek, Energie-Compas, Logboek; Projecten op de eerste rij helemaal rechts (boven Logboek).
@@ -54,6 +55,7 @@ const APP_CATALOG = [
   { id: 'gemeenteplan', naam: 'Lead Generator',     ico: '🎯', beschrijving: 'Kies een gemeente → kaart met bedrijfsparkings en middenspanningscabines om nieuwe leads te vinden.', url: '/apps/gemeenteplan.html' },
   { id: 'bezoek',       naam: 'Energie-Bezoek',   ico: '📱', beschrijving: 'De app voor op bezoek, op je gsm: locatie, dak en zonnepanelen, gesprek en opvolging. Zet hem op je beginscherm.', url: '/bezoek', gatedBy: 'gemeenteplan' },   // v1.24.0 (Johan 12-12)
   { id: 'catalogus',    naam: 'Catalogus',        ico: '📚', beschrijving: 'De producten van uw bedrijf: prijzen, datasheets, belangrijkste prestaties en garanties (standaard en uitbreidingen).', url: '/apps/catalogus.html' },   // v1.26.0 (Johan 19-12): enkel zichtbaar voor partners met een vrijgegeven catalogus
+  { id: 'kennisbank',   naam: 'Kennisbank',       ico: '💡', beschrijving: 'Hoe werkt het? Alle stappen van bezoek tot getekende offerte, met schermbeelden — en de hulpassistent die je vragen meteen beantwoordt.', url: '/apps/hulpassistent.html', gatedByAny: ['ek', 'bezoek', 'gemeenteplan', 'catalogus'] },   // v1.28.0 (Johan 19-12)
   { id: 'logboek',      naam: 'Logboek',          ico: '📒', beschrijving: 'Alle acties van je collega\'s: wat gedaan is, wat gepland staat (afspraken) en de hulpvragen — als lijst of kalender, met filter per persoon.', url: '/apps/logboek.html' },   // v1.23.0 (Johan 11-12)
   { id: 'kamino',       naam: 'Kamino',           ico: '🧭', beschrijving: '4 vragen → antwoord + rapport. Je pad naar maximale elektrificatie.', url: '/apps/kamino.html' },
   { id: 'simulator',    naam: 'Simulator',        ico: '⚡', beschrijving: 'Factuur → ontwerp → offerte + rapport.', url: '/apps/simulator.html', managerOnly: true },   // v1.11.0: beheer (David + Johan)
@@ -84,6 +86,7 @@ const TEGEL_TR = {
   academy:       { fr: ['Academy', 'Formation, modules et certificats.'], en: ['Academy', 'Training, modules and certificates.'] },
   energiemarkt:  { fr: ['Marché de l’énergie', 'Données de marché (spot et déséquilibre) — met à jour les données de simulation.'], en: ['Energy market', 'Market data (spot and imbalance) — updates the simulation data.'] },
   bezoek:        { fr: ['Visite énergie', 'L’application pour les visites, sur votre smartphone : emplacement, toit et panneaux solaires, entretien et suivi. Ajoutez-la à votre écran d’accueil.'], en: ['Energy Visit', 'The app for site visits, on your phone: location, roof and solar panels, conversation and follow-up. Add it to your home screen.'] },
+  kennisbank:    { fr: ['Base de connaissances', 'Comment ça marche ? Toutes les étapes de la visite au devis signé, avec captures d’écran — et l’assistant qui répond à vos questions.'], en: ['Knowledge base', 'How does it work? Every step from visit to signed quote, with screenshots — and the assistant that answers your questions.'] },
   catalogus:     { fr: ['Catalogue', 'Les produits de votre entreprise : prix, fiches techniques, performances principales et garanties (standard et extensions).'], en: ['Catalogue', 'Your company’s products: prices, datasheets, key performance data and warranties (standard and extensions).'] },
   logboek:       { fr: ['Journal', 'Toutes les actions de vos collègues : ce qui est fait, ce qui est prévu (rendez-vous) et les demandes d’aide — en liste ou en calendrier, filtrable par personne.'], en: ['Logbook', 'All actions of your colleagues: done, planned (appointments) and help requests — as a list or calendar, filterable by person.'] },
   gemeenteplan:  { fr: ['Lead Generator', 'Choisissez une commune → carte des parkings d’entreprise et des cabines moyenne tension pour trouver de nouveaux leads.'], en: ['Lead Generator', 'Choose a municipality → map of company car parks and medium-voltage substations to find new leads.'] },
@@ -113,7 +116,7 @@ function tegelTekst(a) { const L = _FR ? 'fr' : (_EN ? 'en' : null), x = L && TE
 //   laag 2 = erkende adviseurs (profiel in Gebruikers / contract-domein) + managers: Lead Generator, Energie-Compas;
 //   laag 3 = beheer, enkel managers (David + Johan): Simulator, Gebruikers, Mandaten, Profiel-import, Demo, Hulpvragen,
 //            Lead Generator — opvolging (+ Contracten enkel oekene). Daaronder ongewijzigd: «Minder gebruikt».
-const LAAG = { energiemarkt: 1, projecten: 1, gemeenteplan: 2, bezoek: 2, ek: 2, logboek: 2, catalogus: 1, simulator: 3, gebruikers: 3, mandaten: 3, 'profiel-import': 3, demo: 3, hulp: 3, contracten: 3, 'leadgen-log': 3 };
+const LAAG = { energiemarkt: 1, projecten: 1, gemeenteplan: 2, bezoek: 2, ek: 2, logboek: 2, kennisbank: 2, catalogus: 1, simulator: 3, gebruikers: 3, mandaten: 3, 'profiel-import': 3, demo: 3, hulp: 3, contracten: 3, 'leadgen-log': 3 };
 const LAAG_LABEL = { 2: _t('Adviseurs', 'Conseillers', 'Advisers'), 3: _t('Beheer', 'Gestion', 'Management'), 4: _t('Minder gebruikt', 'Moins utilisé', 'Less used') };
 function laagVan(a) { return LAAG[a.id] || (NIET_ACTIEF.has(a.id) ? 4 : 3); }
 
@@ -216,7 +219,7 @@ async function hulpTeller(token) {
 
 async function toegankelijkeApps(token, email) {
   const base = CFG.fluctusProxyUrl || '';
-  const echte = APP_CATALOG.filter((a) => !a.altijd && !a.managerOnly && !a.oekeneOnly && !a.alleenVoor);   // v1.8.0: ook gatedBy-tegels apart checken
+  const echte = APP_CATALOG.filter((a) => !a.altijd && !a.managerOnly && !a.oekeneOnly && !a.alleenVoor && !a.gatedByAny);   // v1.28.0: gatedByAny-tegels volgen andere apps   // v1.8.0: ook gatedBy-tegels apart checken
   const verleend = new Set();
   let role = 'seller', isAdv = false, isMgr = false;   // v1.11.0: adviseur/manager-vlag uit de bulk-respons (proxy ≥ 15.316.0)
   // v1.9.0: één bulk-request (proxy ≥ 15.306.0); lukt dat niet → de oude check per tegel.
@@ -257,6 +260,7 @@ async function toegankelijkeApps(token, email) {
     const laag = laagVan(a);   // v1.11.0
     if (MGR_ENKEL.has(a.id)) return role === 'manager' || isMgr;   /* v1.15.0 (Johan 20-10) */
     if (laag === 1) return isMgr || verleend.has(a.id);          // iedereen die inlogt (v1.12.0: tenzij in Gebruikers uitgezet — server beslist)
+    if (a.gatedByAny) return isMgr || a.gatedByAny.some((g) => verleend.has(g));   // v1.28.0 (Johan 19-12): Kennisbank — wie één van die apps heeft
     if (laag === 2) return isMgr || verleend.has(a.id) || !!(a.gatedBy && verleend.has(a.gatedBy));   // erkende adviseurs (rol-standaard) of toegekend, tenzij uitgezet · v1.24.0: Energie-Bezoek volgt de Lead Generator
     if (laag === 3) return isMgr;                                 // beheer: enkel managers
     if (a.altijd) return true;
@@ -271,7 +275,7 @@ async function toegankelijkeApps(token, email) {
 const NIET_ACTIEF = new Set(['adviseur', 'energiekompas', 'academy', 'kamino', 'betaalplein', 'thuisladen', 'campagne']);
 
 // v1.25.0 (Johan 12-12): volgorde binnen een laag = de flow van lead tot opvolging
-const TEGEL_ORDE = { energiemarkt: 1, projecten: 2, catalogus: 3, gemeenteplan: 1, bezoek: 2, ek: 3, logboek: 4 };   // v1.27.0: catalogus op de eerste rij, helemaal rechts
+const TEGEL_ORDE = { energiemarkt: 1, projecten: 2, catalogus: 3, gemeenteplan: 1, bezoek: 2, ek: 3, logboek: 4, kennisbank: 5 };   // v1.27.0: catalogus op de eerste rij, helemaal rechts
 function renderLauncher(apps) {
   const host = $('apps'); host.innerHTML = '';
   if (!apps.length) {
