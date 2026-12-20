@@ -1,3 +1,4 @@
+// mijnec.js v1.29.1 — 2026-12-20 — ec-assistent.js 1.2.0 (melding vermeldt «🖱 Wat is dit?»).
 // mijnec.js v1.29.0 — 2026-12-19 — melding «💡 De hulplijn is er» bij de eerste 3 aanmeldingen (wie de tegel Kennisbank heeft; /apps/ec-assistent.js 1.1.0).
 // mijnec.js v1.28.0 — 2026-12-19 — tegel «💡 Kennisbank» (/apps/hulpassistent.html) in de laag Adviseurs: hoe alles werkt van bezoek tot getekende offerte + de hulpassistent; zichtbaar voor wie Energie-Compas, Energie-Bezoek, de Lead Generator of de catalogus heeft (managers altijd).
 // mijnec.js v1.27.0 — 2026-12-19 — tegel Catalogus naar de eerste rij helemaal rechts (laag 1); Projecten schuift dan één plaats naar links. Zonder catalogus ongewijzigd.
@@ -397,7 +398,7 @@ function hulplijnIntro(apps) {
   _hulpIntro = true;
   const go = () => { try { window.ECAssistent.intro({ waar: 'portal', kbUrl: '/apps/hulpassistent.html' }); } catch (e) { /* stil */ } };
   if (window.ECAssistent) return go();
-  const s = document.createElement('script'); s.src = '/apps/ec-assistent.js?v=1.1.0'; s.onload = go; document.head.appendChild(s);
+  const s = document.createElement('script'); s.src = '/apps/ec-assistent.js?v=1.2.0'; s.onload = go; document.head.appendChild(s);
 }
 
 window.addEventListener('DOMContentLoaded', async () => {
