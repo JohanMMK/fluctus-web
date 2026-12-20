@@ -1,4 +1,7 @@
-/* ec-assistent.js v1.1.0 (2026-12-19, Johan): + ECAssistent.modal(opt) (zelfde vraagvak in een venster, met link naar de kennisbank) en
+/* ec-assistent.js v1.2.0 (2026-12-20, Johan): «🖱 WAT IS DIT?» — ECAssistent.watIsDit(opt): de cursor wordt een vraagteken; klik op eender welk
+   onderdeel (knop, veld, kaart, titel, cijfer) → de klik wordt NIET uitgevoerd, maar de assistent legt uit wat het is en wat je ermee doet
+   (zelfde /api/kb/vraag, met de tekst van het onderdeel en de sectie als context). Blijft aan tot Esc of «Stoppen». Knop in elk hulpvenster.
+   ec-assistent.js v1.1.0 (2026-12-19, Johan): + ECAssistent.modal(opt) (zelfde vraagvak in een venster, met link naar de kennisbank) en
    ECAssistent.intro({waar}) — melding «Nieuw: de hulplijn» bij de eerste 3 aanmeldingen na de lancering (per gebruiker, geteld op
    last_sign_in_at van de Supabase-sessie in deze browser; «Niet meer tonen» stopt meteen). Enkel aangemelde gebruikers, nooit klanten.
    ec-assistent.js v1.0.0 (2026-12-19, Johan): HULPASSISTENT — vraagvak dat antwoordt uit de kennisbank (server ≥ 15.623.0,
@@ -65,12 +68,14 @@
     o.innerHTML = '<div role="dialog" aria-modal="true" aria-label="' + L[0] + '" style="background:#fff;border-radius:16px;max-width:680px;width:100%;box-shadow:0 18px 50px rgba(0,0,0,.25);padding:14px 16px 16px;font:14.5px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1A1F2B">' +
       '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><b style="flex:1;color:#1F3864;font-size:18px">❓ ' + L[0] + (opt.context ? ' <span style="font-weight:400;font-size:13px;color:#6B7689">· ' + esc(opt.context) + '</span>' : '') + '</b>' +
       (opt.klant ? '' : '<a href="' + (opt.kbUrl || '/apps/hulpassistent.html') + (opt.app ? (/\?/.test(opt.kbUrl || '') ? '&' : '?') + 'app=' + encodeURIComponent(opt.app) : '') + '" target="_blank" rel="noopener" style="font-size:13px;color:#2a44a8;text-decoration:none">' + L[1] + '</a>') +
+      '<button type="button" class="eca-wid" title="Klik daarna op een onderdeel van het scherm" style="border:1px solid #D6E0EC;background:#F4F8FF;color:#1F3864;font-weight:700;padding:6px 10px;border-radius:9px;cursor:pointer;white-space:nowrap">🖱 Wat is dit?</button>' +
       '<button type="button" class="eca-mx" aria-label="' + L[2] + '" style="border:1px solid #D6E0EC;background:#fff;color:#1F3864;font-weight:700;padding:6px 12px;border-radius:9px;cursor:pointer">✕</button></div><div class="eca-mb"></div></div>';
     document.body.appendChild(o);
     function dicht() { o.remove(); document.removeEventListener('keydown', esc2); }
     function esc2(e) { if (e.key === 'Escape') dicht(); }
     o.addEventListener('click', function (e) { if (e.target === o) dicht(); }); o.querySelector('.eca-mx').onclick = dicht; document.addEventListener('keydown', esc2);
     var team = opt.onTeam ? function (v) { dicht(); opt.onTeam(v); } : null;
+    o.querySelector('.eca-wid').onclick = function () { dicht(); watIsDit(opt); };
     var b = box(o.querySelector('.eca-mb'), Object.assign({}, opt, { onTeam: team }));
     try { o.querySelector('.eca-in').focus(); } catch (e) {}
     if (opt.vraag) b.vraag(opt.vraag);
@@ -102,6 +107,7 @@
       li('❓', '«❓ Hulp» in Energie-Compas', 'In de tabbalk van elk dossier, en bovenaan in «💬 Hulpvraag».') +
       li('📱', '❓ rechtsboven in Energie-Bezoek', 'Ook op je gsm, tijdens het bezoek.') +
       li('💡', 'Tegel «Kennisbank» in Mijn portal', 'Alle stappen van bezoek tot getekende offerte, met schermbeelden.') +
+      li('🖱', '«Wat is dit?» in het hulpvenster', 'De cursor wordt een vraagteken: klik op eender welk onderdeel en je krijgt meteen uitleg.') +
       '<div style="font-weight:700;color:#1F3864;margin:12px 0 2px">Hoe gebruik je ze?</div>' +
       '<div style="color:#3A4350">Typ je vraag in gewone woorden, bv. <i>«Hoe laat ik de klant digitaal tekenen?»</i> of <i>«Hoe geef ik korting op de offerte?»</i>. Je krijgt de stappen en het pad in de app. Weet de assistent het niet, dan stel je je vraag met één klik aan het team.</div></div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:14px 20px 18px"><button type="button" class="eca-i-try" style="border:0;background:#05B050;color:#fff;font-weight:800;padding:11px 16px;border-radius:10px;cursor:pointer">🤖 Probeer het nu</button>' +
@@ -115,5 +121,86 @@
     o.addEventListener('click', function (e) { if (e.target === o) dicht(); });
     return true;
   }
-  window.ECAssistent = { box: box, modal: modal, intro: intro, versie: '1.1.0' };
+
+  // ── v1.2.0: «Wat is dit?» — klik-om-uitleg ──
+  var WID = null;
+  function tekstVan(el) {
+    if (!el) return '';
+    var t = el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('title')) || '';
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) {
+      var lb = el.id && document.querySelector('label[for="' + el.id + '"]'); lb = lb || el.closest('label');
+      t = (lb && lb.innerText) || el.getAttribute('placeholder') || t || el.name || '';
+      if (el.tagName === 'SELECT' && el.selectedOptions && el.selectedOptions[0]) t += ' (keuzelijst, nu: ' + el.selectedOptions[0].text + ')';
+    }
+    if (!t) t = el.innerText || el.textContent || '';
+    return String(t).replace(/\s+/g, ' ').trim().slice(0, 160);
+  }
+  function doelVan(x) {
+    var el = x && x.closest ? x.closest('button,a,label,input,select,textarea,summary,th,h1,h2,h3,h4,h5,[title],[aria-label],[data-t],[data-st],[data-tab],.card,.kaart,.tile,.app-tile,.kpi,.blok,.bkop,section') : null;
+    el = el || x; var t = tekstVan(el), n = 0;
+    while (el && el.parentElement && t.length < 3 && n++ < 4) { el = el.parentElement; t = tekstVan(el); }
+    return { el: el, tekst: t };
+  }
+  function sectieVan(el) {
+    var n = 0, e = el;
+    while (e && e !== document.body && n++ < 12) {
+      var h = e.querySelector && e.querySelector(':scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > .bkop, :scope > summary, :scope > legend, :scope > .titel');
+      if (h && h !== el && !h.contains(el)) { var t = (h.innerText || '').replace(/\s+/g, ' ').trim(); if (t) return t.slice(0, 80); }
+      e = e.parentElement;
+    }
+    return '';
+  }
+  function watIsDit(opt) {
+    opt = opt || {}; if (WID) return stopWid();
+    var api = (opt.api || API0).replace(/\/+$/, ''), u = !!opt.klant, kb = opt.kbUrl || '/apps/hulpassistent.html';
+    var st = document.createElement('style'); st.id = 'eca-wid-css';
+    st.textContent = 'html.eca-wid-aan, html.eca-wid-aan *{cursor:help!important}#eca-wid-hl{position:fixed;pointer-events:none;z-index:2147482990;border:2px solid #E8A33D;border-radius:8px;background:rgba(232,163,61,.10);transition:all .08s}' +
+      '#eca-wid-bar{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:2147483000;background:#1F3864;color:#fff;border-radius:999px;padding:8px 8px 8px 16px;font:600 14px/1.3 -apple-system,Segoe UI,Roboto,Arial,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.25);display:flex;gap:10px;align-items:center;max-width:calc(100vw - 24px)}' +
+      '#eca-wid-bar button{border:0;background:#fff;color:#1F3864;font-weight:800;border-radius:999px;padding:6px 12px;cursor:pointer!important}' +
+      '#eca-wid-pop{position:fixed;z-index:2147483001;background:#fff;color:#1A1F2B;border:1px solid #D6E3F5;border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.25);padding:10px 12px;width:min(420px,calc(100vw - 24px));max-height:60vh;overflow:auto;font:14px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;cursor:auto!important}' +
+      '#eca-wid-pop *{cursor:auto!important}#eca-wid-pop a,#eca-wid-pop button{cursor:pointer!important}';
+    document.head.appendChild(st); document.documentElement.classList.add('eca-wid-aan');
+    var bar = document.createElement('div'); bar.id = 'eca-wid-bar'; bar.setAttribute('data-i18n-skip', '1');
+    bar.innerHTML = '<span>❓ Klik op een onderdeel om uitleg te krijgen</span><button type="button">Stoppen</button>';
+    var hl = document.createElement('div'); hl.id = 'eca-wid-hl'; hl.style.display = 'none';
+    document.body.appendChild(hl); document.body.appendChild(bar);
+    bar.querySelector('button').onclick = function (e) { e.preventDefault(); stopWid(); };
+    function eigen(t) { return t && t.closest && t.closest('#eca-wid-bar,#eca-wid-pop'); }
+    function over(e) { if (eigen(e.target)) { hl.style.display = 'none'; return; } var d = doelVan(e.target); if (!d.el || !d.el.getBoundingClientRect) return; var r = d.el.getBoundingClientRect();
+      hl.style.display = ''; hl.style.left = (r.left - 3) + 'px'; hl.style.top = (r.top - 3) + 'px'; hl.style.width = (r.width + 6) + 'px'; hl.style.height = (r.height + 6) + 'px'; }
+    function blok(e) { if (eigen(e.target)) return; e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); }
+    function klik(e) { if (eigen(e.target)) return; blok(e); var d = doelVan(e.target); if (!d.tekst) return; vraag(d, e); }
+    function toets(e) { if (e.key === 'Escape') stopWid(); }
+    async function vraag(d, e) {
+      var p = document.getElementById('eca-wid-pop'); if (p) p.remove();
+      p = document.createElement('div'); p.id = 'eca-wid-pop'; p.setAttribute('data-i18n-skip', '1');
+      var sec = sectieVan(d.el), tk = d.tekst.length > 70 ? d.tekst.slice(0, 70) + '…' : d.tekst;
+      p.innerHTML = '<div style="display:flex;gap:8px;align-items:flex-start"><b style="flex:1;color:#1F3864">❓ «' + esc(tk) + '»</b><button type="button" class="x" style="border:0;background:none;font-size:18px;color:#6B7689">✕</button></div>' +
+        (sec ? '<div style="font-size:12px;color:#6B7689;margin-top:-2px">in «' + esc(sec) + '»</div>' : '') + '<div class="in" style="margin-top:6px;color:#6B7689">⏳ Even kijken…</div>';
+      document.body.appendChild(p);
+      var r = d.el.getBoundingClientRect(), W = p.offsetWidth, H = p.offsetHeight, x = Math.min(Math.max(12, r.left), innerWidth - W - 12), y = r.bottom + 8;
+      if (y + Math.min(H, 260) > innerHeight - 8) y = Math.max(56, r.top - Math.min(H, 260) - 8);
+      p.style.left = x + 'px'; p.style.top = y + 'px';
+      p.querySelector('.x').onclick = function () { p.remove(); };
+      try {
+        var h = {}; try { h = (opt.headers ? await opt.headers() : {}) || {}; } catch (e2) { h = {}; } h['Content-Type'] = 'application/json';
+        var q = 'Wat is «' + d.tekst + '»' + (sec ? ' (onderdeel «' + sec + '»)' : '') + ' op het scherm van ' + (opt.app || 'de app') + (document.title ? ' («' + document.title + '»)' : '') + ', en wat doe ik ermee? Leg kort uit.';
+        var rr = await fetch(api + '/api/kb/vraag', { method: 'POST', headers: h, body: JSON.stringify({ vraag: q, app: opt.app || '', klant: u, bron: 'wat-is-dit' }) });
+        var j = await rr.json().catch(function () { return {}; }); if (!rr.ok || !j.ok) throw new Error(j.error || ('status ' + rr.status));
+        var html = opmaak(j.antwoord);
+        if (j.fiches && j.fiches.length && !u) html += '<div style="margin-top:6px;font-size:12.5px;color:#5A6577">📘 ' + j.fiches.map(function (f) { return '<a href="' + kb + '#fiche=' + encodeURIComponent(f.id) + '" target="_blank" rel="noopener" style="color:#2a44a8">' + esc(f.titel) + '</a>'; }).join(' · ') + '</div>';
+        if (j.escaleren && opt.onTeam) html += '<div style="margin-top:8px"><button type="button" class="tm" style="border:1px solid #E8A33D;background:#FFF8EC;color:#8A5A00;font-weight:700;padding:6px 10px;border-radius:9px">🙋 Stel je vraag aan het team</button></div>';
+        p.querySelector('.in').outerHTML = '<div style="margin-top:6px">' + html + '</div>';
+        var tm = p.querySelector('.tm'); if (tm) tm.onclick = function () { stopWid(); try { opt.onTeam(d.tekst); } catch (e3) {} };
+      } catch (err) { var i2 = p.querySelector('.in'); if (i2) { i2.style.color = '#8a1f1f'; i2.textContent = 'Geen uitleg gevonden: ' + err.message; } }
+    }
+    var ev = ['pointerdown', 'mousedown', 'mouseup', 'pointerup', 'touchstart', 'dblclick', 'submit', 'contextmenu'];
+    ev.forEach(function (n) { document.addEventListener(n, blok, true); });
+    document.addEventListener('click', klik, true); document.addEventListener('mousemove', over, true); document.addEventListener('keydown', toets, true);
+    WID = function () { ev.forEach(function (n) { document.removeEventListener(n, blok, true); }); document.removeEventListener('click', klik, true); document.removeEventListener('mousemove', over, true); document.removeEventListener('keydown', toets, true);
+      document.documentElement.classList.remove('eca-wid-aan'); [bar, hl, st, document.getElementById('eca-wid-pop')].forEach(function (x) { if (x && x.parentNode) x.parentNode.removeChild(x); }); };
+    return true;
+  }
+  function stopWid() { if (WID) { var f = WID; WID = null; f(); } return false; }
+  window.ECAssistent = { box: box, modal: modal, intro: intro, watIsDit: watIsDit, stopWatIsDit: stopWid, versie: '1.2.0' };
 })();
