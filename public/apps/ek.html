@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
+<!-- ek.html v0.361.2 (2026-12-20, Johan): ONBALANS ALTIJD OPHALEN — de onbalans van de gekozen combinatie wordt meteen berekend (niet meer enkel met de tab Sturing open), met een waakhond (na 75 s opnieuw, max. 3 pogingen); daarna tekent de tab ECS opnieuw (basis/pro mét onbalans). -->
 <!-- ek.html v0.361.1 (2026-12-20, Johan): basis/pro — is de onbalans van de gekozen combinatie nog niet berekend, dan haalt de vergelijking ze op (zelfde bron als tab Sturing) en toont pro tot dan zonder onbalans, met melding in de studio en «nog te berekenen» in de offerte. -->
 <!-- ek.html v0.361.0 (2026-12-20, Johan, nota Recywood): BASIS EN PRO + PRIJSOPDELING — (1) R8 herzien / R13: «automatisch» sturing = Solis (basis: Classic-bord, sturing in de hybride) tenzij een trigger: klant wil onbalans (nieuw vinkje ② «Klant wil onbalans»), injectiebeperking, ≥ 2 laadpunten, ≥ 250 kVA → Voltmasters + eCON+2.0 (pro); vastgelegde of getekende offertes houden de oude keuze; (2) R16: bestaande PV standaard variant A (bestaand bord in cascade achter het nieuwe); (3) offertedata: prijsGroep (verkoopprijs per groep + kengetal €/kWp, €/kWh, €/kVA — geen kost of marge) en varianten (basis en pro naast elkaar: prijs, besparing day-ahead, onbalans indicatief, licentie, eenvoudige terugverdientijd; ≥ 250 kVA enkel pro met reden), geldigheid 30 dagen, lijn «Indienststelling, eindtest, aanmelding netbeheerder en as-builtdossier», niet-inbegrepen «Betonsokkel of fundering batterij» tenzij als extra kost opgenomen; back-up inbegrepen niet meer dubbel bij de catalogusprijs; (4) studio: prijstoets markt (C2: PV € 520/kWp, batterijsysteem € 291/kWh), waarschuwing R23 (PV op de hybride), basis vs pro in het prijsvak, werfposten (sokkel met grondwerk, kabelladder, muurdoorvoer, plaatsbeschrijving) en onderhoudscontract als optie. -->
 <!-- ek.html v0.360.0 (2026-12-20, Johan): BASISBEREKENING = DAY-AHEAD — tab Sturing zegt niet meer «day-ahead en intraday» (de simulatie rekent enkel met de day-ahead-prijzen per kwartier); de onbalans is een indicatie van de upside voor wie daarop wil sturen. -->
@@ -3823,7 +3824,7 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
     // v0.192.0: ook een offerte-cel — met de invoer van de offerte (vroeger: onbalans en besparing van het advies → A4 ≠ offerterapport)
     if(!(pv>0||kwh>0)) return Promise.resolve(null); if(m[k] && m[k].extra!=null && _ekRapBesp(a)) return Promise.resolve(m[k]);
     if(_ekOnbProm[k]) return _ekOnbProm[k];
-    var P=window._RAP_PAYLOAD, _Psig=''; try{ _Psig=JSON.stringify(P); }catch(eS){} _ekOnbBezig[k]=1; _ekOnbSig='';
+    var P=window._RAP_PAYLOAD, _Psig=''; try{ _Psig=JSON.stringify(P); }catch(eS){} _ekOnbBezig[k]=Date.now(); _ekOnbSig='';   // v0.361.2: starttijd (waakhond)
     var _zelfde=function(){ if(window._RAP_PAYLOAD===P) return true; try{ return !!_Psig && JSON.stringify(window._RAP_PAYLOAD)===_Psig; }catch(eZ){ return false; } };   // v0.312.0: zelfde invoer, nieuw object (rooster herrekend) → resultaat niet weggooien
     var _offB=null; try{ if(a._offId && window._ekOffOpt){ var _oo=window._ekOffOpt(a._offId,''); _offB=(_oo&&_oo.body)||null; } }catch(eOb){}
     var body=Object.assign({}, P, { pv_kwp:pv, batt_kw:kw, batt_kwh:kwh }, _ekVglBody(), _offB||{});
@@ -3861,7 +3862,16 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
     var x=Math.round(Math.max(+(K&&K.onb&&K.onb.extra)||0, +(o&&o.extra)||0)), laad=!(o && (o.extra!=null || o.fout)) && !!window._RAP_PAYLOAD;
     if(laad) _ekOnbHaal(c); return { x:x, laad:laad }; }catch(e){ return { x:0 }; } };
   window._ekOnbOpnieuw=function(){ try{ var a=_ekStuCel(); if(!a) return; var m=_ekOnbMap(); if(m) delete m[_ekOnbKc(a)]; _ekOnbSig=''; _ekStuBesp(); }catch(e){} };
-  try{ setInterval(function(){ try{ _ekStuBesp(); }catch(e){} try{ _ekInvOffNoot(); }catch(e2){} }, 1200); }catch(e){}
+  // v0.361.2 (Johan 20-12): ONBALANS ALTIJD OPHALEN — niet enkel als de tab Sturing open staat: voor de gekozen combinatie meteen berekenen
+  //   (nodig voor basis/pro in de offerte); waakhond: hangt een berekening langer dan 75 s, dan opnieuw (max. 3 pogingen); komt ze binnen, dan tekent de tab ECS opnieuw.
+  var _ekOnbTry={}, _ekOnbHad={};
+  function _ekOnbAuto(){ if(!window._RAP_PAYLOAD || _ekIsPart()) return; var a=_ekStuCel(); if(!a || !(+a.battKwh>0)) return;
+    var k=_ekOnbKc(a), m=_ekOnbMap()||{}, o=m[k], nu=Date.now();
+    if(o && (o.extra!=null || o.fout)){ if(!_ekOnbHad[k]){ _ekOnbHad[k]=1; try{ if(window._ekEcs && window._ekEcs.herteken) window._ekEcs.herteken(); }catch(eH){} } return; }
+    _ekOnbHad[k]=0;
+    if(_ekOnbBezig[k]){ if(nu-(+_ekOnbBezig[k]||nu)>75000 && (_ekOnbTry[k]||0)<3){ delete _ekOnbBezig[k]; delete _ekOnbProm[k]; } else return; }
+    if((_ekOnbTry[k]||0)>=3) return; _ekOnbTry[k]=(_ekOnbTry[k]||0)+1; _ekOnbHaal(a); }
+  try{ setInterval(function(){ try{ _ekStuBesp(); }catch(e){} try{ _ekInvOffNoot(); }catch(e2){} try{ _ekOnbAuto(); }catch(e3){} }, 1200); }catch(e){}
   // v0.169.0: tab Pas aan — de gekozen offerte bovenaan (de tabel eronder rekent met onze richtprijzen)
   var _invOffSig='';
   function _ekInvOffNoot(){ var n=$('inv-off-noot'); if(!n) return; var S=null; try{ S=window._ekSelectie?window._ekSelectie():null; }catch(e){}
@@ -13171,6 +13181,7 @@ window._ekAmb=(function(){
   setInterval(scenVarSync, 1500);
   window._ekEcs={
     zicht:function(){ try{ return oekene() && !!el('sec-ecs'); }catch(e){ return false; } },
+    herteken:function(){ try{ var kS=el('sec-ecs'); if(!kS || kS.offsetParent===null) return; kS._sig=''; render(); }catch(e){} },   // v0.361.2: na de onbalans
     // v0.327.0 (Johan 17-12): DATASHEETS bij de documenten — welke we hebben (pdf in /datasheets/) en welke ontbreken (Jan voegt die zelf toe)
     datasheets:function(){ try{ var s=S(), c=combo(); if(!c) return null; var d=dossier(), o=ontwerp(s,c,d), A=dsLijst(s,c,o), O=[], k={};
       var mis=function(n){ if(n && !k[n]){ k[n]=1; O.push(n); } };
