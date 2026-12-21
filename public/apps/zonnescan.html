@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.40.0  (20-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.41.0  (21-12-2026, Johan)
+     v3.41.0 (21-12-2026, Johan): «Bedrijf op deze plek zoeken» zoekt nu ook meteen in de KBO OP HET ADRES VAN DE SPELD (zoals de Lead Generator, /api/leadgen/kbo-adres): één onderneming → BTW, naam en zetel ingevuld (Google-naam als handelsnaam erbij); meerdere → lijst van de ondernemingen op dat adres. Installatie-adres = adres van de speld (niet meer het Google-adres; melding als Google elders ligt). Zoeken op naam toont enkel nog treffers met dezelfde postcode (geen Heliopsis uit Vaduz meer).
      v3.40.0 (20-12-2026, Johan): «🖱 Wat is dit?» in het hulpblad — cursor wordt een vraagteken, tik op een onderdeel → uitleg (ec-assistent.js 1.2.0).
      v3.39.1 (19-12-2026, Johan): melding «💡 De hulplijn is er» bij de eerste 3 aanmeldingen (ec-assistent.js 1.1.0).
      v3.39.0 (19-12-2026, Johan): HULPASSISTENT — knop «❓» bovenaan opent een vraagvak dat antwoordt uit de kennisbank (/apps/ec-assistent.js,
@@ -1027,9 +1028,11 @@
     function bcKboZoek(naam, adres){ var pc = (String(adres || '').match(/\b(\d{4})\b/) || [])[1] || '';
       return api('/api/kbo/zoek?naam=' + encodeURIComponent(naam) + (pc ? '&postcode=' + pc : '')).then(function(j){ var L = (j && j.resultaten) || []; var el = $('bc-kand'); el.innerHTML = '';
         if (!L.length) return;
-        var M = L.filter(function(x){ return x.pc_match; }); if ((M.length === 1 || L.length === 1) && !$('bc-btw').value.trim()){ bcKbo((M[0] || L[0]).btw, true); return; }
-        el.innerHTML = '<div class="sub" style="margin-top:6px">Welk bedrijf in de KBO? (BTW)</div>' + L.slice(0, 5).map(function(x){ return '<button type="button" data-bckbo="' + esc(x.btw) + '" data-i18n-skip="1"><b>' + esc(x.naam) + '</b><br><span class="sub">BE' + esc(x.btw) + (x.adres ? ' · ' + esc(x.adres) : '') + '</span></button>'; }).join(''); }).catch(function(){}); }
-    document.addEventListener('click', function(e){ var t = e.target && e.target.closest && e.target.closest('[data-bckbo]'); if (!t) return; $('bc-kand').innerHTML = ''; bcKbo(t.getAttribute('data-bckbo')); });
+        var M = pc ? L.filter(function(x){ return x.pc_match; }) : L;   // v3.41.0: enkel dezelfde postcode (de KBO-dienst negeert de postcode)
+        if (!M.length){ el.innerHTML = '<div class="sub" style="margin-top:6px">Geen onderneming met deze naam' + (pc ? ' in ' + pc : '') + ' in de KBO. Vul het BTW-nummer in.</div>'; return; }
+        if (M.length === 1 && !$('bc-btw').value.trim()){ bcKbo(M[0].btw, true); return; }
+        el.innerHTML = '<div class="sub" style="margin-top:6px">Welk bedrijf in de KBO? (BTW)</div>' + M.slice(0, 5).map(function(x){ return '<button type="button" data-bckbo="' + esc(x.btw) + '" data-i18n-skip="1"><b>' + esc(x.naam) + '</b><br><span class="sub">BE' + esc(x.btw) + (x.adres ? ' · ' + esc(x.adres) : '') + '</span></button>'; }).join(''); }).catch(function(){}); }
+    document.addEventListener('click', function(e){ var t = e.target && e.target.closest && e.target.closest('[data-bckbo]'); if (!t) return; $('bc-kand').innerHTML = ''; var g = t.getAttribute('data-bcg'); if (g != null) bcKboKies(t.getAttribute('data-bckbo'), g); else bcKbo(t.getAttribute('data-bckbo')); });
     $('bc-kbo').onclick = function(){ bcKbo($('bc-btw').value); };
     // v3.14.0: contact van / naar de contacten van het toestel (ec-contact.js)
     $('ct-uit').onclick = function(){ if (!window.ECContact) return; var d = bcData(), pid = pidNu();
@@ -1037,15 +1040,37 @@
       ECContact.bewaar({ aanspreking: d.contact.aanspreking, voornaam: d.contact.voornaam, naam: d.contact.naam, tel: d.contact.tel, mail: d.contact.mail, bedrijf: d.bedrijf.naam,
         bedrijf_tel: d.bedrijf.tel, web: d.bedrijf.web, adres: d.bedrijf.adres_officieel || d.installatie.adres, adres2: d.installatie.adres, notitie: 'Energie-Compas' + (pid ? ' · project ' + pid : '') }, { post: api })
         .then(function(r){ if (r === 'gedownload') $('bc-ok').textContent = '✓ Contactkaart gedownload — open ze om ze in uw contacten te bewaren.'; }); };
-    $('bc-zoek').onclick = function(){ var c = LOC || map.getCenter(); $('bc-st').textContent = '⏳ Bedrijf zoeken op deze plek…'; $('bc-zoek').disabled = true;
-      api('/api/leadgen/verrijk', { lat: c.lat, lng: c.lng, zoek: $('bc-naam').value.trim(), site: 'Energie-Bezoek', site_id: 'eb-' + (pidNu() || (Math.round(c.lat * 1e4) + '_' + Math.round(c.lng * 1e4))) }).then(function(j){
-        $('bc-zoek').disabled = false;
-        if (!j || !j.ok){ $('bc-st').textContent = '✗ ' + ((j && (j.melding || j.error)) || 'Zoeken lukte niet'); return; }
-        if (!j.gevonden || !j.resultaat){ $('bc-st').textContent = 'Geen bedrijf gevonden op deze plek. Typ de naam en zoek opnieuw.'; return; }
-        var r = j.resultaat; BC_BRON = 'google';
-        if (r.naam) $('bc-naam').value = r.naam; if (r.adres && !$('bc-inst').value.trim()) $('bc-inst').value = r.adres; if (r.telefoon_int || r.telefoon) $('bc-telb').value = r.telefoon || r.telefoon_int; if (r.website) $('bc-web').value = r.website;
-        $('bc-st').textContent = '✓ Gevonden: ' + (r.naam || '—'); if (r.ver) $('bc-kand').innerHTML = '<div class="sub" style="color:#B45309;margin-top:4px">⚠ Op ' + nf(r.afstand_m, 0) + ' m van het vizier — controleer of dit het juiste bedrijf is.</div>'; bcSync(); bcBewaar(true);
-        if (r.naam && !$('bc-btw').value.trim()) bcKboZoek(r.naam, r.adres);
+    // v3.41.0: KBO op het adres van de speld (+ Google-naam als hint)
+    function bcNaamSim(a, b){ var n = function(x){ return String(x || '').toLowerCase().replace(/\b(bv|bvba|nv|cv|cvba|srl|sprl|sa|vzw|asbl|comm\.?v|gcv)\b/g, '').replace(/[^a-z0-9]/g, ''); }; a = n(a); b = n(b); if (!a || !b) return 0; if (a === b || a.indexOf(b) >= 0 || b.indexOf(a) >= 0) return 1; var g = function(x){ var r = {}; for (var i = 0; i < x.length - 1; i++) r[x.substr(i, 2)] = 1; return r; }, A = g(a), B = g(b), k = 0, t = 0; for (var x in A){ t++; if (B[x]) k++; } for (var y in B) if (!A[y]) t++; return t ? k / t : 0; }
+    function bcKboAdres(adres, hint){ if (!adres) return Promise.resolve(null);
+      return api('/api/leadgen/kbo-adres?adres=' + encodeURIComponent(adres) + (hint ? '&naam=' + encodeURIComponent(hint) : '')).then(function(j){ return (j && j.ok) ? j : null; }).catch(function(){ return null; }); }
+    function bcKboKies(btw, gNaam){ return bcKbo(btw, true).then(function(k){ if (!k || !k.naam) return k; var nm = String(k.naam).trim();
+        if (gNaam && bcNaamSim(gNaam, nm) < 0.5) nm += ' (' + gNaam + ')';   // handelsnaam van Google erbij
+        $('bc-naam').value = nm; bcSync(); bcBewaar(true); return k; }); }
+    function bcKboLijst(K, gNaam, titel){ var el = $('bc-kand');
+      el.innerHTML = '<div class="sub" style="margin-top:6px">' + esc(titel) + '</div>' + K.slice(0, 8).map(function(x){ return '<button type="button" data-bckbo="' + esc(x.btw) + '" data-bcg="' + esc(gNaam || '') + '" data-i18n-skip="1"><b>' + esc(x.naam || '—') + '</b><br><span class="sub">BE' + esc(x.btw) + (x.adres ? ' · ' + esc(x.adres) : '') + '</span></button>'; }).join(''); }
+    $('bc-zoek').onclick = function(){ var c = LOC || map.getCenter(); $('bc-st').textContent = '⏳ Bedrijf zoeken op deze plek…'; $('bc-zoek').disabled = true; $('bc-kand').innerHTML = '';
+      var pinA = ADRES ? Promise.resolve(ADRES) : adresVan(c.lat, c.lng);
+      var gP = api('/api/leadgen/verrijk', { lat: c.lat, lng: c.lng, zoek: $('bc-naam').value.trim(), site: 'Energie-Bezoek', site_id: 'eb-' + (pidNu() || (Math.round(c.lat * 1e4) + '_' + Math.round(c.lng * 1e4))) }).catch(function(){ return null; });
+      Promise.all([pinA, gP]).then(function(R){ var pin = R[0] || '', j = R[1], r = (j && j.ok && j.gevonden && j.resultaat) ? j.resultaat : null, gNaam = (r && r.naam) || '';
+        if (pin){ ADRES = ADRES || pin; if (!$('bc-inst').value.trim()) $('bc-inst').value = pin; }   // installatie = adres van de speld
+        if (r){ BC_BRON = 'google'; if (r.naam && !$('bc-naam').value.trim()) $('bc-naam').value = r.naam; if (r.telefoon_int || r.telefoon) $('bc-telb').value = r.telefoon || r.telefoon_int; if (r.website) $('bc-web').value = r.website; if (!$('bc-inst').value.trim() && r.adres) $('bc-inst').value = r.adres; }
+        var noot = (r && r.adres && pin && String(r.adres).replace(/\W/g, '').toLowerCase() !== String(pin).replace(/\W/g, '').toLowerCase()) ? '<div class="sub" style="color:#B45309;margin-top:4px">⚠ Google vond «' + esc(r.naam || '') + '» op ' + esc(r.adres) + (r.afstand_m ? ' (' + nf(r.afstand_m, 0) + ' m van de speld)' : '') + '. Het installatie-adres blijft het adres van de speld.</div>' : '';
+        bcSync(); bcBewaar(true);
+        if ($('bc-btw').value.trim()){ $('bc-zoek').disabled = false; $('bc-st').textContent = r ? '✓ Gevonden: ' + gNaam : 'BTW-nummer staat al ingevuld.'; $('bc-kand').innerHTML = noot; return; }
+        $('bc-st').textContent = '⏳ KBO op ' + (pin || 'deze plek') + '…';
+        bcKboAdres(pin, gNaam).then(function(kk){
+          var K = (kk && kk.kandidaten) || [], opA = K.filter(function(x){ return (x.bronnen || []).indexOf('adres') >= 0 || (x.bronnen || []).indexOf('naam+postcode') >= 0; });
+          if (!opA.length && r && r.adres && r.adres !== pin) return bcKboAdres(r.adres, gNaam).then(function(k2){ return { kk: k2, via: r.adres }; });
+          return { kk: kk, via: pin }; }).then(function(o){
+          $('bc-zoek').disabled = false; var kk = o && o.kk, K = ((kk && kk.kandidaten) || []).filter(function(x){ return (x.bronnen || []).indexOf('adres') >= 0 || (x.bronnen || []).indexOf('naam+postcode') >= 0; });
+          if (kk && kk.gekozen && kk.gekozen.btw){ $('bc-kand').innerHTML = noot; $('bc-st').textContent = '⏳ KBO: ' + kk.gekozen.reden + '…'; bcKboKies(kk.gekozen.btw, gNaam); return; }
+          if (K.length === 1){ $('bc-kand').innerHTML = noot; bcKboKies(K[0].btw, gNaam); return; }
+          if (K.length > 1){ bcKboLijst(K, gNaam, 'Ondernemingen op ' + (o.via || 'dit adres') + ' in de KBO — welke?'); $('bc-kand').insertAdjacentHTML('afterbegin', noot); $('bc-st').textContent = r ? '✓ Gevonden: ' + gNaam + ' · kies de onderneming' : 'Kies de onderneming'; return; }
+          $('bc-kand').innerHTML = noot;
+          if (gNaam){ $('bc-st').textContent = '✓ Gevonden: ' + gNaam + ' · geen onderneming op dit adres in de KBO'; bcKboZoek(gNaam, pin || (r && r.adres)); }
+          else $('bc-st').textContent = 'Geen bedrijf gevonden op deze plek. Typ de naam of het BTW-nummer.';
+        });
       }).catch(function(){ $('bc-zoek').disabled = false; $('bc-st').textContent = '✗ Zoeken lukte niet.'; }); };
     function staatLater(){ clearTimeout(STAAT_T); STAAT_T = setTimeout(function(){ var st = staatNu(); if (st) api('/api/solar/bezoek/staat', { project_id: BEZOEK.pid, staat: st }).catch(function(){}); }, 1500); }
     // v3.4.0: START-tab — uw projecten, zoeken, schakelaar Bezoek / Compas, nieuw project of herstarten
