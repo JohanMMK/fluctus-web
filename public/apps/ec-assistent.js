@@ -1,4 +1,5 @@
-/* ec-assistent.js v1.2.0 (2026-12-20, Johan): «🖱 WAT IS DIT?» — ECAssistent.watIsDit(opt): de cursor wordt een vraagteken; klik op eender welk
+/* ec-assistent.js v1.3.0 (2026-12-21, Johan): «Wat is dit?» STOPT NA ÉÉN KLIK — na één uitleg (of een klik op iets zonder tekst, bv. de kaart) staat alles weer normaal; de uitleg blijft open tot ✕. Klik zonder tekst → korte melding «Uitlegmodus gestopt — klik opnieuw». Reden: Jan bleef in de uitlegmodus hangen en kon geen terrein afbakenen of dakvlakken verslepen.
+   ec-assistent.js v1.2.0 (2026-12-20, Johan): «🖱 WAT IS DIT?» — ECAssistent.watIsDit(opt): de cursor wordt een vraagteken; klik op eender welk
    onderdeel (knop, veld, kaart, titel, cijfer) → de klik wordt NIET uitgevoerd, maar de assistent legt uit wat het is en wat je ermee doet
    (zelfde /api/kb/vraag, met de tekst van het onderdeel en de sectie als context). Blijft aan tot Esc of «Stoppen». Knop in elk hulpvenster.
    ec-assistent.js v1.1.0 (2026-12-19, Johan): + ECAssistent.modal(opt) (zelfde vraagvak in een venster, met link naar de kennisbank) en
@@ -152,6 +153,7 @@
   }
   function watIsDit(opt) {
     opt = opt || {}; if (WID) return stopWid();
+    ['eca-wid-pop', 'eca-wid-css'].forEach(function (id) { var x = document.getElementById(id); if (x && x.parentNode) x.parentNode.removeChild(x); });   // v1.3.0: oude uitleg van een vorige keer weg
     var api = (opt.api || API0).replace(/\/+$/, ''), u = !!opt.klant, kb = opt.kbUrl || '/apps/hulpassistent.html';
     var st = document.createElement('style'); st.id = 'eca-wid-css';
     st.textContent = 'html.eca-wid-aan, html.eca-wid-aan *{cursor:help!important}#eca-wid-hl{position:fixed;pointer-events:none;z-index:2147482990;border:2px solid #E8A33D;border-radius:8px;background:rgba(232,163,61,.10);transition:all .08s}' +
@@ -169,7 +171,10 @@
     function over(e) { if (eigen(e.target)) { hl.style.display = 'none'; return; } var d = doelVan(e.target); if (!d.el || !d.el.getBoundingClientRect) return; var r = d.el.getBoundingClientRect();
       hl.style.display = ''; hl.style.left = (r.left - 3) + 'px'; hl.style.top = (r.top - 3) + 'px'; hl.style.width = (r.width + 6) + 'px'; hl.style.height = (r.height + 6) + 'px'; }
     function blok(e) { if (eigen(e.target)) return; e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); }
-    function klik(e) { if (eigen(e.target)) return; blok(e); var d = doelVan(e.target); if (!d.tekst) return; vraag(d, e); }
+    function klik(e) { if (eigen(e.target)) return; blok(e); var d = doelVan(e.target);
+      if (!d.tekst) { stopWid(); melding('Uitlegmodus gestopt — klik opnieuw om verder te werken'); return; }
+      uit(true); vraag(d, e); }   // v1.3.0: één uitleg, daarna weer normaal
+    function melding(t) { try { var m = document.createElement('div'); m.setAttribute('data-i18n-skip', '1'); m.textContent = t; m.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:2147483000;background:#1F3864;color:#fff;border-radius:999px;padding:8px 16px;font:600 14px/1.3 -apple-system,Segoe UI,Roboto,Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25)'; document.body.appendChild(m); setTimeout(function () { if (m.parentNode) m.parentNode.removeChild(m); }, 2600); } catch (e) {} }
     function toets(e) { if (e.key === 'Escape') stopWid(); }
     async function vraag(d, e) {
       var p = document.getElementById('eca-wid-pop'); if (p) p.remove();
@@ -181,7 +186,7 @@
       var r = d.el.getBoundingClientRect(), W = p.offsetWidth, H = p.offsetHeight, x = Math.min(Math.max(12, r.left), innerWidth - W - 12), y = r.bottom + 8;
       if (y + Math.min(H, 260) > innerHeight - 8) y = Math.max(56, r.top - Math.min(H, 260) - 8);
       p.style.left = x + 'px'; p.style.top = y + 'px';
-      p.querySelector('.x').onclick = function () { p.remove(); };
+      p.querySelector('.x').onclick = function () { p.remove(); if (!WID){ var c = document.getElementById('eca-wid-css'); if (c && c.parentNode) c.parentNode.removeChild(c); } };
       try {
         var h = {}; try { h = (opt.headers ? await opt.headers() : {}) || {}; } catch (e2) { h = {}; } h['Content-Type'] = 'application/json';
         var q = 'Wat is «' + d.tekst + '»' + (sec ? ' (onderdeel «' + sec + '»)' : '') + ' op het scherm van ' + (opt.app || 'de app') + (document.title ? ' («' + document.title + '»)' : '') + ', en wat doe ik ermee? Leg kort uit.';
@@ -197,10 +202,12 @@
     var ev = ['pointerdown', 'mousedown', 'mouseup', 'pointerup', 'touchstart', 'dblclick', 'submit', 'contextmenu'];
     ev.forEach(function (n) { document.addEventListener(n, blok, true); });
     document.addEventListener('click', klik, true); document.addEventListener('mousemove', over, true); document.addEventListener('keydown', toets, true);
-    WID = function () { ev.forEach(function (n) { document.removeEventListener(n, blok, true); }); document.removeEventListener('click', klik, true); document.removeEventListener('mousemove', over, true); document.removeEventListener('keydown', toets, true);
-      document.documentElement.classList.remove('eca-wid-aan'); [bar, hl, st, document.getElementById('eca-wid-pop')].forEach(function (x) { if (x && x.parentNode) x.parentNode.removeChild(x); }); };
+    function uit(houdPop) { ev.forEach(function (n) { document.removeEventListener(n, blok, true); }); document.removeEventListener('click', klik, true); document.removeEventListener('mousemove', over, true); document.removeEventListener('keydown', toets, true);
+      document.documentElement.classList.remove('eca-wid-aan'); WID = null;
+      [bar, hl].concat(houdPop ? [] : [st, document.getElementById('eca-wid-pop')]).forEach(function (x) { if (x && x.parentNode) x.parentNode.removeChild(x); }); }   // v1.3.0: houdPop = uitleg blijft open, de rest werkt weer
+    WID = function () { uit(false); };
     return true;
   }
   function stopWid() { if (WID) { var f = WID; WID = null; f(); } return false; }
-  window.ECAssistent = { box: box, modal: modal, intro: intro, watIsDit: watIsDit, stopWatIsDit: stopWid, versie: '1.2.0' };
+  window.ECAssistent = { box: box, modal: modal, intro: intro, watIsDit: watIsDit, stopWatIsDit: stopWid, versie: '1.3.0' };
 })();
