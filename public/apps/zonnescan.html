@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.41.0  (21-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.42.0  (21-12-2026, Johan)
+     v3.42.0 (21-12-2026, Johan): FIX «geen projecten op Start» — elke servervraag wachtte op sb.auth.getSession(); blijft die hangen (meerdere tabbladen,
+       slaperige sessie) dan bleef de lijst leeg zonder melding. Nu: getSession met tijdslimiet (4 s) en terugval op het bewaarde token, «⏳ Projecten laden…» meteen,
+       na 12 s een melding met «opnieuw proberen», en de lijst wordt opnieuw gevraagd als het tabblad terug zichtbaar wordt en nog leeg is.
      v3.41.0 (21-12-2026, Johan): «Bedrijf op deze plek zoeken» zoekt nu ook meteen in de KBO OP HET ADRES VAN DE SPELD (zoals de Lead Generator, /api/leadgen/kbo-adres): één onderneming → BTW, naam en zetel ingevuld (Google-naam als handelsnaam erbij); meerdere → lijst van de ondernemingen op dat adres. Installatie-adres = adres van de speld (niet meer het Google-adres; melding als Google elders ligt). Zoeken op naam toont enkel nog treffers met dezelfde postcode (geen Heliopsis uit Vaduz meer).
      v3.40.0 (20-12-2026, Johan): «🖱 Wat is dit?» in het hulpblad — cursor wordt een vraagteken, tik op een onderdeel → uitleg (ec-assistent.js 1.2.0).
      v3.39.1 (19-12-2026, Johan): melding «💡 De hulplijn is er» bij de eerste 3 aanmeldingen (ec-assistent.js 1.1.0).
@@ -602,7 +605,7 @@
         <button class="knop p groot" id="st-nieuw" type="button">＋ Nieuw project</button>
         <div class="stz"><input type="search" id="st-q" placeholder="Zoek op projectnr, naam, gemeente…" autocomplete="off" spellcheck="false" enterkeyhint="search"></div>
         <div class="stf"><button type="button" class="aan" data-f="afspraak">Afspraak</button><button type="button" class="aan" data-f="bezoek">Bezoek</button><button type="button" class="aan" data-f="ec">Compas</button><span class="sub" id="st-n"></span></div>
-        <div id="st-l"></div>
+        <div id="st-l"><div class="sub" style="padding:12px 2px">⏳ Projecten laden…</div></div>
         <div class="sub" style="margin:12px 2px 0">Tik een project om het bezoek verder te zetten. «Afspraak» = een prospect uit de Lead Generator, met alles wat we online vonden. «Compas ↗» opent het dossier in Energie-Compas.</div>
         <div class="st-taal" id="st-taal"><span class="sub">🌐 Taal van de app</span><span class="stl" data-i18n-skip="1"><button type="button" data-l="nl" title="Nederlands">NL</button><button type="button" data-l="fr" title="Français">FR</button><button type="button" data-l="en" title="English">EN</button><button type="button" data-l="de" title="Deutsch">DE</button></span></div>
       </div>
@@ -766,18 +769,21 @@
     function eur(v, d){ return (v < 0 ? '− ' : '') + '€ ' + nf(Math.abs(v), d || 0); }
     var STATUS_N = 0;   // v3.8.0: niet meer op de tekst vergelijken (die is in FR/EN vertaald)
     function status(t, ms){ var el = $('status'), n = ++STATUS_N; el.textContent = t || ''; el.style.display = t ? 'block' : 'none'; if (t && ms) setTimeout(function(){ if (STATUS_N === n) el.style.display = 'none'; }, ms); }
-    function verseToken(){ return sb.auth.getSession().then(function(r){ var s = r && r.data && r.data.session; if (s && s.access_token) TOKEN = s.access_token; return TOKEN; }).catch(function(){ return TOKEN; }); }
+    function sbOpslag(){ try { var k = Object.keys(localStorage).filter(function(x){ return /^sb-.*-auth-token$/.test(x); })[0]; var o = k && JSON.parse(localStorage.getItem(k)); if (o && o.access_token && (!o.expires_at || o.expires_at * 1000 > Date.now() + 30000)) return { access_token: o.access_token }; } catch (e) {} return null; }
+    function sessie(){   // v3.42.0: getSession kan blijven hangen (auth-lock tussen tabbladen) → na 4 s het bewaarde token
+      return Promise.race([ sb.auth.getSession().then(function(r){ return { s: r && r.data && r.data.session, ok: true }; }).catch(function(){ return { s: null, ok: false }; }), new Promise(function(res){ setTimeout(function(){ res({ s: null, ok: false, traag: true }); }, 4000); }) ])
+        .then(function(x){ if (x.s && x.s.access_token) return x.s; if (!x.ok) return sbOpslag() || (TOKEN ? { access_token: TOKEN } : null); return null; }); }
+    function verseToken(){ return sessie().then(function(s){ if (s && s.access_token) TOKEN = s.access_token; return TOKEN; }).catch(function(){ return TOKEN; }); }
     function api(pad, body){
       return verseToken().then(function(t){ return fetch(PROXY + pad, body ? { method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + t }, body: JSON.stringify(body) } : { headers:{ 'Authorization':'Bearer ' + t } }); })
         .then(function(r){ return r.json().catch(function(){ return { ok:false, melding:'HTTP ' + r.status }; }); });
     }
     function guard(){
-      return sb.auth.getSession().then(function(r){
-        var s = r && r.data && r.data.session;
+      return sessie().then(function(s){
         if (!s){ var ac = (location.pathname.match(/^\/app\/([a-z0-9]{5,12})/) || [])[1]; location.replace('https://www.energie-compas.eu/login' + (ac ? '?naar=' + encodeURIComponent('/apps/zonnescan.html?app=' + ac) : '?naar=' + encodeURIComponent('/apps/zonnescan.html'))); return false; }
         TOKEN = s.access_token;
         try { sb.auth.onAuthStateChange(function(_e, ss){ if (ss && ss.access_token) TOKEN = ss.access_token; }); } catch(e){}
-        return fetch(PROXY + '/api/app-access/check', { method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + TOKEN }, body: JSON.stringify({ app_id: APP_ID }) })
+        return Promise.race([ fetch(PROXY + '/api/app-access/check', { method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + TOKEN }, body: JSON.stringify({ app_id: APP_ID }) }), new Promise(function(_r, rej){ setTimeout(function(){ rej(new Error('traag')); }, 8000); }) ])   // v3.42.0: toegangscheck hangt niet meer de hele start op
           .then(function(res){ return res.json().catch(function(){ return {}; }).then(function(j){
             var mgr = j && ((j.user && j.user.role === 'manager') || j.role === 'manager' || j.manager === true);
             if (res.ok && j && j.toegang === false && !mgr){ $('gate-t').textContent = 'Geen toegang'; $('gate-p').textContent = 'Vraag toegang tot de “Lead Generator” aan uw manager.'; $('gate').style.display = 'flex'; return false; }
@@ -1097,6 +1103,7 @@
     }
     function stZoek(){
       var q = $('st-q').value.trim(), seq = ++PRJ_SEQ; if (!ST_L.length) $('st-l').innerHTML = '<div class="sub" style="padding:12px 2px">⏳ Projecten laden…</div>';
+      setTimeout(function(){ if (seq !== PRJ_SEQ || ST_L.length) return; var w = $('st-l'); if (w && /laden/.test(w.textContent)) { w.innerHTML = '<div class="w" style="padding:12px 2px">⏳ Het laden duurt lang. <a href="#" id="st-opn">Opnieuw proberen</a></div>'; var a = $('st-opn'); if (a) a.onclick = function(ev){ ev.preventDefault(); stZoek(); }; } }, 12000);   // v3.42.0
       api('/api/solar/projecten?q=' + encodeURIComponent(q)).then(function(j){ if (seq !== PRJ_SEQ) return;
         if (!j || !j.ok){ ST_L = []; $('st-n').textContent = ''; $('st-l').innerHTML = '<div class="w" style="padding:12px 2px">✗ ' + esc((j && (j.melding || j.error)) || 'Niet gelukt') + '</div>'; return; }
         ST_L = j.projecten || []; stTeken();
@@ -1112,6 +1119,7 @@
     $('st-nieuw').onclick = stNieuw;
     $('merk-logo').onclick = naarStart; $('proj-nr').onclick = naarStart;
     $('st-q').oninput = function(){ clearTimeout(PRJ_T); PRJ_T = setTimeout(stZoek, 300); };
+    document.addEventListener('visibilitychange', function(){ var w = $('st-l'); if (document.visibilityState === 'visible' && w && w.offsetParent && !ST_L.length && TOKEN && !$('st-q').value.trim()) stZoek(); });   // v3.42.0
     function openProject(pid){
       status('⏳ Project ' + pid + ' openen…');
       api('/api/solar/project/' + encodeURIComponent(pid)).then(function(j){
