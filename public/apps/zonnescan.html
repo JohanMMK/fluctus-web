@@ -9,6 +9,7 @@
      v3.42.0 (21-12-2026, Johan): FIX «geen projecten op Start» — elke servervraag wachtte op sb.auth.getSession(); blijft die hangen (meerdere tabbladen,
        slaperige sessie) dan bleef de lijst leeg zonder melding. Nu: getSession met tijdslimiet (4 s) en terugval op het bewaarde token, «⏳ Projecten laden…» meteen,
        na 12 s een melding met «opnieuw proberen», en de lijst wordt opnieuw gevraagd als het tabblad terug zichtbaar wordt en nog leeg is.
+     v3.42.0 (22-12-2026, Johan): FINANCIËLE GEZONDHEID in «Bedrijf & contact» — zodra er een BTW-nummer en een dossier is: evolutie omzet/brutomarge en winst, cashflow, kas, solvabiliteit, liquiditeit en een indicatie van kredietwaardigheid uit de jaarrekeningen bij de NBB (nbb-fin.js, server ≥ 15.637.0).
      v3.41.0 (21-12-2026, Johan): «Bedrijf op deze plek zoeken» zoekt nu ook meteen in de KBO OP HET ADRES VAN DE SPELD (zoals de Lead Generator, /api/leadgen/kbo-adres): één onderneming → BTW, naam en zetel ingevuld (Google-naam als handelsnaam erbij); meerdere → lijst van de ondernemingen op dat adres. Installatie-adres = adres van de speld (niet meer het Google-adres; melding als Google elders ligt). Zoeken op naam toont enkel nog treffers met dezelfde postcode (geen Heliopsis uit Vaduz meer).
      v3.40.0 (20-12-2026, Johan): «🖱 Wat is dit?» in het hulpblad — cursor wordt een vraagteken, tik op een onderdeel → uitleg (ec-assistent.js 1.2.0).
      v3.39.1 (19-12-2026, Johan): melding «💡 De hulplijn is er» bij de eerste 3 aanmeldingen (ec-assistent.js 1.1.0).
@@ -650,6 +651,7 @@
           <input class="fld" id="ct-mail" type="email" placeholder="E-mail klant" autocomplete="email">
           <div class="ctrij"><button class="knop" id="ct-uit" type="button" title="Dit contact bewaren in de contacten van dit toestel">💾 Bewaar in mijn contacten</button></div>
           <div class="sub" id="bc-ok" style="margin-top:6px"></div>
+          <div id="bc-nbb" style="margin-top:12px"></div>
         </div>
       </div>
     </section>
@@ -756,6 +758,7 @@
   <script src="/apps/legplan-zon.js?v=1.2.0"></script>
   <script src="/apps/stromen-viz.js?v=1.5.0"></script>
   <script src="/apps/ec-contact.js?v=1.1.0"></script>
+  <script src="/apps/nbb-fin.js?v=1.0.0"></script>
   <script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
   <script>
   (function(){
@@ -1022,8 +1025,17 @@
     function bcVul(g){ if (!g) return; BC_VUL = true; var b = g.bedrijf || {}, c = g.contact || {}, z = function(id, w){ var e = $(id); if (e && w != null && String(w) !== '') e.value = w; };
       z('bc-naam', b.naam); z('bc-btw', b.btw ? ('BE' + String(b.btw).replace(/\D/g, '')) : ''); z('bc-adres', b.adres_officieel); z('bc-inst', (g.installatie && g.installatie.adres) || b.adres); z('bc-telb', b.tel); z('bc-web', b.web);
       z('ct-asp', c.aanspreking); z('ct-voornaam', c.voornaam); z('ct-naam', c.naam); z('ct-functie', c.functie); z('ct-tel', c.tel); z('ct-mail', c.mail);
-      if (b.bron) BC_BRON = b.bron; BC_VUL = false; bcSync(); }
-    function bcLeeg(){ ['bc-naam', 'bc-btw', 'bc-adres', 'bc-inst', 'bc-telb', 'bc-web', 'ct-asp', 'ct-voornaam', 'ct-naam', 'ct-functie', 'ct-tel', 'ct-mail'].forEach(function(id){ var e = $(id); if (e) e.value = ''; }); BC_BRON = ''; $('bc-st').textContent = ''; $('bc-kand').innerHTML = ''; $('bc-ok').textContent = ''; }
+      if (b.bron) BC_BRON = b.bron; BC_VUL = false; bcSync(); nbbToon(); }
+    // v3.42.0: financiële gezondheid (NBB) bij het bedrijf
+    var NBB_SIG = '';
+    function nbbToon(){ var el = $('bc-nbb'); if (!el) return; var pid = pidNu(), nr = String(($('bc-btw') || {}).value || '').replace(/\D/g, '');
+      if (!pid || nr.length < 9 || !window.NbbFin){ if (!nr) { el.innerHTML = ''; NBB_SIG = ''; } return; } var sig = pid + '|' + nr; if (sig === NBB_SIG) return; NBB_SIG = sig;
+      el.innerHTML = '<div class="sub">⏳ Jaarrekeningen bij de Nationale Bank opzoeken…</div>';
+      api('/api/ek/nbb-fin?project_id=' + encodeURIComponent(pid) + '&btw=' + nr).then(function(j){ if (NBB_SIG !== sig) return;
+        if (j && j.ok && Array.isArray(j.reeks) && j.reeks.length) el.innerHTML = window.NbbFin.html(j, { compact: true });
+        else el.innerHTML = '<div class="sub">📊 Geen gestandaardiseerde jaarrekening bij de Nationale Bank' + (j && j.reden ? ' (' + esc(j.reden) + ')' : '') + '.</div>'; })
+        .catch(function(){ NBB_SIG = ''; el.innerHTML = ''; }); }
+    function bcLeeg(){ ['bc-naam', 'bc-btw', 'bc-adres', 'bc-inst', 'bc-telb', 'bc-web', 'ct-asp', 'ct-voornaam', 'ct-naam', 'ct-functie', 'ct-tel', 'ct-mail'].forEach(function(id){ var e = $(id); if (e) e.value = ''; }); BC_BRON = ''; try{ $('bc-nbb').innerHTML = ''; NBB_SIG = ''; }catch(eN){} $('bc-st').textContent = ''; $('bc-kand').innerHTML = ''; $('bc-ok').textContent = ''; }
     function bcSync(){ var n = $('bc-naam').value.trim(), m = $('ct-mail').value.trim(), nm = $('ec-naam'), em = $('ec-mail');
       if (nm && n) nm.value = n; if (em && m) em.value = m; var am = $('af-mail'); if (am && m && !am.value) am.value = m;
       var ia = $('bc-inst') && $('bc-inst').value.trim(), ea = $('ec-adres'); if (ea && ia) ea.value = ia; }
@@ -1035,7 +1047,7 @@
       $('bc-st').textContent = '⏳ KBO raadplegen…';
       return fetch(PROXY + '/api/kbo?btw=' + nr).then(function(r){ return r.json(); }).then(function(j){
         if (!j || !j.gevonden){ $('bc-st').textContent = '✗ Niet gevonden in de KBO.'; return null; }
-        var k = j.kbo || {}; $('bc-btw').value = 'BE' + (nr.length === 9 ? '0' + nr : nr); if (k.naam && !$('bc-naam').value.trim()) $('bc-naam').value = k.naam; if (k.adres) $('bc-adres').value = k.adres;   // v3.12.0: KBO-zetel = officieel adres
+        var k = j.kbo || {}; $('bc-btw').value = 'BE' + (nr.length === 9 ? '0' + nr : nr); setTimeout(nbbToon, 800); if (k.naam && !$('bc-naam').value.trim()) $('bc-naam').value = k.naam; if (k.adres) $('bc-adres').value = k.adres;   // v3.12.0: KBO-zetel = officieel adres
         $('bc-st').textContent = '✓ KBO: ' + (k.naam || '') + (k.adres ? ' · ' + k.adres : '') + (k.nace ? ' · NACE ' + k.nace : ''); bcSync(); bcBewaar(true); return k; }).catch(function(){ $('bc-st').textContent = '✗ KBO niet bereikbaar.'; }); }
     function bcKboZoek(naam, adres){ var pc = (String(adres || '').match(/\b(\d{4})\b/) || [])[1] || '';
       return api('/api/kbo/zoek?naam=' + encodeURIComponent(naam) + (pc ? '&postcode=' + pc : '')).then(function(j){ var L = (j && j.resultaten) || []; var el = $('bc-kand'); el.innerHTML = '';
