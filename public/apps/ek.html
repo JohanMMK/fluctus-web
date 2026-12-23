@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
+<!-- ek.html v0.408.0 (2026-12-23, Johan): ECS-KEUZES SAMENVOEGEN — elke push stuurt base_ts + patch (wat deze browser zelf wijzigde t.o.v. de serverversie waarop hij bouwt); bewaarde iemand anders intussen, dan voegt de server (≥ 15.643.0) samen i.p.v. alles te overschrijven. Fix Demasure: door Johan verwijderde V2 kwam terug na een bewaring vanuit Jans oude kopie. -->
 <!-- ek.html v0.407.10 (2026-12-23, Johan): «PDF’s maken» legt de licentie (sturingskost) van de variant vast VÓÓR de offerte wordt opgemaakt — de offerte en de kaart rekenden anders de terugverdientijd nog met de oude sturingskost (V9 4,1 j ↔ A4/rapport/V&A 4,0 j). Coherentiecheck terugverdientijd strenger (verschil > 0,05 j = melding). -->
 <!-- ek.html v0.407.9 (2026-12-22, Johan): BASIS = ENKEL DAY-AHEAD — een ECS-variant met de basisinsteek (EMS Solis) krijgt geen onbalans-upside meer in de documenten: A4 (blok «Wat slimme sturing oplevert» zonder «Met onbalans»), energierapport/V&A/bank (payload geen_onbalans → klantrapport zet het onbalans-extra op 0: geen hoofdstuk «potentieel mét onbalans», geen gunstig scenario met onbalans) en de begeleidende mailtekst. Pro (Voltmasters) houdt de onbalans als indicatieve upside. -->
 <!-- ek.html v0.407.8 (2026-12-22, Johan): MAXIMALE AANSLUITING — veld «Maximale aansluiting (kVA)» in Invoer › ⚙ Meer instellingen, onder de cabine (per dossier, bv. 77,4 kVA uit de netbeheerder; getoond bij «Offertes van dit dossier»); leeg = laagspanning 55 kVA (altijd mogelijk) · MS de cabine-kVA. Gaat het hoogste verbruik van een variant boven de maximale aansluiting → rode kader rond de variant. Offerte p. 2 en de A4 krijgen het hoogste verbruik, het toegangsvermogen en de maximale aansluiting mee (situatie.piek/max/boTg/boMx) en kiezen hun zin: binnen het toegangsvermogen · hoger toegangsvermogen aanvragen · verzwaring (aparte offerte netbeheerder). -->
@@ -12043,10 +12044,29 @@ window._ekAmb=(function(){
   function laad(){ try{ return JSON.parse(localStorage.getItem(key())||'{}')||{}; }catch(e){ return {}; } }
   // v0.300.0: keuzes in het dossier (server) — lokaal blijft de snelle kopie
   var KS={ tok:'', ts:0, bezig:false, server:null, fout:'' }, _ksT=null;
+  // v0.408.0 (Johan 23-12, Demasure): SAMENVOEGEN i.p.v. overschrijven — elke push stuurt de serverversie waarop deze kopie bouwt (base_ts)
+  //   en wat deze browser daar zelf aan wijzigde (patch, twee niveaus diep). Bewaarde iemand anders intussen (server ≥ 15.643.0), dan
+  //   komt enkel deze wijziging op de nieuwste versie — een verwijderde variant komt niet meer terug uit een oude kopie bij een collega.
+  function ksPlat(v){ return v && typeof v==='object' && !Array.isArray(v); }
+  function ksPatch(o){ var B=(KS.server&&KS.server.data&&typeof KS.server.data==='object')?KS.server.data:null; if(!B) return null; var P={ set:{}, del:[], sub:{} }, js=function(x){ try{ return JSON.stringify(x); }catch(e){ return ''; } };
+    Object.keys(o||{}).forEach(function(k){ if(k==='_ts'||k==='_sv') return; var v=o[k];
+      if(!(k in B)){ if(typeof DEF!=='undefined' && (k in DEF) && js(DEF[k])===js(v)) return; P.set[k]=v; return; }
+      if(js(B[k])===js(v)) return;
+      if(ksPlat(B[k]) && ksPlat(v)){ var q={ set:{}, del:[] }; Object.keys(v).forEach(function(sk){ if(js(B[k][sk])!==js(v[sk])) q.set[sk]=v[sk]; }); Object.keys(B[k]).forEach(function(sk){ if(!(sk in v)) q.del.push(sk); }); P.sub[k]=q; }
+      else P.set[k]=v; });
+    Object.keys(B).forEach(function(k){ if(!(k in (o||{}))) P.del.push(k); });
+    return P; }
+  function ksBody(t, o){ var b={ token:t, keuzes:o, ts:o._ts||Date.now() }, P=ksPatch(o); if(P && KS.server && +KS.server.ts>0){ b.base_ts=+KS.server.ts; b.patch=P; } return JSON.stringify(b); }
+  function ksSamen(o, j){ try{ if(!j || !j.samengevoegd || !j.ecs_keuzes || !j.ecs_keuzes.data) return; var Lx=laad(); if(+Lx._ts!==+o._ts) return;   // intussen nog lokaal gewijzigd → volgende push voegt opnieuw samen
+      var nv=Math.max(1,Math.round(+j.ecs_keuzes.data.variant||1)), ov=Math.max(1,Math.round(+Lx.variant||1));
+      localStorage.setItem(key(), JSON.stringify(Object.assign({}, j.ecs_keuzes.data, { _ts:j.ecs_keuzes.ts, _sv:j.ecs_keuzes.ts })));
+      ECS_MST={ h:esc('ⓘ Iemand anders'+' wijzigde intussen dit dossier — uw wijziging is samengevoegd met de nieuwste versie.'), k:'' };
+      if(nv!==ov) setTimeout(function(){ try{ varNaSync(nv); }catch(e1){} }, 0);
+      setTimeout(function(){ try{ var k=el('sec-ecs'); if(k) k._sig=''; render(); }catch(e2){} }, 0); }catch(e){} }
   function ksPush(o){ var t=tok(); if(!t) return; if(KS.geladen!==t) return;   // v0.368.0: nooit pushen vóór de serverversie geladen is (verse browser overschreef anders de keuzes met standaardwaarden)
     (async function(){ try{ var hd=(await _ekAuthHeaders())||{}; hd['Content-Type']='application/json';
-      var r=await fetch(API+'/api/ecs/keuzes',{ method:'POST', headers:hd, body:JSON.stringify({ token:t, keuzes:o, ts:o._ts||Date.now() }) }), j=await r.json().catch(function(){ return {}; });
-      if(!r.ok||!j.ok) throw new Error(j.error||('HTTP '+r.status)); KS.server=j.ecs_keuzes||KS.server; KS.fout=''; ksSv(o, j); }catch(e){ KS.fout=String(e.message||e); } try{ var k=el('sec-ecs'); if(k) k._sig=''; }catch(e2){} })(); }
+      var r=await fetch(API+'/api/ecs/keuzes',{ method:'POST', headers:hd, body:ksBody(t, o) }), j=await r.json().catch(function(){ return {}; });
+      if(!r.ok||!j.ok) throw new Error(j.error||('HTTP '+r.status)); KS.server=j.ecs_keuzes||KS.server; KS.fout=''; ksSv(o, j); ksSamen(o, j); }catch(e){ KS.fout=String(e.message||e); } try{ var k=el('sec-ecs'); if(k) k._sig=''; }catch(e2){} })(); }
   function ksSv(o, j){ try{ if(!j || j.ouder || !j.ecs_keuzes) return; var Lx=laad(); if(+Lx._ts===+o._ts){ Lx._sv=+j.ecs_keuzes.ts||+o._ts; localStorage.setItem(key(), JSON.stringify(Lx)); } }catch(e){} }   // v0.368.0: op welke serverversie de lokale kopie gebaseerd is
   function ksLaad(force){ var t=tok(); if(!t||KS.bezig) return; if(!force && KS.tok===t && Date.now()-KS.ts<60000) return; KS.bezig=true;
     (async function(){ try{ var hd=(await _ekAuthHeaders())||{}; delete hd['Content-Type'];
@@ -12063,8 +12083,8 @@ window._ekAmb=(function(){
       KS.fout=''; }catch(e){ KS.fout=String(e.message||e); } KS.tok=t; KS.ts=Date.now(); KS.bezig=false; try{ var k=el('sec-ecs'); if(k) k._sig=''; render(); }catch(e2){} })(); }
   // v0.339.0: keuzes meteen (awaitbaar) in het dossier zetten — vóór een mail aan Jan
   async function ksPushNu(o){ var t=tok(); if(!t) throw new Error('geen dossier'); clearTimeout(_ksT); o._ts=o._ts||Date.now(); var hd=(await _ekAuthHeaders())||{}; hd['Content-Type']='application/json';
-    var r=await fetch(API+'/api/ecs/keuzes',{ method:'POST', headers:hd, body:JSON.stringify({ token:t, keuzes:o, ts:o._ts }) }), j=await r.json().catch(function(){ return {}; });
-    if(!r.ok||!j.ok) throw new Error('keuzes bewaren: '+(j.error||('HTTP '+r.status))); KS.server=j.ecs_keuzes||KS.server; KS.fout=''; ksSv(o, j); return KS.server; }
+    var r=await fetch(API+'/api/ecs/keuzes',{ method:'POST', headers:hd, body:ksBody(t, o) }), j=await r.json().catch(function(){ return {}; });
+    if(!r.ok||!j.ok) throw new Error('keuzes bewaren: '+(j.error||('HTTP '+r.status))); KS.server=j.ecs_keuzes||KS.server; KS.fout=''; ksSv(o, j); ksSamen(o, j); return KS.server; }
   function bewaar(o){ o._ts=Date.now(); try{ localStorage.setItem(key(), JSON.stringify(o)); }catch(e){} clearTimeout(_ksT); _ksT=setTimeout(function(){ ksPush(o); }, 1200); }
   var DEF={ k_mg:'', k_mb:'', k_onv:'', methode:'', k_mo:'', k_extra:'', k_kort_pct:'', k_rond:'', eme_nr:'', eme_cfg:'', eme_lt:'', dak:'plat', hyb:100, batt:'Uhome', hyb_k:'', hyb_k_bkw:'', str_k:'', dc_model:'', ems:'', paneel:'', pan_n:'', pan_basis:'', bestvar:'A', bidi:false, bidi_kw:0, publiek:'prive', aansl:'batterij', kabel:false, kabel_m:0, uren:100, cont_pct:5, klein_eur:5000, maatwerk_eur:'', maatwerk_txt:'', lic_eur:'', nob_maat:'', aansl_kva:'', alsb_eur:'', ac_model:'', ac_eur:'', bu:'', bu_wijze:'optie', bu_eur:'', bu_res:25, bu_plaats:'', eiland:false, eiland_soort:'kritisch', kongestie:false, onb_wens:false, eme_eur:'', rest_eur:'', marge:'', eind:'', vast:null, ctx:'', uk:'', ik3_opg:'', eme_nr_s4:'', eme_eur_s4:'', meer_s4:'', eme_keuze:'', eme_var:'', off_nr:'', korting_eur:'', korting_txt:'', opt1_txt:'', opt1_eur:'', opt2_txt:'', opt2_eur:'', opt3_txt:'', opt3_eur:'', opt4_txt:'', opt4_eur:'', getekend_op:'', getekend_door:'', getekend:null, klant_naam:'', klant_kbo:'', klant_contact:'', klant_mail:'', klant_tel:'', res_n:0, res_a:'', variant:1, eind_var:{}, var_off:'' };
   function S(){ var s=laad(); for(var k in DEF){ if(!(k in s)) s[k]=DEF[k]; } return s; }
