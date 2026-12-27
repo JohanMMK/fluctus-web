@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
+<!-- ek.html v0.411.0 (2026-12-27, Johan): OFFERTE v2 — LAADKAART: bij een betalend laadplein (kpi.plaza > 0) haalt «offerte maken» de laadpunten binnen 5 km op (server ≥ 15.645.0, GET /api/ek/laadkaart, OpenStreetMap) op de locatie van het dossier (bewaarde pin, anders het adres) → D.laadkaart. -->
+<!-- ek.html v0.410.0 (2026-12-27, Johan): OFFERTE v2 — DRIE MEETDAGEN: bij «offerte maken» (aligneer) zoekt EK de pagina «Uw profiel verdient meer» van dezelfde combinatie op (zelfde invoer als DOCS → hergebruikt, anders de eerste keer ± 1 à 3 min) en geeft de voorbeelddagen zelfconsumptie (zc), piek (pk) en arbitrage (ar, anders gk) mee als D.dagen (96 kwartieren: zonder/met batterij, spotprijs, laden/ontladen, kpi); de link naar die pagina komt in D.bijlagen.markt. -->
 <!-- ek.html v0.409.0 (2026-12-27, Johan): OFFERTE v2 — (1) KALENDERJAREN: het financieel plan start in het installatiejaar (_ekStartJaar = jaar van vandaag + 90 dagen; offerte eind december → 2027), zodat de verdubbeling van de nettarieven in 2029 in het juiste jaar valt (start 2027 → jaar 3); geldt voor alle documenten (rooster, A4, rapport, bank, offerte). (2) offerteData krijgt fin (jaarrijen op de offerteprijs + scenario zonder verdubbeling + onbalans-extra), fx (factuur nul/opt, energiekost vandaag van het gebouw, betalend laden, zelfconsumptie/zelfvoorziening, energie_mwh) en stromen — voor de nieuwe offertetemplate (ecs-offerte 2.0.0). -->
 <!-- ek.html v0.408.0 (2026-12-23, Johan): ECS-KEUZES SAMENVOEGEN — elke push stuurt base_ts + patch (wat deze browser zelf wijzigde t.o.v. de serverversie waarop hij bouwt); bewaarde iemand anders intussen, dan voegt de server (≥ 15.643.0) samen i.p.v. alles te overschrijven. Fix Demasure: door Johan verwijderde V2 kwam terug na een bewaring vanuit Jans oude kopie. -->
 <!-- ek.html v0.407.10 (2026-12-23, Johan): «PDF’s maken» legt de licentie (sturingskost) van de variant vast VÓÓR de offerte wordt opgemaakt — de offerte en de kaart rekenden anders de terugverdientijd nog met de oude sturingskost (V9 4,1 j ↔ A4/rapport/V&A 4,0 j). Coherentiecheck terugverdientijd strenger (verschil > 0,05 j = melding). -->
@@ -13287,6 +13289,21 @@ window._ekAmb=(function(){
       var f0=NET_CFG.net_dubbel_factor, K2=null; try{ NET_CFG.net_dubbel_factor=1; K2=window._ekKern(b); }finally{ NET_CFG.net_dubbel_factor=f0; }   // scenario «nettarieven niet verdubbeld» met dezelfde rekenkern
       var p2=K2&&K2.plannen&&(K2.plannen.project||K2.plannen.pvb), ox=window._ekOnbExtraCel?window._ekOnbExtraCel(a):null;
       return { start:window._ekStartJaar(), rows:p1.rows.slice(), rowsZd:(p2&&p2.rows)?p2.rows.slice():null, netInv:Math.round(+p1.netInv||vk), aftrek:Math.round(+K1.aftrek||0), infl:+NET_CFG.inflatie_pct||0, ext:+NET_CFG.net_extra_pct||0, dubbel:+NET_CFG.net_dubbel_jaar||0, factor:+NET_CFG.net_dubbel_factor||1, horizon:Math.round(+NET_CFG.horizon_jaar||15), onb:(ox!=null?Math.round(ox):null), opex:Math.round(+p1.opex||0), stur:Math.round(+p1.stur||0), plaza:Math.round(+p1.plaza||0), besp:Math.round(+K1.besp||0), tvt:K1.tvt, rend:K1.rend }; }catch(e){ return null; } }
+  // v0.410.0: voorbeelddagen uit de markt-edu-pagina van de combinatie (zelfde body als DOCS → zelfde pagina, geen tweede berekening)
+  async function dagenVan(){ try{ if(!window._ekRapSel || !window._ekSelBody || !TOKEN) return null; var rs=window._ekRapSel(), sel=rs&&rs.sel; if(!sel) return null;
+      var mb=Object.assign({}, window._RAP_PAYLOAD, { pv_kwp:Math.round(_anchorKwp(sel)||0), batt_kw:Math.round(sel.battKw||0), batt_kwh:Math.round(sel.battKwh||0) }, window._ekSelBody(sel), (rs&&rs.body)||{}, window._ekMarktExtra?window._ekMarktExtra(sel):{}, { token:TOKEN, klant:(STATE_KLANT||''), project_id:(STATE_CODE||undefined), lang:(window.EC_LANG||'nl') });
+      if(!(mb.batt_kw>0)) return null;
+      var r=await fetch(API+'/api/energiekompas/markt-edu',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(mb) }), j=await r.json().catch(function(){ return {}; });
+      var mid=(j&&j.ok)?(j.mid||((String(j.url||'').match(/mid=([0-9a-f]{20})/)||[])[1])||null):null; if(!mid) return null;
+      var hd=(await _ekAuthHeaders())||{}, r2=await fetch(API+'/api/markt-edu/'+mid+'?cb='+Date.now(),{ headers:hd, cache:'no-store' }), doc=await r2.json().catch(function(){ return {}; });
+      var H=(doc&&doc.hefbomen)||(doc&&doc.doc&&doc.doc.hefbomen)||null; if(!H) return null;
+      var a1=function(a){ return (Array.isArray(a)?a:[]).slice(0,96).map(function(v){ return Math.round((+v||0)*10)/10; }); }, uit=[];
+      [['zc','zc'],['pk','pk'],['ar',H.ar?'ar':'gk']].forEach(function(p){ var x=H[p[1]]; if(!x || !x.voor || x.voor.length<96) return; uit.push({ k:p[0], bron:p[1], datum:x.datum, voor:a1(x.voor), met:a1(x.met), spot:a1(x.spot), laden:a1(x.laden), ontladen:a1(x.ontladen), kpi:x.kpi||null, dag_eur:(x.dag_eur!=null?+x.dag_eur:null) }); });
+      var ins=(doc&&doc.installatie)||{}; return uit.length?{ dagen:uit, meta:{ batt_kw:+ins.batt_kw||mb.batt_kw, batt_kwh:+ins.batt_kwh||mb.batt_kwh, pv_kwp:+ins.pv_kwp||mb.pv_kwp }, url:'https://www.energie-compas.eu/apps/markt.html?mid='+mid }:null; }catch(e){ return null; } }
+  async function laadkaartVan(D){ try{ var p=window._ekLocPunt?window._ekLocPunt():null; if(!p && window._ekGeocode && D.klant && D.klant.adres){ var g=await window._ekGeocode(D.klant.adres); if(g && isFinite(+g.lat)) p={ lat:+g.lat, lng:+(g.lng!=null?g.lng:g.lon) }; }
+      if(!p || !isFinite(p.lat) || !isFinite(p.lng)) return null; var hd=(await _ekAuthHeaders())||{};
+      var r=await fetch(API+'/api/ek/laadkaart?lat='+p.lat.toFixed(5)+'&lng='+p.lng.toFixed(5)+'&r=5000',{ headers:hd }), j=await r.json().catch(function(){ return {}; });
+      return (j && j.ok && Array.isArray(j.laadpunten))?j:null; }catch(e){ return null; } }
   function fxVan(){ try{ var a=celOff(); return (a && window._ekOffXCel)?window._ekOffXCel(a):null; }catch(e){ return null; } }
   function strVan(){ try{ var a=celOff(); return (a && window._ekStromenCel)?window._ekStromenCel(a):null; }catch(e){ return null; } }
   function offerteData0(s, c, d, o, P){
@@ -13999,6 +14016,8 @@ window._ekAmb=(function(){
     try{ var cs=(typeof _ekStuCel==='function')?_ekStuCel():null; if(cs && typeof _ekOnbHaal==='function'){ zet((stap||'⏳')+' rapport van de offerte (± 20 s)…'); await _ekOnbHaal(cs); } }catch(eO){}   // v0.303.0: productie per maand, zelfverbruik en besparing uit het rapport van de offerte (zelfde cijfers als de A4)
     s=S(); c=combo(); if(!c) throw new Error('nog geen resultaat'); d=dossier(); o=ontwerp(s,c,d); P=prijsOL(s,c,d,o);
     var D2=offerteData(s,c,d,o,P); try{ D2.legplan=await lpVoorOfferte(o); }catch(eLp){}   // v0.340.0
+    try{ zet((stap||'⏳')+' drie meetdagen uit «Uw profiel verdient meer» (de eerste keer ± 1 à 3 min)…'); var DG=await dagenVan(); if(DG){ D2.dagen=DG.dagen; D2.dagenMeta=DG.meta; D2.bijlagen=Object.assign({}, D2.bijlagen||{}, { markt:DG.url }); } }catch(eDg){}   // v0.410.0
+    try{ if(D2.kpi && +D2.kpi.plaza>0){ zet((stap||'⏳')+' laadpunten in de buurt (OpenStreetMap)…'); var LK=await laadkaartVan(D2); if(LK) D2.laadkaart=LK; } }catch(eLk){}   // v0.411.0
     return { s:s, c:c, d:d, o:o, P:P, D:D2, id:r.id };
   }
   var ECS_MST={ h:'', k:'' }, KJ={ AL:null, bezig:false }, GST='', AKK=AKK||{ tok:'', links:null, og:null, bezig:false, url:'', st:'' };   // v0.341.0: AKK = digitale ondertekening
