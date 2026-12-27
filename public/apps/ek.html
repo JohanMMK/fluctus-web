@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
+<!-- ek.html v0.409.0 (2026-12-27, Johan): OFFERTE v2 — (1) KALENDERJAREN: het financieel plan start in het installatiejaar (_ekStartJaar = jaar van vandaag + 90 dagen; offerte eind december → 2027), zodat de verdubbeling van de nettarieven in 2029 in het juiste jaar valt (start 2027 → jaar 3); geldt voor alle documenten (rooster, A4, rapport, bank, offerte). (2) offerteData krijgt fin (jaarrijen op de offerteprijs + scenario zonder verdubbeling + onbalans-extra), fx (factuur nul/opt, energiekost vandaag van het gebouw, betalend laden, zelfconsumptie/zelfvoorziening, energie_mwh) en stromen — voor de nieuwe offertetemplate (ecs-offerte 2.0.0). -->
 <!-- ek.html v0.408.0 (2026-12-23, Johan): ECS-KEUZES SAMENVOEGEN — elke push stuurt base_ts + patch (wat deze browser zelf wijzigde t.o.v. de serverversie waarop hij bouwt); bewaarde iemand anders intussen, dan voegt de server (≥ 15.643.0) samen i.p.v. alles te overschrijven. Fix Demasure: door Johan verwijderde V2 kwam terug na een bewaring vanuit Jans oude kopie. -->
 <!-- ek.html v0.407.10 (2026-12-23, Johan): «PDF’s maken» legt de licentie (sturingskost) van de variant vast VÓÓR de offerte wordt opgemaakt — de offerte en de kaart rekenden anders de terugverdientijd nog met de oude sturingskost (V9 4,1 j ↔ A4/rapport/V&A 4,0 j). Coherentiecheck terugverdientijd strenger (verschil > 0,05 j = melding). -->
 <!-- ek.html v0.407.9 (2026-12-22, Johan): BASIS = ENKEL DAY-AHEAD — een ECS-variant met de basisinsteek (EMS Solis) krijgt geen onbalans-upside meer in de documenten: A4 (blok «Wat slimme sturing oplevert» zonder «Met onbalans»), energierapport/V&A/bank (payload geen_onbalans → klantrapport zet het onbalans-extra op 0: geen hoofdstuk «potentieel mét onbalans», geen gunstig scenario met onbalans) en de begeleidende mailtekst. Pro (Voltmasters) houdt de onbalans als indicatieve upside. -->
@@ -2311,6 +2312,7 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
   var OPEX_RATIO=0;      // v0.24.27 (Johan): exploitatiekost PRO-RATA — €/jaar per € investering (= OPEX_JAAR / investering van de combi). Toegepast op ELKE cel naar rato van zijn investering, net zoals PRIJS_FACTOR.
   var CUSTOM_COMBOS=[];  // v0.24.26 (Johan): manueel ("Pas aan") ingebrachte combi's {pv,battKw,battKwh,ac,dc,prijsFactor,opex,crate} — OVERLEEFT "opnieuw" + herrekening → worden terug op de heatmap gezet zodat je ze terugvindt
   function _crate(){ return (CRATE_OV>0)?CRATE_OV:(P_TL.BATT_CRATE||2); }   // actieve C-factor (uren)
+  window._ekStartJaar=function(){ return (new Date(Date.now()+90*864e5)).getFullYear(); };   // v0.409.0: installatiejaar (offerte + ± 3 maanden) = jaar 1 van het financieel plan
   var NET_CFG={ verzwaring_eur_kva:150, ms_stap_eur:120000, ms_drempel_kva:80, gelijktijd_ac:0.5, gelijktijd_dc:1.0, ac_paal_kva:22, dc_paal_kva:300, horizon_jaar:15, inflatie_pct:2, net_extra_pct:2, net_dubbel_jaar:2029, net_dubbel_factor:2 };  // v0.20: server-breed via /api/ek-config (alle kosten +2%; netkosten +2% bovenop inflatie + 2029-verdubbeling)
   var STATE_KLANT='';  // v0.13.8: klantnaam uit de factuur-case → naast de dossier-ID op start + resultaat
   var STATE_BTW='';    // v0.13.8: BTW-nummer uit de factuur-case (indien aanwezig)
@@ -2902,7 +2904,7 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
   //   netJ = netkosten-deel van de besparing + vermeden capaciteitstarief → indexeert op inflatie + net_extra% + 2029-verdubbeling.
   function _escCashflow(restJ, netJ, opexJ){   // 15-jaar cumulatief. opexJ = jaarlijkse exploitatiekost (geïndexeerd met inflatie), in mindering.
     var N=Math.max(1,Math.round(+NET_CFG.horizon_jaar||15)), infl=(+NET_CFG.inflatie_pct||0)/100, extra=(+NET_CFG.net_extra_pct||0)/100;
-    var y0=(new Date()).getFullYear(), dubJ=+NET_CFG.net_dubbel_jaar||9999, dubF=+NET_CFG.net_dubbel_factor||1;
+    var y0=window._ekStartJaar(), dubJ=+NET_CFG.net_dubbel_jaar||9999, dubF=+NET_CFG.net_dubbel_factor||1;   // v0.409.0: jaar 1 = installatiejaar
     var som=0, cum=0, rows=[];
     for(var t=0;t<N;t++){ var jaar=y0+t; var eF=Math.pow(1+infl,t); var nF=Math.pow((1+infl)*(1+extra),t)*(jaar>=dubJ?dubF:1);
       var s=restJ*eF + netJ*nF - (+opexJ||0)*eF; som+=s; cum+=s; rows.push({jaar:jaar,s:s,cum:cum}); }
@@ -3746,6 +3748,8 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
   function _ekOnbMap(){ var P=window._RAP_PAYLOAD; if(!P||!_ekOnbC) return null; var m=_ekOnbC.get(P); if(!m){ m={}; _ekOnbC.set(P,m); } return m; }
   function _ekOnbKey(pv,kw,kwh){ return Math.round(+pv||0)+'|'+Math.round(+kw||0)+'|'+Math.round(+kwh||0); }
   window._ekOnbBewaar=function(body,j,cel){ var m=_ekOnbMap(); if(!m||!body||!j) return; var _eig=(cel&&(cel._offerte||cel._offId))?true:_ekBodyEigen(body);
+    try{ var _xk=_ekOnbKey(body.pv_kwp,body.batt_kw,body.batt_kwh)+(_eig?'|o':''), _xm=_EK_OFFX.get(m)||{}, _pk=function(o){ var r={}; ['energie','netkosten','heffingen','energie_afname_eur','energie_injectie_eur','saldo','jaarpiek','certificaten','imbalance','capaciteit'].forEach(function(k){ if(o&&o[k]!=null&&isFinite(+o[k])) r[k]=Math.round(+o[k]); }); return r; }, _zc={}; try{ var Z=j.zelfconsumptie||{}; Object.keys(Z).forEach(function(k){ if(typeof Z[k]==='number'&&isFinite(Z[k])) _zc[k]=Math.round(Z[k]*10)/10; }); }catch(eZ){}
+      _xm[_xk]={ fN:_pk(j.factuur&&j.factuur.nul), fO:_pk(j.factuur&&j.factuur.opt), geb:(j.laadplein&&j.laadplein.gebouw_saldo!=null)?Math.round(+j.laadplein.gebouw_saldo):null, bet:(j.betalend&&j.betalend.opbrengst_eur!=null)?{ opb:Math.round(+j.betalend.opbrengst_eur||0), kost:Math.round(+j.betalend.kost_elek_eur||0), mwh:+j.betalend.geladen_mwh||0 }:null, zc:_zc, emwh:j.energie_mwh||null, ts:Date.now() }; _EK_OFFX.set(m,_xm); }catch(eX){}   /* v0.409.0: offerte v2 (van factuur naar voordeel, energie in één jaar) */
     try{ if(j.stromen){ var _sm=_EK_STR.get(m)||{}; _sm[_ekOnbKey(body.pv_kwp,body.batt_kw,body.batt_kwh)+(_eig?'|o':'')]=j.stromen; _EK_STR.set(m,_sm); } }catch(eSt){}   /* v0.308.0: energiestromen per cel (A4: donuts + kruis) */
       /* v0.192.0: een offerte-cel bewaart altijd onder «|o» (eigen prijzen en parameters) */ var f=j.financieel||{}, x=(f.onbalans_extra_jaar!=null)?+f.onbalans_extra_jaar:((j.factuur&&j.factuur.onbalans_extra_jaar!=null)?+j.factuur.onbalans_extra_jaar:null);
     // v0.186.0 (Johan 05-11): ÉÉN SIMULATIE — de factuurvergelijking van dit rapport (nul − opt) wordt de besparing van die cel in EK
@@ -3786,6 +3790,9 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
       return P.length?P:null; }catch(eV){ return null; } }
   // v0.192.0 (Johan 06-11): onbalans-extra per cel — een offerte (eigen prijzen/parameters) heeft haar eigen onbalans (Schreurs: 10.171 ↔ 8.477)
   var _EK_STR=(typeof WeakMap!=='undefined')?new WeakMap():{ get:function(){ return null; }, set:function(){} };   // v0.308.0
+  var _EK_OFFX=(typeof WeakMap!=='undefined')?new WeakMap():{ get:function(){ return null; }, set:function(){} };   // v0.409.0
+  window._ekOffXCel=function(c){ try{ var xm=_EK_OFFX.get(_ekOnbMap()); return (xm&&c)?(xm[_ekOnbKc(c)]||null):null; }catch(e){ return null; } };
+  window._ekOnbExtraCel=function(c){ try{ var mm=_ekOnbMap(), r=mm&&c?mm[_ekOnbKc(c)]:null; return (r&&r.extra!=null)?+r.extra:null; }catch(e){ return null; } };
   window._ekStromenCel=function(c){ try{ var sm=_EK_STR.get(_ekOnbMap()); return (sm&&c)?(sm[_ekOnbKc(c)]||null):null; }catch(e){ return null; } };
   function _ekOnbKc(a){ return a ? (_ekOnbKey(Math.round(_anchorKwp(a)||0),a.battKw,a.battKwh)+((a._offerte||a._offId)?'|o':'')) : ''; }
   window._ekOnbKc=_ekOnbKc;
@@ -13272,6 +13279,16 @@ window._ekAmb=(function(){
     if(!L.length) return null; var V=C.regie_volgorde||[]; L.sort(function(a,b){ var ia=V.indexOf(a.cat), ib=V.indexOf(b.cat); return (ia-ib)||(a.nr-b.nr); });
     return { cats:C.regie_categorieen||{}, volg:V, lijnen:L }; }
   function offerteData(s, c, d, o, P){ var R=offerteData0(s, c, d, o, P); return firmaECS()?R:_wlOff(R); }
+  // v0.409.0 (Johan 27-12): gegevens voor offerte 2.0 — altijd uit de rekenkern en het server-rapport van de cel van de offerte, nooit geschat.
+  function celOff(){ try{ var a=(typeof _ekStuCel==='function')?_ekStuCel():null; return a||celVar(); }catch(e){ return celVar(); } }
+  function finVan(vk){ try{ var a=celOff(); if(!a || !window._ekKern || !(vk>0)) return null; var lp=(+a.capex_laadpalen>0)?Math.min(+a.capex_laadpalen, vk):0;
+      var b=Object.assign({}, a, { _offerte:true, capex_laadpalen:lp, capex_pvbatt:Math.max(0, vk-lp), capex:vk });
+      var K1=window._ekKern(b); if(!K1 || !K1.plannen) return null; var p1=K1.plannen.project||K1.plannen.pvb; if(!p1 || !p1.rows || !p1.rows.length) return null;
+      var f0=NET_CFG.net_dubbel_factor, K2=null; try{ NET_CFG.net_dubbel_factor=1; K2=window._ekKern(b); }finally{ NET_CFG.net_dubbel_factor=f0; }   // scenario «nettarieven niet verdubbeld» met dezelfde rekenkern
+      var p2=K2&&K2.plannen&&(K2.plannen.project||K2.plannen.pvb), ox=window._ekOnbExtraCel?window._ekOnbExtraCel(a):null;
+      return { start:window._ekStartJaar(), rows:p1.rows.slice(), rowsZd:(p2&&p2.rows)?p2.rows.slice():null, netInv:Math.round(+p1.netInv||vk), aftrek:Math.round(+K1.aftrek||0), infl:+NET_CFG.inflatie_pct||0, ext:+NET_CFG.net_extra_pct||0, dubbel:+NET_CFG.net_dubbel_jaar||0, factor:+NET_CFG.net_dubbel_factor||1, horizon:Math.round(+NET_CFG.horizon_jaar||15), onb:(ox!=null?Math.round(ox):null), opex:Math.round(+p1.opex||0), stur:Math.round(+p1.stur||0), plaza:Math.round(+p1.plaza||0), besp:Math.round(+K1.besp||0), tvt:K1.tvt, rend:K1.rend }; }catch(e){ return null; } }
+  function fxVan(){ try{ var a=celOff(); return (a && window._ekOffXCel)?window._ekOffXCel(a):null; }catch(e){ return null; } }
+  function strVan(){ try{ var a=celOff(); return (a && window._ekStromenCel)?window._ekStromenCel(a):null; }catch(e){ return null; } }
   function offerteData0(s, c, d, o, P){
     var nu=new Date(), vd=new Date(nu.getTime()+30*864e5), iso=function(x){ return x.toISOString().slice(0,10); };   // v0.361.0 (C5): 30 dagen geldig (was 14)
     var code=((document.body.innerText||'').match(/FLX[-–][A-Z0-9]{3}[-–][A-Z0-9]{4}/)||[''])[0].replace(/–/g,'-');
@@ -13340,7 +13357,8 @@ window._ekAmb=(function(){
       opties:[1,2,3,4].map(function(i){ return { o:String(s['opt'+i+'_txt']||'').trim(), eur:Math.round(num(s['opt'+i+'_eur'])*100)/100, n:1 }; }).filter(function(x){ return x.o && x.eur>0; }).concat((P&&P.kat&&P.kat.opties||[]).filter(function(x){ return x.o && x.eur>0; }).map(function(x){ return { o:x.o, eur:x.eur, n:1 }; })),
       backup:(buK(s)?{ v:buK(s), naam:BU[buK(s)].n, eur:buEur(s), in:buIn(s), plaats:buPlaats(s), soort:(BU[buK(s)].bord?(s.eiland_soort==='alles'?'alles':'kritisch'):'kritisch'), hybKva:o.hybKva, hyb:lijst(o.hyb,'Solis S6-EH3P'), nob:!!o.nob, ls:!!o.lsKast, bkwh:(nb?Math.round(nb*batBlok(s,c.bkwh)):c.bkwh), res:Math.round((nb?nb*batBlok(s,c.bkwh):c.bkwh)*Math.min(100,Math.max(5,num(s.bu_res)||25))/100), pv:o.pvO, bestpv:d.bestpv||0, bestvar:(d.bestpv>0?s.bestvar:''), bat:(nb?nb+' × '+batM(s,c.bkwh).off:'') }:null),
       betaling:[[30,'bij akkoord op de offerte'],[60,'in functie van de vooruitgang der werken'],[10,'na ingebruikname']], niet:niet,
-      prijsGroep:prijsGroepen(s,c,o,P,lev+kortVan(s,P)), varianten:ecsVarianten(s,c,d,o,P), regie:regieLijst(), laadpak:[LPK.ac,LPK.dc].filter(Boolean) };   // v0.361.0 · v0.364.0: regie + pakketten
+      prijsGroep:prijsGroepen(s,c,o,P,lev+kortVan(s,P)), varianten:ecsVarianten(s,c,d,o,P), regie:regieLijst(), laadpak:[LPK.ac,LPK.dc].filter(Boolean),
+      fin:finVan(vk), fx:fxVan(), stromen:strVan(), pro:(o.ems==='Voltmasters') };   // v0.361.0 · v0.364.0: regie + pakketten · v0.409.0: fin/fx/stromen voor offerte 2.0   // v0.361.0 · v0.364.0: regie + pakketten
   }
   var CSS='#sec-ecs .ecs-st{border:1px solid #D5DBE3;border-radius:10px;padding:12px 14px;margin:10px 0;background:#fff}'+
     '#sec-ecs .ecs-st>h3{cursor:pointer;position:relative;padding-right:22px}#sec-ecs .ecs-st>h3:after{content:"▾";position:absolute;right:0;top:0;color:#8A97AB}#sec-ecs .ecs-st.dicht>h3:after{content:"▸"}#sec-ecs .ecs-st.dicht>*:not(h3){display:none!important}#sec-ecs .ecs-st.dicht>h3{margin:0}'+
