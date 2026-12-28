@@ -1,4 +1,5 @@
-/* ec-samen.js v1.0.0 (2026-12-28, Johan) — SAMENWERKEN IN EEN DOSSIER (Energie-Compas én Energie-Bezoek)
+/* ec-samen.js v1.0.1 (2026-12-28, Johan): balk linksonder compact op één lijn — initialen (👑 = master, ·B = in het Bezoek, naam in de tooltip), kleine afronding (8 px), «Geef ▾» en knoppen niet meer uitgerekt door de stijlen van de app; eigen andere tabbladen tellen niet als «anderen».
+   ec-samen.js v1.0.0 (2026-12-28, Johan) — SAMENWERKEN IN EEN DOSSIER (Energie-Compas én Energie-Bezoek)
    1) MASTER: wie eerst in het dossier is, is master en mag wijzigen en rekenen; de anderen kijken mee (velden op slot, de server weigert hun
       schrijfacties met 423). De master geeft master door; een meekijker kan master vragen; een manager kan overnemen. Weg of 75 s stil → de
       langst aanwezige wordt master. Hartslag: POST /api/ek/aanwezig { samen:1 } (server ≥ 15.647.0).
@@ -13,7 +14,7 @@
    Anti-regressie: geen namen van markten of diensten buiten energiearbitrage en onbalans in teksten. */
 (function(){
   if(window.ECSamen) return;
-  var V='1.0.0', O=null, SID='', _f=window.fetch.bind(window);
+  var V='1.0.1', O=null, SID='', _f=window.fetch.bind(window);
   var ST={ master:null, ik:false, sessies:[], volgers:0, mgr:false, gew0:null, gewBan:0, hd:null, schermSent:'', schermTs:0, schermToe:0, laatst:0, bezig:false, kijk:false, vraagT:0, project:null };
   var LG={ open:false, items:[], laatste:0, project:'', volg:false, klik:true, projecten:[], timer:null, eerst:true };
   try{ SID=sessionStorage.getItem('ec_sid')||''; }catch(e){}
@@ -36,10 +37,12 @@
 
   // ── stijl ──
   function css(){ if($('ec-samen-css')) return; var s=document.createElement('style'); s.id='ec-samen-css'; s.textContent=
-    '#ec-samen{position:fixed;left:12px;bottom:12px;z-index:99990;display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:calc(100vw - 120px);background:#fff;border:1px solid #c9d3e3;border-radius:999px;box-shadow:0 4px 16px rgba(20,32,58,.16);padding:4px 6px 4px 10px;font:12.5px/1.3 Poppins,Arial,sans-serif;color:#14203a}'+
+    '#ec-samen{position:fixed;left:10px;bottom:10px;z-index:99990;display:flex;align-items:center;gap:5px;flex-wrap:nowrap;white-space:nowrap;max-width:calc(100vw - 120px);background:#fff;border:1px solid #c9d3e3;border-radius:8px;box-shadow:0 3px 12px rgba(20,32,58,.14);padding:3px 5px;font:12px/1.2 Poppins,Arial,sans-serif;color:#14203a}'+
+    '#ec-samen .ini{display:inline-block;font-size:10.5px;font-weight:800;padding:2px 5px;border-radius:6px;background:#EAF0F8;color:#1F3864;border:1px solid #C7D3E6;letter-spacing:.3px}#ec-samen .ini.m{background:#FFF4D6;color:#7A5200;border-color:#E3C26A}#ec-samen .lb{font-weight:600}'+
     '#ec-samen.m{border-color:#C9A227;background:#FFFBEA}#ec-samen.k{border-color:#2E6DB4;background:#EEF5FD}'+
-    '#ec-samen button,#ec-log button,.ec-ban button{font:inherit;font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid #1F3A5F;background:#fff;color:#1F3A5F;cursor:pointer;white-space:nowrap}'+
-    '#ec-samen button.p,#ec-log button.p,.ec-ban button.p{background:#1F3A5F;color:#fff}#ec-samen select{font:inherit;font-size:12px;border-radius:999px;border:1px solid #1F3A5F;padding:2px 6px;background:#fff}'+
+    '#ec-log button,.ec-ban button{font:inherit;font-size:12px;padding:3px 10px;border-radius:8px;border:1px solid #1F3A5F;background:#fff;color:#1F3A5F;cursor:pointer;white-space:nowrap}'+
+    '#ec-samen button,#ec-samen select{font:inherit!important;font-size:11.5px!important;line-height:1.2!important;width:auto!important;min-width:0!important;height:auto!important;min-height:0!important;margin:0!important;padding:2px 7px!important;border-radius:6px!important;border:1px solid #1F3A5F!important;background:#fff!important;color:#1F3A5F!important;cursor:pointer;white-space:nowrap;box-shadow:none!important;flex:0 0 auto}#ec-samen select{padding:1px 2px!important;max-width:74px!important;-webkit-appearance:menulist;appearance:menulist}'+
+    '#ec-samen button.p,#ec-log button.p,.ec-ban button.p{background:#1F3A5F;color:#fff}'+
     '#ec-log{position:fixed;top:0;right:0;bottom:0;width:min(420px,100vw);z-index:99991;background:#fff;box-shadow:-6px 0 24px rgba(20,32,58,.18);display:flex;flex-direction:column;font:13px/1.4 Poppins,Arial,sans-serif;color:#14203a}'+
     '#ec-log .kop{padding:10px 12px;border-bottom:1px solid #e3e8f0;display:flex;flex-direction:column;gap:8px;background:#F7F9FD}'+
     '#ec-log .r1{display:flex;align-items:center;gap:8px}#ec-log .r1 b{font-size:15px;flex:1}#ec-log .r2{display:flex;gap:6px;flex-wrap:wrap;align-items:center}'+
@@ -110,13 +113,16 @@
       b.addEventListener('click', function(ev){ var x=ev.target.closest&&ev.target.closest('[data-ec]'); if(!x) return; var a=x.getAttribute('data-ec');
         if(a==='log') lade(!LG.open); else if(a==='vraag') vraagMaster(); else if(a==='neem') { if(confirm('Master overnemen van '+((ST.master&&ST.master.naam)||'de huidige master')+'?')) tik({ actie:'neem', forceer:1 }); } });
       b.addEventListener('change', function(ev){ var x=ev.target; if(x && x.getAttribute('data-ec')==='geef' && x.value){ var n=x.options[x.selectedIndex].text; if(confirm('Master doorgeven aan '+n+'?')) tik({ actie:'geef', naar:x.value }); x.value=''; } }); }
-    var A=ST.sessies.filter(function(s){ return s.samen && !s.ik; }), m=ST.master, h='', vr=Date.now()-ST.vraagT<30000;
-    var nm=function(s){ return esc(s.naam)+(s.zelfde?' <span style="opacity:.7">(u, ander tabblad)</span>':'')+(s.app&&s.app!==O.app?' <span style="opacity:.7">('+(s.app==='bezoek'?'Bezoek':'Compas')+')</span>':''); };
-    if(!A.length){ b.className='noprint'; h='<button type="button" data-ec="log" title="Alles wat er gebeurt in uw dossiers">📜 Log</button>'; }
-    else if(ST.ik){ b.className='noprint m'; h='<span>👑 U bent master</span><span style="opacity:.8">· 👁 '+A.map(nm).join(', ')+'</span>'+
-      '<select data-ec="geef" title="Master doorgeven"><option value="">Geef master ▾</option>'+A.map(function(s){ return '<option value="'+esc(s.sid)+'">'+esc(s.naam)+'</option>'; }).join('')+'</select><button type="button" data-ec="log">📜 Log</button>'; }
-    else { b.className='noprint k'; h='<span>👁 U kijkt mee</span><span style="opacity:.85">· 👑 '+(m?nm({ naam:m.naam, app:m.app }):'—')+'</span>'+
-      '<button type="button" data-ec="vraag"'+(vr?' disabled':'')+'>'+(vr?'⏳ gevraagd':'✋ Vraag master')+'</button>'+(ST.mgr?'<button type="button" data-ec="neem" title="Enkel managers">Neem over</button>':'')+'<button type="button" data-ec="log">📜 Log</button>'; }
+    var A=ST.sessies.filter(function(s){ return s.samen && !s.ik; }), AN=A.filter(function(s){ return !s.zelfde; }), m=ST.master, h='', vr=Date.now()-ST.vraagT<30000;
+    var ini=function(n){ var w=String(n||'').replace(/@.*$/,'').split(/[\s._-]+/).filter(Boolean); return w.length?(w.length>1?w.slice(0,3).map(function(x){ return x[0]; }).join(''):w[0].slice(0,2)).toUpperCase():'?'; };
+    var app=function(a){ return a==='bezoek'?'Energie-Bezoek':'Energie-Compas'; };
+    var chip=function(x, ms){ return '<span class="ini'+(ms?' m':'')+'" title="'+esc((x.naam||'')+(x.zelfde?' (u, ander tabblad)':'')+(ms?' — master':' — kijkt mee')+' · '+app(x.app))+'">'+(ms?'👑':'')+esc(ini(x.naam))+(x.app==='bezoek'?'·B':'')+'</span>'; };
+    var LOG='<button type="button" data-ec="log" title="Log: alles wat er gebeurt in uw dossiers, met «volg master»">📜 Log</button>';
+    if(!AN.length){ b.className='noprint'+(A.length?' m':''); h=(A.length?'<span class="lb" title="U bent master; ook open in '+A.length+' ander tabblad">👑 '+(A.length+1)+' tabbladen</span>':'')+LOG; }   // enkel uzelf (eventueel in meerdere tabbladen)
+    else if(ST.ik){ b.className='noprint m'; h='<span class="lb" title="U bent master: u wijzigt, de anderen kijken mee">👑 U</span>'+AN.map(function(x){ return chip(x, false); }).join('')+
+      '<select data-ec="geef" title="Master doorgeven"><option value="">Geef</option>'+AN.map(function(x){ return '<option value="'+esc(x.sid)+'">'+esc(x.naam)+'</option>'; }).join('')+'</select>'+LOG; }
+    else { b.className='noprint k'; h='<span class="lb" title="U kijkt mee: enkel de master wijzigt">👁</span>'+(m?chip({ naam:m.naam, app:m.app }, true):'')+AN.filter(function(x){ return !(m && x.sid===m.sid); }).map(function(x){ return chip(x, false); }).join('')+
+      '<button type="button" data-ec="vraag"'+(vr?' disabled':'')+' title="Vraag de master om u master te maken">'+(vr?'⏳ gevraagd':'✋ Vraag master')+'</button>'+(ST.mgr?'<button type="button" data-ec="neem" title="Master meteen overnemen, zonder te wachten (enkel managers)">Overnemen</button>':'')+LOG; }
     if(b._h!==h){ b._h=h; b.innerHTML=h; } }
 
   // ── LOG-lade ──
