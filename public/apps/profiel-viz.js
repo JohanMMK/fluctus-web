@@ -1,4 +1,5 @@
-/* profiel-viz.js v1.0.0 (2026-10-14, Johan) — GEDEELDE WEERGAVE VAN EEN PROFIELANALYSE.
+/* profiel-viz.js v1.1.0 (2026-12-28, Johan): LOADFACTOR OP JAARBASIS als kerncijfer — jaarvolume ÷ (hoogste piek × 8.760 u), met de vollasturen (jaarvolume ÷ piek).
+   profiel-viz.js v1.0.0 (2026-10-14, Johan) — GEDEELDE WEERGAVE VAN EEN PROFIELANALYSE.
    Eén renderer voor de portaltegel Profiel-import (profiel-import.html) én de modal in het EK-adviseursbeeld (ek.html),
    zodat beide exact hetzelfde tonen: herkend formaat, dekking (gemeten/aangevuld), kerncijfers, typische week,
    heatmap maand × uur, volume per maand, afgeleide periodes en (prosument) de energiebalans-reconstructie.
@@ -55,6 +56,9 @@
     document.head.appendChild(s);
   }
   function kpi(v,l){ return '<div class="kpi"><b>'+v+'</b><span>'+esc(l)+'</span></div>'; }
+  // v1.1.0: loadfactor = jaarvolume ÷ (piek × 8.760 u); piek = hoogste gemeten kwartierpiek (anders de maandpiek van het profiel)
+  function lfKpi(c){ var pk=(+c.maandpiek_kw_gemeten>0)?+c.maandpiek_kw_gemeten:+c.maandpiek_kw, mwh=+c.jaar_mwh; if(!(pk>0) || !(mwh>0)) return '';
+    var u=mwh*1000/pk, lf=u/8760*100; return kpi(nf(lf,1)+' %','loadfactor (jaar) · '+nf(u,0)+' vollasturen'); }
 
   // Heatmap: hm = vlakke array [12×24] (index m*24+h, gemiddeld kW). Maanden horizontaal, uren verticaal (0u onder).
   function heat(hm, titel){
@@ -116,7 +120,7 @@
       (c.maandpiek_kw_gemeten!=null?kpi(nf(c.maandpiek_kw_gemeten)+' kW','hoogste gemeten piek'):'')+
       (c.gemeten_span?kpi(esc(c.gemeten_span),'effectief gemeten'):'')+
       kpi('<span style="font-size:12px">'+esc(c.van||'—')+'<br>'+esc(c.tot||'—')+'</span>','venster van – tot')+
-      (gm!=null?kpi(nf(gm)+' %','gemeten'+(c.drempel_pct!=null?' (drempel label '+(100-c.drempel_pct)+'%)':'')):'')+'</div>';
+      (gm!=null?kpi(nf(gm)+' %','gemeten'+(c.drempel_pct!=null?' (drempel label '+(100-c.drempel_pct)+'%)':'')):'')+lfKpi(c)+'</div>';
     var pv=x.preview||{};
     h+='<div class="viz"><div>'+week(pv)+'</div><div>'+heat(pv.heatmap_kw)+'</div></div>';
     h+=maand(c.maand_mwh,c.maand_pct_gemeten);
