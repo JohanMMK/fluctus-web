@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
+<!-- ek.html v0.431.0 (2026-12-29, Johan): OFFERTE MET BETALEND LAADPLEIN — bij de betalende DC-laadpaal: voorzien aantal laadbeurten per dag, minuten per laadbeurt, paalvermogen en wat dat per jaar betekent in MWh (D.lpBet; MWh uit de simulatie, anders sessies × kW × min/60 × 365). -->
 <!-- ek.html v0.430.9 (2026-12-29, Johan): ENERSHARE-LAADPALEN — koppeling aan de Raedian-verkoopprijs weg; standaard 50 % marge op de Enershare DC- en AC-paal (per lijn aan te passen). -->
 <!-- ek.html v0.430.8 (2026-12-29, Johan): FIX studio leeg bij een open variant met betalend laadplein — tikfout VL(Math).max → VL(Math.max(…)) (2×). -->
 <!-- ek.html v0.430.7 (2026-12-29, Johan): STUDIO — een fout bij het tekenen wordt getoond met de foutmelding (niet meer stil een leeg scherm). -->
@@ -1507,7 +1508,7 @@ document.addEventListener('DOMContentLoaded', function(){ try{ if(window.EC_LANG
   function tk(){ try{ return (typeof TOKEN!=='undefined'&&TOKEN)||''; }catch(e){ return ''; } }
   function el(id){ return document.getElementById(id); }
   function start(){ if(!window.ECSamen) return;
-    window.ECSamen.init({ app:'ek', api:(typeof API!=='undefined'?API:''), versie:'0.430.9', versieSleutel:'ek',
+    window.ECSamen.init({ app:'ek', api:(typeof API!=='undefined'?API:''), versie:'0.431.0', versieSleutel:'ek',
       token:tk, pid:function(){ try{ return (typeof STATE_CODE!=='undefined'&&STATE_CODE)||''; }catch(e){ return ''; } },
       hdr:function(){ return window._ekAuthHeaders?window._ekAuthHeaders():Promise.resolve({}); },
       mag:function(){ try{ return !!(EK_IS_OEKENE||EK_IS_ADV) && !!tk(); }catch(e){ return false; } },
@@ -13868,6 +13869,13 @@ window._ekAmb=(function(){
       return (j && j.ok && Array.isArray(j.laadpunten))?j:null; }catch(e){ return null; } }
   function fxVan(){ try{ var a=celOff(); return (a && window._ekOffXCel)?window._ekOffXCel(a):null; }catch(e){ return null; } }
   function strVan(){ try{ var a=celOff(); return (a && window._ekStromenCel)?window._ekStromenCel(a):null; }catch(e){ return null; } }
+  // v0.431.0 (Johan 29-12): voorzien gebruik van het betalend laadplein — sessies/dag, minuten per sessie, paalvermogen en MWh per jaar (simulatie; anders sessies × kW × min/60 × 365)
+  function lpBetInfo(s){ try{ var J=lpBetRij(s); if(!J) return null; var r=J.R[J.i]||{}, ses=Math.max(0,Math.round(+r.aantal||0)); if(!(ses>0)) return null;
+      var min=(typeof EK_BET_SESSIE_MIN!=='undefined')?(+EK_BET_SESSIE_MIN||30):30, kw=Math.round(+r.dc_kw||+r.paal_kw||(DCP[s.dc_model]&&DCP[s.dc_model].kw)||0); if(!(kw>0)) return null;
+      var mwh=null, bron='raming'; try{ var cel=huidigeCel(), bz=cel&&cel.betalend; if(bz && +bz.geladen_mwh>0){ mwh=+bz.geladen_mwh; bron='simulatie'; } }catch(eC){}
+      if(!(mwh>0)) mwh=ses*kw*(min/60)*365/1000;
+      mwh=Math.round(mwh*10)/10; var nl=function(x){ return String(x).replace('.',','); };
+      return { ses:ses, min:min, kw:kw, mwh:mwh, bron:bron, txt:'voorzien: '+ses+' laadbeurt'+(ses===1?'':'en')+' per dag van '+min+' min op '+kw+' kW = ± '+nl(mwh)+' MWh per jaar' }; }catch(e){ return null; } }
   function offerteData0(s, c, d, o, P){
     c=cDoel(s, cVed(s, c));   // v0.417.2: zelfde aantal kasten als de prijslijnen · v0.420.0: + eigen aantal panelen/kasten
     var nu=new Date(), vd=new Date(nu.getTime()+30*864e5), iso=function(x){ return x.toISOString().slice(0,10); };   // v0.361.0 (C5): 30 dagen geldig (was 14)
@@ -13900,7 +13908,8 @@ window._ekAmb=(function(){
     if(o.ems==='Solis') L.push({g:G3,n:1,o:'Sturing in de Solis-hybride: eigenverbruik, piekbeperking, laden en ontladen in tijdsblokken volgens de day-ahead-prijzen',s:'aparte energiemeter op de aansluiting, los van de meting in het netontkoppelbord'});   // v0.361.0: basis
     else L.push({g:G3,n:1,o:'Energiebeheersysteem '+o.ems+(o.tc5&&o.ems==='Voltmasters'?', inclusief TCK5 (telecontrole Fluvius)':''),s:(o.ems==='Voltmasters'?'Modbus TCP'+(o.tc5?' · IEC 104':''):'')});
     var LPK=lpPakketten(c, s);   // v0.364.0
-    if(c.dc){ L.push({g:G4,n:c.dc,o:dcM(s).off,s:'slim laden via het EMS'}); try{ if(dcM(s).ens && lpBetRij(s)) L.push({g:G4,n:c.dc,o:'Geijkte meter (MID) en betaalterminal voor bankkaart per laadpaal, voor betalend laden',s:'kWh-afrekening en betalen met bankkaart of app'}); }catch(eEx){}   /* v0.430.1 */ L.push({g:G4,n:c.dc,o:(LPK.dc?'Standaardinstallatie DC-laadpaal ('+LPK.dc.code+'): 15 m voedingskabel, fundering, beveiliging, indienststelling en keuring':'Montage DC-laadpaal (zonder bekabeling)'),s:(LPK.dc?'zie bijlage: wat inbegrepen is':'')}); }
+    var LPB=lpBetInfo(s);   /* v0.431.0 (Johan 29-12): betalend plein — laadbeurten/dag × minuten op het paalvermogen → MWh per jaar, bij de betalende laadpaal */
+    if(c.dc){ L.push({g:G4,n:c.dc,o:dcM(s).off,s:'slim laden via het EMS'+(LPB?' · '+LPB.txt:''),lpb:LPB?1:0}); try{ if(dcM(s).ens && lpBetRij(s)) L.push({g:G4,n:c.dc,o:'Geijkte meter (MID) en betaalterminal voor bankkaart per laadpaal, voor betalend laden',s:'kWh-afrekening en betalen met bankkaart of app'}); }catch(eEx){}   /* v0.430.1 */ L.push({g:G4,n:c.dc,o:(LPK.dc?'Standaardinstallatie DC-laadpaal ('+LPK.dc.code+'): 15 m voedingskabel, fundering, beveiliging, indienststelling en keuring':'Montage DC-laadpaal (zonder bekabeling)'),s:(LPK.dc?'zie bijlage: wat inbegrepen is':'')}); }
     if(c.ac){ L.push({g:G4,n:c.ac,o:acM(s).naam,s:'slim laden via het EMS'}); if(LPK.ac) L.push({g:G4,n:(LPK.ac.code==='AC-RES-01'?1:c.ac),o:'Standaardinstallatie AC-laadpa'+(c.ac>1?'len':'al')+' ('+(LPK.ac.code==='AC-RES-01'?'AC-RES-01':'AC-PRO-01')+'): voedingskabel, beveiliging, montage'+(c.ac>1?', lastbeheer':'')+' en keuring',s:'zie bijlage: wat inbegrepen is'}); }
     if(buK(s)) L.push({g:G3,n:1,o:buNaam(s),s:(BU[buK(s)].bord&&s.eiland_soort==='alles'?'hele installatie':'kritische groepen'), bu:1});   // v0.299.0
     if(o.lsKast){ L.push({g:G5,n:1,o:'Klein materiaal batterij en omvormer',s:''}); L.push({g:G5,n:1,o:'Elektrische schema\'s en aanmelding bij de netbeheerder',s:''}); }
@@ -13944,7 +13953,7 @@ window._ekAmb=(function(){
         tvt:(function(){ try{ var KO=offKpi(s,c,d,o,P); if(KO && KO.tvt!=null) return KO.tvt; var b=Math.round(proj?c.bespProj:c.besp)||0; return (b>0&&vk>0)?Math.round(vk/b*10)/10:null; }catch(eT){ return null; } })(),   /* v0.389.0 (Johan 21-12, V6: blad 1 «5,1 jaar», variantkaart en basis/pro «6,2 jaar»): overal dezelfde eenvoudige terugverdientijd = offerteprijs ÷ opbrengst jaar 1 (niet meer de 15-jaar-break-even van het rooster op zijn eigen raming) */
         tvtPvb:null, rend:(function(){ var _r=rapKpi(vk); if(_r && _r.rend!=null) return _r.rend; var r=(c.rendProj!=null?c.rendProj:c.rend), iR=+c.inv||0; if(r==null || !(iR>0) || !(vk>0)) return r; var G=iR*(1+r*15/100); return Math.round((G-vk)/vk/15*1000)/10; })(),   /* v0.389.0: rendement herrekend op de offerteprijs (zelfde 15-jaar-opbrengst als het rooster) */ aftrek:((+c.aftrek>0 && +c.inv>0 && vk>0)?Math.round(+c.aftrek*vk/(+c.inv)):(c.aftrek||0)),   /* v0.389.0: investeringsaftrek op de offerteprijs (was op de raming van het rooster) */ onb:c.onbExtra||0, nConfig:nCfg, metLaden:proj },
       eme:{ nr:s.eme_nr||'', cfg:s.eme_cfg||'', lt:s.eme_lt||'' }, comp:comp, dsComp:dsComp, compNaam:compNaam, datasheets:DSL.map(function(x){ return { naam:x.naam, url:dsUrl(x.f) }; }),
-      ik3:(o.nob&&!o.lsKast&&o.ik3)?{ ka:Math.round(o.ik3*10)/10, bron:o.ik3Bron, rand:!!o.ik3Rand, s4:!!o.ik3S4, trafo:d.cabine||0, uk:o.ukP, meer:meerS4(s), eme_nr_s4:s.eme_nr_s4||'' }:null, lijnen:L, opbrengst:opbrengst(s,c,o), garanties:garanties(s,c,o,nb), ls:!d.ms,
+      lpBet:LPB, ik3:(o.nob&&!o.lsKast&&o.ik3)?{ ka:Math.round(o.ik3*10)/10, bron:o.ik3Bron, rand:!!o.ik3Rand, s4:!!o.ik3S4, trafo:d.cabine||0, uk:o.ukP, meer:meerS4(s), eme_nr_s4:s.eme_nr_s4||'' }:null, lijnen:L, opbrengst:opbrengst(s,c,o), garanties:garanties(s,c,o,nb), ls:!d.ms,
       tot:{ lev:lev, bebat:bebat, excl:vk, btwPct:0, btw:0, incl:vk, korting:kortVan(s,P) },
       dak:(s.dak||'plat'), licentie:((o.ems==='Voltmasters'&&P&&+P.jaar>0)?{ jaar:Math.round(+P.jaar), jaar_ref:2026 }:null),   // v0.340.0
       korting:(kortVan(s,P)>0?{ eur:kortVan(s,P), o:String(s.korting_txt||'').trim() }:null),
