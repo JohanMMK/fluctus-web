@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.47.1  (28-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.48.0  (29-12-2026, Johan)
+     v3.48.0 (29-12-2026, Johan): DAKTYPE PER DAKVLAK — keuzelijst plat oost-west (standaard plat), plat zuid, steeldeck (standaard hellend),
+       golfplaten, sandwichpaneel, pannen met haken, leien, tegelpannen; vinkje «acrotère ≥ 1 m» bij plat (dan geen randbeveiliging).
+       Het legplan naar Energie-Compas krijgt per dakvlak daktype, acrotère en omtrek, en per volle lijn de aantallen per paneel|ow/h|daktype
+       (plaatsingsmodel ECS volgens de XLS van Jan, 28-12).
      v3.47.1 (28-12-2026, Johan): ec-samen 1.0.1 — compacte balk linksonder.
      v3.47.0 (28-12-2026, Johan): SAMENWERKEN — één master per dossier (samen met Energie-Compas), de anderen kijken mee; log-lade met «volg master»
        (tab en kaartbeeld), melding «Bijwerken» bij een nieuwe versie of als iemand anders het dossier bijwerkte (ec-samen.js 1.0.0, server ≥ 15.647.0).
@@ -936,7 +940,7 @@
     function blok(id, open){ if (open) toonTab(id); }
     // v3.47.0 (Johan 28-12): SAMENWERKEN (ec-samen.js, server ≥ 15.647.0) — master/meekijken, log-lade, volg master (tab + kaartbeeld), «Bijwerken»
     (function(){ var TN={ 'b-start':'Start', 'b-loc':'Locatie', 'b-pv':'Zon', 'b-laden':'Laden', 'b-flex':'Flex', 'b-foto':"Foto's", 'b-concl':'Conclusie', 'b-fact':'Factuur' };
-      function st(){ if (!window.ECSamen) return; window.ECSamen.init({ app:'bezoek', api:PROXY, versie:'3.47.1', versieSleutel:'zonnescan',
+      function st(){ if (!window.ECSamen) return; window.ECSamen.init({ app:'bezoek', api:PROXY, versie:'3.48.0', versieSleutel:'zonnescan',
         token:function(){ return ''; }, pid:function(){ try { return pidNu() || ''; } catch (e) { return ''; } },
         hdr:function(){ return verseToken().then(function(t){ return t ? { 'Authorization':'Bearer ' + t } : {}; }); },
         mag:function(){ try { return !!pidNu() && !!TOKEN; } catch (e) { return false; } },
@@ -1636,15 +1640,16 @@
       P.forEach(function(p){ var v = vlakVan(p), o = V[v], pq = panP(p), tk = pq.k || 'google';
         var ty = TY[tk] || (TY[tk] = { k: pq.k || '', naam: pq.naam, wp: pq.wp, h_m: pq.h, b_m: pq.b, n: 0 }); ty.n++;
         if (!o){ var sg = R.segmenten[p[3] === 'ow' ? +p[9] : +p[3]] || {};
-          o = V[v] = { naam: namen[v] || ('Dakvlak ' + v), type: p[3] === 'ow' ? 'ow' : 'hellend', gebouw: +p[11] || 0,
+          var tv = p[12] != null ? TEK.filter(function(t){ return t.id == p[12]; })[0] : null;   // v3.48.0: daktype, acrotère en omtrek van het getekende vlak
+          o = V[v] = { naam: namen[v] || ('Dakvlak ' + v), type: p[3] === 'ow' ? 'ow' : 'hellend', dt: tv ? evDt(tv) : (p[3] === 'ow' ? 'plat_ow' : 'steeldeck'), acro: tv && tv.acro ? 1 : 0, omtrek: tv ? evOmtrek(tv) : 0, gebouw: +p[11] || 0,
             azimut: p[3] === 'ow' ? Math.round((((p[5] || 0) / D2R + 90) % 360 + 360) % 360) : Math.round(+sg.azimut || 0), helling: p[3] === 'ow' ? 10 : Math.round(+sg.helling || 0), panelen: 0, kwh: 0, wp: 0, pan: pq.k || '', pnaam: pq.naam }; }
         o.panelen++; o.kwh += +p[4] || 0; o.wp += pq.wp; });
-      var dv = Object.keys(V).map(function(x){ var o = V[x], kwp = o.wp / 1000; return { naam: o.naam, type: o.type, gebouw: o.gebouw, azimut: o.azimut, helling: o.helling, panelen: o.panelen, kwp: r1(kwp), mwh: r1(o.kwh * ac / 1000), kwh_kwp: kwp > 0 ? Math.round(o.kwh * ac / kwp) : 0, paneel: o.pan, paneel_naam: o.pnaam }; })
+      var dv = Object.keys(V).map(function(x){ var o = V[x], kwp = o.wp / 1000; return { naam: o.naam, type: o.type, gebouw: o.gebouw, azimut: o.azimut, helling: o.helling, panelen: o.panelen, kwp: r1(kwp), mwh: r1(o.kwh * ac / 1000), kwh_kwp: kwp > 0 ? Math.round(o.kwh * ac / kwp) : 0, paneel: o.pan, paneel_naam: o.pnaam, daktype: o.dt, acro: o.acro, omtrek: o.omtrek }; })
         .sort(function(a, b){ return b.panelen - a.panelen; });
       var curve = (R.configs || []).map(function(c){ return [r1(kwpN(c[0])), r1(c[1] * ac / 1000)]; });
       // v3.46.1: per volle lijn (stand van de schuif) de aantallen per paneeltype en daktype → Energie-Compas neemt exact die stand over (offerte = legplan)
       var lijnen = [], cnt = {}, RP = R.panelen || [], cfL = R.configs || [], ci = 0;
-      for (var pi = 0; pi < RP.length && ci < cfL.length; pi++){ var pq2 = panP(RP[pi]), key = (pq2.k || 'google') + '|' + (RP[pi][3] === 'ow' ? 'ow' : 'h'); cnt[key] = (cnt[key] || 0) + 1;
+      for (var pi = 0; pi < RP.length && ci < cfL.length; pi++){ var pq2 = panP(RP[pi]), tv2 = RP[pi][12] != null ? TEK.filter(function(t){ return t.id == RP[pi][12]; })[0] : null, key = (pq2.k || 'google') + '|' + (RP[pi][3] === 'ow' ? 'ow' : 'h') + '|' + (tv2 ? evDt(tv2) : (RP[pi][3] === 'ow' ? 'plat_ow' : 'steeldeck'));   // v3.48.0: + daktype cnt[key] = (cnt[key] || 0) + 1;
         while (ci < cfL.length && cfL[ci][0] === pi + 1){ lijnen.push([r1(kwpN(pi + 1)), r1(cfL[ci][1] * ac / 1000), JSON.parse(JSON.stringify(cnt))]); ci++; } }
       var types = Object.keys(TY).map(function(k){ var t = TY[k]; return { k: t.k, naam: t.naam, wp: t.wp, h_m: t.h_m, b_m: t.b_m, n: t.n, kwp: r1(t.n * t.wp / 1000) }; }).sort(function(a, b){ return b.kwp - a.kwp; });
       var geo = P.map(function(p){ return [p[0], p[1], p[2] ? 1 : 0, p[3] === 'ow' ? 'ow' : String(p[3]), p[5] || 0, p[6] || 0, p[7] || 0, +p[4] || 0, p[10] || '']; });
@@ -3195,7 +3200,12 @@
     // v3.46.0: panelen van ECS (datasheets: lengte × breedte in m)
     var PAN_ZS = { era630: { wp: 630, h: 2.382, b: 1.134, k: 'ERA Sylver 630 Wp · bifaciaal (plat dak)' }, era580: { wp: 580, h: 2.278, b: 1.134, k: 'ERA Pro 580 Wp · monofaciaal (plat dak)' },
       era500bk: { wp: 500, h: 1.960, b: 1.134, k: 'ERA Silver Black 500 Wp · bifaciaal (hellend dak, standaard)' }, era460bk: { wp: 460, h: 1.762, b: 1.134, k: 'ERA Black 460 Wp · bifaciaal' } };
-    function panStd(t){ return t === 'hellend' ? 'era500bk' : 'era630'; }   // v3.46.2 (Johan 27-12): hellend = het grootste zwarte paneel uit de catalogus
+    function panStd(t){ return t === 'hellend' ? 'era500bk' : 'era630'; }
+    // v3.48.0 (Johan 29-12): daktype per dakvlak — bepaalt onderconstructie, montage-uren, ballast en randbeveiliging in Energie-Compas
+    var DT_ZS = { plat_ow: { g: 'plat', k: 'Plat oost-west' }, plat_zuid: { g: 'plat', k: 'Plat zuid' }, steeldeck: { g: 'hellend', k: 'Steeldeck' }, golfplaat: { g: 'hellend', k: 'Golfplaten' },
+      sandwich: { g: 'hellend', k: 'Sandwichpaneel' }, pannen: { g: 'hellend', k: 'Pannen met haken' }, leien: { g: 'hellend', k: 'Leien' }, tegelpannen: { g: 'hellend', k: 'Tegelpannen' } };
+    function evDt(v){ return (v && v.dt && DT_ZS[v.dt] && DT_ZS[v.dt].g === v.t) ? v.dt : (v && v.t === 'plat' ? 'plat_ow' : 'steeldeck'); }
+    function evOmtrek(v){ try { return Math.round(evRanden(v).reduce(function(a, r){ return a + r.len; }, 0)); } catch (e) { return 0; } }   // v3.46.2 (Johan 27-12): hellend = het grootste zwarte paneel uit de catalogus
     function vlakPan(v){ var q = v && PAN_ZS[v.pan]; if (q) return { k: v.pan, wp: q.wp, h: q.h, b: q.b, naam: q.k };
       var q0 = PAN_ZS.era500bk; return { k: 'era500bk', wp: q0.wp, h: q0.h, b: q0.b, naam: 'ERA Silver Black 500 Wp (standaard)' }; }   // v3.46.2: geen Google-paneel meer — standaard het grootste zwarte paneel
     function panP(p){ if (p && p[12] != null){ var v = evZoek(p[12]); if (v) return vlakPan(v); } return vlakPan(null); }
@@ -3339,7 +3349,7 @@
     // ---- bewaren: per gebouw in deze browser + in de staat van het bezoek (server)
     function evSleutel(){ var c = R && R.gebouw && R.gebouw.kader; return c ? 'zscan_eigen_' + [c[0][0], c[0][1], c[1][0], c[1][1]].map(function(x){ return (+x).toFixed(5); }).join('_') : null; }
     function evSer(){ return TEK.map(function(v){ var o = { id: v.id, k: v.k, auto: v.auto ? 1 : undefined, geb: v.auto ? v.geb : undefined, pts: v.pts.map(function(q){ return [Math.round(q[0] * 1e7) / 1e7, Math.round(q[1] * 1e7) / 1e7]; }) };
-      if (evIsVlak(v)){ o.t = v.t; o.az = v.az; o.h = v.h; if (v.rand != null) o.rand = v.rand; if (v.pan) o.pan = v.pan; if (v.anker) o.anker = v.anker; var U = Object.keys(v.uit || {}), B = Object.keys(v.bij || {}); if (U.length) o.uit = U; if (B.length) o.bij = B; } return o; }); }
+      if (evIsVlak(v)){ o.t = v.t; o.az = v.az; o.h = v.h; if (v.rand != null) o.rand = v.rand; if (v.pan) o.pan = v.pan; if (v.dt) o.dt = v.dt; if (v.acro) o.acro = 1; if (v.anker) o.anker = v.anker; var U = Object.keys(v.uit || {}), B = Object.keys(v.bij || {}); if (U.length) o.uit = U; if (B.length) o.bij = B; } return o; }); }
     function evBewaar(){ var k = evSleutel(); if (k){ EV_MEM = { k: k, l: evSer(), auto: EV_AUTO ? 1 : 0, slot: SLOT ? 1 : 0 }; EV_KEY = k; } try { if (k) localStorage.setItem(k, JSON.stringify({ ts: Date.now(), l: evSer(), auto: EV_AUTO ? 1 : 0, slot: SLOT ? 1 : 0 })); } catch (e) {} staatLater(); }   // v3.22.0: met tijdstip
     function evLaden(){
       TEK = []; TEK_N = 0; var L2 = null, k = evSleutel();
@@ -3353,7 +3363,7 @@
       EV_KEY = k;
       (L2 || []).forEach(function(o){ if (!o || !Array.isArray(o.pts) || o.pts.length < 3 || (o.k !== 'vlak' && o.k !== 'obst')) return;
         var v = { id: +o.id || (TEK_N + 1), k: o.k, pts: o.pts.map(function(q){ return [+q[0], +q[1]]; }) }; if (o.auto){ v.auto = true; v.geb = o.geb || null; }
-        if (v.k === 'vlak'){ v.t = o.t === 'hellend' ? 'hellend' : 'plat'; v.az = +o.az || 180; v.h = Math.max(5, Math.min(70, +o.h || 30)); if (o.rand != null && isFinite(+o.rand)) v.rand = +o.rand; if (o.pan && PAN_ZS[o.pan]) v.pan = o.pan;
+        if (v.k === 'vlak'){ v.t = o.t === 'hellend' ? 'hellend' : 'plat'; v.az = +o.az || 180; v.h = Math.max(5, Math.min(70, +o.h || 30)); if (o.rand != null && isFinite(+o.rand)) v.rand = +o.rand; if (o.pan && PAN_ZS[o.pan]) v.pan = o.pan; if (o.dt && DT_ZS[o.dt]) v.dt = o.dt; if (o.acro) v.acro = true;
           if (o.anker && o.anker.c != null) v.anker = { c: +o.anker.c, mr: o.anker.mr != null ? +o.anker.mr : undefined, ou: +o.anker.ou || 0, ov: +o.anker.ov || 0, g: o.anker.g ? 1 : undefined }; v.uit = {}; v.bij = {};
           (o.uit || []).forEach(function(k){ v.uit[k] = 1; }); (o.bij || []).forEach(function(k){ v.bij[k] = 1; }); }
         TEK.push(v); TEK_N = Math.max(TEK_N, v.id); });
@@ -3676,6 +3686,8 @@
         var vl = vlakken().filter(function(x){ return x.v === 'e' + v.id; })[0], weg = !!WEG['e' + v.id];
         h += '<div>' + nf(v.n || 0) + ' panelen · ' + nf((v.n || 0) * pw, 1) + ' kWp · ' + nf((v.kwh || 0) * (R.ac_factor || 0.85) / 1000, 1) + ' MWh/jaar' + (v.geschat ? '<br><small>opbrengst geraamd (buiten het dakbeeld van Google)</small>' : '') + '</div>' +
           '<label style="display:flex;gap:6px;align-items:center">Paneel <select data-m="pan" style="flex:1;padding:5px">' + Object.keys(PAN_ZS).map(function(k){ return '<option value="' + k + '"' + ((v.pan || PVm.k) === k ? ' selected' : '') + '>' + esc(PAN_ZS[k].k) + '</option>'; }).join('') + '</select></label>' +   // v3.46.0
+          '<label style="display:flex;gap:6px;align-items:center">Daktype <select data-m="dt" style="flex:1;padding:5px">' + ['plat', 'hellend'].map(function(gr){ return '<optgroup label="' + (gr === 'plat' ? 'Plat' : 'Hellend') + '">' + Object.keys(DT_ZS).filter(function(k){ return DT_ZS[k].g === gr; }).map(function(k){ return '<option value="' + k + '"' + (evDt(v) === k ? ' selected' : '') + '>' + esc(DT_ZS[k].k) + '</option>'; }).join('') + '</optgroup>'; }).join('') + '</select></label>' +   // v3.48.0
+          (v.t === 'plat' ? '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-m="acro"' + (v.acro ? ' checked' : '') + '> acrotère ≥ 1 m rondom (geen randbeveiliging nodig)</label>' + (evDt(v) === 'plat_zuid' ? '<small style="color:#5b6b85">Plat zuid: prijs en ballast volgens zuidopstelling; de ligging op de kaart blijft oost-west.</small>' : '') : '') +
           '<div style="display:flex;gap:6px"><button type="button" class="knop' + (v.t === 'plat' ? ' n' : '') + '" data-m="plat" style="flex:1;padding:7px">Plat (oost-west)</button><button type="button" class="knop' + (v.t === 'hellend' ? ' n' : '') + '" data-m="hellend" style="flex:1;padding:7px">Hellend (staand)</button></div>';
         var RA = evRanden(v), raLbl = function(r){ return evWind(r.az) + '-rand · ' + nf(r.len) + ' m'; };   // v3.36.0
         if (v.t === 'plat'){
@@ -3694,7 +3706,7 @@
       var pop = L.popup({ closeButton: true, autoPan: true, maxWidth: 280 }).setLatLng(ll || evMidden(v.pts)).setContent(div).openOn(map);
       var opnieuw = function(){ evHerreken(); evBewaar(); evMenu(id, pop.getLatLng()); };
       Array.prototype.forEach.call(div.querySelectorAll('button[data-m]'), function(b){ b.onclick = function(){ var m = b.getAttribute('data-m');
-        if (m === 'plat' || m === 'hellend'){ if (v.t === m) return; if (v.pan && v.pan === panStd(v.t)) v.pan = panStd(m); v.t = m; if (m === 'hellend' && !(v.h > 10)) v.h = 30; evRasterNieuw(v); opnieuw(); }   // v3.46.0: standaardpaneel volgt het daktype
+        if (m === 'plat' || m === 'hellend'){ if (v.t === m) return; if (v.pan && v.pan === panStd(v.t)) v.pan = panStd(m); v.t = m; v.dt = undefined; if (m === 'hellend' && !(v.h > 10)) v.h = 30; evRasterNieuw(v); opnieuw(); }   // v3.46.0: standaardpaneel volgt het daktype
         else if (m === 'panelen') evPaneel(id);
         else if (m === 'hoeken') evBewerk(id);
         else if (m === 'kopie'){ map.closePopup(pop); var c = evMidden(v.pts), Fr = evFrame(c[0], c[1]), P = v.pts.map(function(q){ return Fr.xy(q[0], q[1]); }), h0 = evAs(P), T = evUV(h0), bg = evGrenzen(P.map(function(p){ return T.uv(p[0], p[1]); })), d = (bg.u1 - bg.u0) + 1.5, dx = T.xy(d, 0);
@@ -3702,6 +3714,10 @@
         else if (m === 'weg'){ map.closePopup(pop); wisselVlak('e' + v.id); }
         else if (m === 'wis'){ map.closePopup(pop); TEK = TEK.filter(function(x){ return x !== v; }); delete WEG['e' + v.id]; wegBewaar(); evHerreken(); evBewaar(); status(evIsVlak(v) ? 'Vlak verwijderd' : 'Obstakel verwijderd', 2000); } }; });
       var sp = div.querySelector('select[data-m="pan"]'); if (sp) sp.onchange = function(){ if (!PAN_ZS[sp.value]) return; v.pan = sp.value; evRasterNieuw(v); opnieuw(); status(evNaam(v) + ': ' + PAN_ZS[v.pan].k + ' — ' + nf(v.n || 0) + ' panelen', 2500); };   // v3.46.0
+      var sdt = div.querySelector('select[data-m="dt"]'); if (sdt) sdt.onchange = function(){ var k = sdt.value; if (!DT_ZS[k]) return; var g = DT_ZS[k].g;   // v3.48.0
+        if (g !== v.t){ if (v.pan && v.pan === panStd(v.t)) v.pan = panStd(g); v.t = g; if (g === 'hellend' && !(v.h > 10)) v.h = 30; v.dt = k; evRasterNieuw(v); } else v.dt = k;
+        opnieuw(); status(evNaam(v) + ': daktype ' + DT_ZS[k].k, 2500); };
+      var sac = div.querySelector('input[data-m="acro"]'); if (sac) sac.onchange = function(){ v.acro = !!sac.checked; evBewaar(); };
       var sa = div.querySelector('select[data-m="az"]'); if (sa) sa.onchange = function(){ v.az = +sa.value; evRasterNieuw(v); opnieuw(); };
       var sr = div.querySelector('select[data-m="rand"]'); if (sr) sr.onchange = function(){ v.rand = sr.value === '' ? null : +sr.value; evRasterNieuw(v); opnieuw(); };   // v3.36.0
       var ih = div.querySelector('input[data-m="h"]'); if (ih) ih.onchange = function(){ var x = Math.round(+ih.value); if (!(x >= 5 && x <= 70)) { ih.value = v.h; return; } v.h = x; evRasterNieuw(v); opnieuw(); };
