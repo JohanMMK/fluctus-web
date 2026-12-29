@@ -1,5 +1,5 @@
 /* ============================================================================================================
-   stromen-viz.js v1.6.0 (17-12-2026, Johan) — v1.6.0: SV.legende (kruis + donuts, zelfde kleuren). v1.5.0: v1.5.0: dynamisch = echte voorbeelddag per maand (zonnige werkdag met laden; server ≥ 15.591.0). v1.4.0: v1.4.0: kruis symmetrisch; laadpalen links onder het gebouw (symmetrisch rond de linkerarm). v1.3.0: v1.3.0: widget presentatie-indeling (knoppenEl/voetEl/maxH; klok en maand onder het beeld). v1.2.0: v1.2.0: vector-iconen i.p.v. letters (PDF), labels op 30 % vanaf de bron. v1.1.0: v1.1.0: o.vul (svg vult het vak: A4) en o.geenEmoji (PDF). ENERGIESTROMEN: kruis/ster + twee donuts. Gedeeld door het Energie-Bezoek (Conclusie,
+   stromen-viz.js v1.7.0 (29-12-2026, Johan) — v1.7.0: kruis zoals in de offerte (zon boven, batterij links, gebouw/verbruik rechts, net onder). v1.6.0: SV.legende (kruis + donuts, zelfde kleuren). v1.5.0: v1.5.0: dynamisch = echte voorbeelddag per maand (zonnige werkdag met laden; server ≥ 15.591.0). v1.4.0: v1.4.0: kruis symmetrisch; laadpalen links onder het gebouw (symmetrisch rond de linkerarm). v1.3.0: v1.3.0: widget presentatie-indeling (knoppenEl/voetEl/maxH; klok en maand onder het beeld). v1.2.0: v1.2.0: vector-iconen i.p.v. letters (PDF), labels op 30 % vanaf de bron. v1.1.0: v1.1.0: o.vul (svg vult het vak: A4) en o.geenEmoji (PDF). ENERGIESTROMEN: kruis/ster + twee donuts. Gedeeld door het Energie-Bezoek (Conclusie,
    dynamisch met het legplan), het energierapport (bijlage 1, jaar) en het A4 (jaar). Data = server _ekStromen (≥ 15.589.0):
      { jaar:{pv_geb,pv_ev,pv_bat,pv_net,net_bat,bat_geb,bat_ev,bat_net,net_geb,net_ev,bat_last_zon,bat_last_net,bat_net_zon,bat_net_net,pv_afgeregeld} (kWh),
        maand:[12×{…}] (kWh, jan..dec), dag:{ sleutels:[10 eerste], maand:[12][10][96] } (gemiddeld kW per kwartier, lokale klok), ev:bool }
@@ -53,7 +53,7 @@
   // ── ster / kruis: banden van pool naar pool, breedte ∝ waarde
   function sterSvg(V, o) {
     o = o || {}; var L = tt(o), W = o.w || 560, H = o.h || 420, ev = V._ev, eenh = V._eenh || 'kWh', id = 'sv' + Math.random().toString(36).slice(2, 7);
-    var cx = W / 2, cy = H / 2, dy = Math.round(Math.min(90, H * 0.19)), P = { zon: [cx, 50], net: [cx, H - 50], geb: [70, ev ? cy - dy : cy], bat: [W - 70, cy], ev: [70, cy + dy] };   // v1.4.0: zuiver kruis; met laadpalen links gebouw en laadpalen onder elkaar, symmetrisch rond de (onzichtbare) linkerarm
+    var cx = W / 2, cy = H / 2, dy = Math.round(Math.min(90, H * 0.19)), P = { zon: [cx, 50], net: [cx, H - 50], bat: [70, cy], geb: [W - 70, ev ? cy - dy : cy], ev: [W - 70, cy + dy] };   // v1.7.0 (Johan 29-12): zelfde plaats als de energiestromen in de offerte — batterij links, gebouw (verbruik) rechts, laadpalen onder het gebouw · v1.4.0: zuiver kruis; met laadpalen links gebouw en laadpalen onder elkaar, symmetrisch rond de (onzichtbare) linkerarm
     if (!ev) delete P.ev;
     var F = [['zon', 'geb', V.pv_geb, KL.zon], ['zon', 'ev', V.pv_ev, KL.zon], ['zon', 'bat', V.pv_bat, KL.bat], ['zon', 'net', V.pv_net, KL.inj], ['net', 'bat', V.net_bat, KL.netbat],
       ['bat', 'geb', V.bat_geb, KL.batL], ['bat', 'ev', V.bat_ev, KL.batL], ['bat', 'net', V.bat_net, KL.batnet], ['net', 'geb', V.net_geb, KL.net], ['net', 'ev', V.net_ev, KL.net]]
@@ -152,5 +152,5 @@
     var fs = o.fs || 11;
     return I.filter(function (x) { return (+x[1] || 0) > 0.5; }).map(function (x) { return '<span style="display:inline-flex;align-items:center;gap:4px;margin:1px 9px 1px 0;font-size:' + fs + 'px;color:#334155;white-space:nowrap"><i style="display:inline-block;width:' + Math.round(fs * 1.4) + 'px;height:' + Math.round(fs * 0.55) + 'px;border-radius:3px;background:' + x[2] + '"></i>' + L[x[0]] + '</span>'; }).join('');
   }
-  window.SV = { versie: '1.6.0', waarden: waarden, sterSvg: sterSvg, donutSvg: donutSvg, widget: widget, legende: legende, KL: KL };
+  window.SV = { versie: '1.7.0', waarden: waarden, sterSvg: sterSvg, donutSvg: donutSvg, widget: widget, legende: legende, KL: KL };
 })();
