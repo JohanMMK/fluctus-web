@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.49.0  (30-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.49.1  (30-12-2026, Johan)
+     v3.49.1 (30-12-2026, Johan, Vangheluwe): BESTE PLEKKEN EERST PER kWp — «minder panelen» liet eerst het dakvlak met de laagste opbrengst
+       PER PANEEL weg. Een dakvlak met grotere panelen (630 Wp) scoorde zo hoger dan een beter gericht vlak met 500 Wp, en een variant van 40 kWp kreeg
+       minder zonnestroom. Nu telt de opbrengst per kWp (kWh/kWp); ook de losse Google-panelen. Vergrendeld legplan met een andere curve dan in
+       Energie-Compas → het legplan gaat bij het openen opnieuw naar Energie-Compas.
      v3.49.0 (30-12-2026, Johan): LEGPLAN MET DE GEKOZEN LUCHTFOTO — de luchtfoto waarop u het legplan maakte (knop «Luchtfoto: Google / overheid /
        Esri») wordt per project onthouden (staat van het bezoek) en is ook de foto onder het legplan in Energie-Compas en de offerte. Overheid = Vlaanderen
        (WMTS) of, buiten Vlaanderen, Wallonië (WMS); Esri = World Imagery. De foto wordt op het rooster van het dakbeeld gelegd (zelfde uitsnede, zelfde grijze
@@ -3098,7 +3102,10 @@
     //   (vergrendeld vóór v3.29.0, of doorsturen mislukt) → bij het openen opnieuw doorsturen, zodat het rooster van Compas het legplan als max. volgt.
     function lpSync(){ if (!SLOT || !R || !R.max || !(R.max.kwp > 0) || !pidNu()) return;
       var nu = function(){ var lp = KERN && KERN.zon && KERN.zon.legplan, mx = lp && lp.v ? (+lp.v.kwp_max || +lp.v.kwp || 0) : 0;
-        if (!lp || Math.abs(mx - R.max.kwp) > 0.5){ try { lpNaarCompas(); } catch (e) {} } };
+        var cAnders = false; try { var cK = lp && lp.v && Array.isArray(lp.v.curve) ? lp.v.curve : null, ac = R.ac_factor || 0.85;   // v3.49.1: andere volgorde (beste plekken per kWp) → andere curve → opnieuw doorgeven
+          if (cK && cK.length > 1 && R.configs && R.configs.length > 1){ var iK = function(k){ var a = null, b = null; cK.forEach(function(q){ if (+q[0] <= k) a = q; if (b == null && +q[0] >= k) b = q; }); if (!a) return b ? +b[1] : null; if (!b || +b[0] === +a[0]) return +a[1]; return +a[1] + (+b[1] - +a[1]) * (k - +a[0]) / (+b[0] - +a[0]); };
+            R.configs.forEach(function(c){ var k = kwpN(c[0]), m = c[1] * ac / 1000, mk = iK(k); if (mk != null && m > 1 && Math.abs(mk - m) / m > 0.015) cAnders = true; }); } } catch (eC) {}
+        if (!lp || Math.abs(mx - R.max.kwp) > 0.5 || cAnders){ try { lpNaarCompas(); } catch (e) {} } };
       if (KERN) nu(); else kernHaal(nu); }
     function lpNaarCompas(){ var st = fotoKeuze(); if ((st === 1 || st === 2) && !FOTO.c[fotoSleutel(st)] && VIS.rgb){ fotoLaad(st).then(lpNaarCompas0, lpNaarCompas0); return; } lpNaarCompas0(); }   // v3.49.0: eerst de gekozen luchtfoto
     function lpNaarCompas0(){   // v3.29.0: volledig legplan → dossier (max. PV in het rooster = het legplan, opbrengst + maandverdeling uit het legplan)
@@ -3270,6 +3277,7 @@
       var E = {}, rest = [];
       P.forEach(function(p){ if (p[12] != null && typeof p[13] === 'string' && /^-?\d+_-?\d+$/.test(p[13])) (E[p[12]] = E[p[12]] || []).push(p); else rest.push(p); });
       var som = function(a){ return a.reduce(function(x, p){ return x + (+p[4] || 0); }, 0); }, V = [];
+      var wpS = function(a){ return a.reduce(function(x, p){ var w = 0; try { w = +pWp(p) || 0; } catch (eW) { w = 0; } return x + (w > 0 ? w : 400); }, 0); };   // v3.49.1: opbrengst per kWp i.p.v. per paneel
       Object.keys(E).forEach(function(id){ var C = {}, k0 = 0, m0 = 0, nc = 0;
         E[id].forEach(function(p){ var q = p[13].split('_'), key = p[13]; if (!C[key]){ C[key] = { k: +q[0], m: +q[1], p: [] }; k0 += +q[0]; m0 += +q[1]; nc++; } C[key].p.push(p); });
         k0 /= nc; m0 /= nc; var levend = Object.keys(C).map(function(x){ return C[x]; }), weg = [];
@@ -3291,12 +3299,12 @@
           var nw = [], cur = [], wegN = 0; weg.forEach(function(r){ cur = cur.concat(r); wegN += r.length; if ((tot - wegN) % 2 === 0){ nw.push(cur); cur = []; } }); if (cur.length) nw.push(cur);
           weg = nw; nV = tot; }
         var keep = []; weg.forEach(function(r){ keep = keep.concat(r); });
-        V.push({ gem: keep.length ? som(keep) / keep.length : 0, n: nV, weg: weg }); });
+        V.push({ gem: keep.length ? som(keep) / Math.max(1, wpS(keep)) : 0, n: nV, weg: weg }); });   // v3.49.1: kWh per Wp (beste plekken eerst, ongeacht het paneeltype)
       V.sort(function(a, b){ return ((a.n < 10 ? 0 : 1) - (b.n < 10 ? 0 : 1)) || (a.gem - b.gem); });
       var wegAlles = []; V.forEach(function(x){ wegAlles = wegAlles.concat(x.weg); });
       var lijnen = wegAlles.reverse(), uit = [], grens = [];
       lijnen.forEach(function(r){ uit = uit.concat(r); grens.push(uit.length); });
-      rest.sort(function(x, y){ return (y[4] - x[4]) || ((x[8] || 0) - (y[8] || 0)); }).forEach(function(p){ uit.push(p); grens.push(uit.length); });
+      rest.sort(function(x, y){ return ((y[4] / Math.max(1, wpS([y]))) - (x[4] / Math.max(1, wpS([x])))) || ((x[8] || 0) - (y[8] || 0)); }).forEach(function(p){ uit.push(p); grens.push(uit.length); });
       return { P: uit, grens: grens }; }
     function evCtx(){
       var g = R.gebouw, kW = g.paneel_w / 1000, F = VIS.flux, fx = F && F.ras ? F.ras[0] : null;
