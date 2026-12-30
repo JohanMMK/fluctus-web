@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
+<!-- ek.html v0.438.9 (2026-12-30, Johan: «waarom krijg ik als oekene deze wall?» — Safari, al de hele tijd aangemeld): het access-token van de aanmelding vervalt na een uur; in Safari met veel tabbladen kan getSession blijven hangen (lock), dan viel EK terug op het opgeslagen token, en was dat verlopen, dan kwam de aanmeldmuur. Nu: (1) _ekAuthHeaders vernieuwt het token zelf met het refresh-token (time-out 10 s); (2) krijgt het dossier toch 401 terwijl er een refresh-token is, dan eerst stil vernieuwen en herladen (hoogstens één keer per 2 minuten), pas daarna de muur. -->
 <!-- ek.html v0.438.8 — ook (Johan: «toon in studio ten alle tijde de twee naast elkaar, met de standaard keuze zoals bepaald»): STUDIO toont basis en pro altijd naast elkaar (ook als pro verplicht is: basis krijgt dan de regel «pro is de voorkeur»); het label «standaard» staat bij de automatisch bepaalde uitvoering (op de insteek als die automatisch is). -->
 <!-- ek.html v0.438.8 (2026-12-30, Johan: «kleinere dossiers eerder basis, grotere pro — altijd wanneer we een C&I voorstellen, DC-chargers of boven 250 kVA in totaal stuurbaar vermogen»): de automatische insteek (zonder expliciete keuze in de studio) wordt pro bij een C&I-batterij (kast ≥ 45 kWh), minstens één DC-lader of omvormers + laadpalen samen ≥ 250 kVA; anders basis. Expliciete keuzes en gesloten/getekende varianten blijven zoals ze zijn. Offerte ≥ 4.2.0 vertelt enkel over de gekozen uitvoering. -->
 <!-- ek.html v0.438.7 (2026-12-30, Johan, garage Vangheluwe: offertetegel «Terugverdientijd 3,8 j» terwijl het kader onderaan «3,8 jaar in plaats van 4,8 jaar» zegt): sinds 0.438.5 telde de onbalans mee in de terugverdientijd van pro, en die waarde ging via offKpi naar de tegel. Nu is de terugverdientijd overal ZONDER onbalans (4,8 j); de onbalans-TVT (tvtO) staat enkel als extra: in de tabel Basis/Pro («met onbalans: 3,8 j») en in het kader «Extra: uw flexibiliteit vermarkten». -->
@@ -1537,7 +1538,7 @@ document.addEventListener('DOMContentLoaded', function(){ try{ if(window.EC_LANG
   function tk(){ try{ return (typeof TOKEN!=='undefined'&&TOKEN)||''; }catch(e){ return ''; } }
   function el(id){ return document.getElementById(id); }
   function start(){ if(!window.ECSamen) return;
-    window.ECSamen.init({ app:'ek', api:(typeof API!=='undefined'?API:''), versie:'0.438.8', versieSleutel:'ek',
+    window.ECSamen.init({ app:'ek', api:(typeof API!=='undefined'?API:''), versie:'0.438.9', versieSleutel:'ek',
       token:tk, pid:function(){ try{ return (typeof STATE_CODE!=='undefined'&&STATE_CODE)||''; }catch(e){ return ''; } },
       hdr:function(){ return window._ekAuthHeaders?window._ekAuthHeaders():Promise.resolve({}); },
       mag:function(){ try{ return !!(EK_IS_OEKENE||EK_IS_ADV) && !!tk(); }catch(e){ return false; } },
@@ -6080,6 +6081,9 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
   // AANMELDSCHERM: 401 = nog niet aangemeld → e-mail + code van 6 cijfers (zoals MijnEC/markt); 403 = ander adres → afmelden en opnieuw
   window._ekCaseLogin=function(st, e){ try{
     if(document.getElementById('ek-aanm')) return; e=e||{};
+    if(st===401 && !e._herstel && _ekSbRefreshTok()){ var _lt=0; try{ _lt=+sessionStorage.getItem('ek_herstel_ts')||0; }catch(eS){}
+      if(Date.now()-_lt>120000){ try{ sessionStorage.setItem('ek_herstel_ts', String(Date.now())); }catch(eS2){}
+        _ekSbVernieuw(12000).then(function(t){ if(t){ location.reload(); } else { window._ekCaseLogin(401, Object.assign({}, e, { _herstel:true })); } }); return; } }   // v0.438.9: aangemeld geweest (refresh-token aanwezig) → stil vernieuwen en herladen i.p.v. de muur
     var L=(e.lang==='fr'||e.lang==='en')?e.lang:(window.EC_LANG||'nl'), T=function(nl,fr,en){ return L==='fr'?fr:(L==='en'?en:nl); };
     var es=function(x){ return String(x==null?'':x).replace(/[&<>"]/g,function(m){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]; }); };
     var ov=document.createElement('div'); ov.id='ek-aanm'; ov.setAttribute('data-i18n-skip','1');
@@ -6114,12 +6118,15 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
       location.reload(); };
   }catch(eX){} };
   // v0.371.0: bewaard Supabase-token (sb-…-auth-token) als het nog minstens 30 s geldig is
+  function _ekSbRefreshTok(){ try{ var k=Object.keys(localStorage).filter(function(x){ return /^sb-.*-auth-token$/.test(x); })[0]; if(!k) return null; var o=JSON.parse(localStorage.getItem(k)||'null'); o=o&&(o.currentSession||o); return (o&&o.refresh_token)?String(o.refresh_token):null; }catch(e){ return null; } }
+  async function _ekSbVernieuw(ms){ try{ if(!_ekSbRefreshTok()) return null; await _ekSb(); if(!_EK_SB) return null; var d=await Promise.race([_EK_SB.auth.refreshSession(), new Promise(function(r){ setTimeout(function(){ r(null); }, ms||10000); })]); return (d&&d.data&&d.data.session&&d.data.session.access_token)?d.data.session.access_token:null; }catch(e){ return null; } }   // v0.438.9 (Johan 30-12, Safari: «aanmeldmuur terwijl ik al heel de tijd als oekene bezig was»): token verlopen + getSession hing → eerst vernieuwen
   function _ekSbOpslag(){ try{ var k=Object.keys(localStorage).filter(function(x){ return /^sb-.*-auth-token$/.test(x); })[0]; if(!k) return null; var o=JSON.parse(localStorage.getItem(k)||'null'); o=o&&(o.currentSession||o); if(o&&o.access_token&&(+o.expires_at||0)*1000>Date.now()+30000) return o.access_token; }catch(e){} return null; }
   async function _ekAuthHeaders(){
     try{
       await _ekSb();   // v0.288.0: één gedeelde aanmeld-client
       var tok=null; if(_EK_SB){ try{ var d=await Promise.race([_EK_SB.auth.getSession(), new Promise(function(r){ setTimeout(function(){ r(null); }, 4000); })]); if(d&&d.data&&d.data.session) tok=d.data.session.access_token; }catch(eS){} }   // v0.371.0: getSession kan hangen of een lock-fout geven (veel tabbladen open, Safari)
       if(!tok) tok=_ekSbOpslag();   // v0.371.0: dan het bewaarde, nog geldige token gebruiken i.p.v. het aanmeldscherm
+      if(!tok) tok=await _ekSbVernieuw(10000);   // v0.438.9: verlopen token, maar nog een refresh-token → vernieuwen (Safari: lange sessie, veel tabbladen)
       if(!tok) throw new Error('geen manager-sessie — meld je aan via de portal en open de prep-tegel opnieuw.');
       return { 'Authorization':'Bearer '+tok, 'Content-Type':'application/json' };
     }catch(e){ throw e; }
