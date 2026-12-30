@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     ENERGIE-COMPAS — ZONNESCAN  v3.48.5  (29-12-2026, Johan)
+     ENERGIE-COMPAS — ZONNESCAN  v3.49.0  (30-12-2026, Johan)
+     v3.49.0 (30-12-2026, Johan): LEGPLAN MET DE GEKOZEN LUCHTFOTO — de luchtfoto waarop u het legplan maakte (knop «Luchtfoto: Google / overheid /
+       Esri») wordt per project onthouden (staat van het bezoek) en is ook de foto onder het legplan in Energie-Compas en de offerte. Overheid = Vlaanderen
+       (WMTS) of, buiten Vlaanderen, Wallonië (WMS); Esri = World Imagery. De foto wordt op het rooster van het dakbeeld gelegd (zelfde uitsnede, zelfde grijze
+       stijl). «Kaart» is geen foto: dan blijft de laatst gekozen luchtfoto gelden. Vergrendeld legplan + andere foto → het legplan gaat opnieuw naar Energie-Compas.
      v3.48.5 (29-12-2026, Johan): legplan-lijnen krijgen weer hun aantallen per paneel|richting|daktype (de telling stond sinds 3.48.0 per ongeluk in commentaar) — Energie-Compas neemt zo exact de panelen van Bezoek over.
      v3.48.4 (29-12-2026, Jan): acrotère-grens 1,5 m (wettelijke hoogte) in plaats van 1 m; golfplaten = vezelcement.
      v3.48.3 (29-12-2026, Johan): stromen-viz 1.7.0 — kruis zoals in de offerte (batterij links, gebouw rechts).
@@ -887,7 +891,43 @@
       var pn = map.getPane('dakbeeld'); if (pn) pn.style.display = STAND === 0 ? '' : 'none';
       $('laag').textContent = STAND === 0 ? 'Luchtfoto: Google' : (STAND === 3 ? 'Kaart' : 'Luchtfoto: ' + LAGEN[basis][0]);
     }
-    $('laag').onclick = function(){ STAND_GEKOZEN = true; STAND = (STAND + 1) % 4; if (STAND === 0 && !dakLaag) STAND = 1; zetLaag(); };
+    $('laag').onclick = function(){ STAND_GEKOZEN = true; STAND = (STAND + 1) % 4; if (STAND === 0 && !dakLaag) STAND = 1; zetLaag(); fotoGekozen(); };
+    // v3.49.0 (Johan 30-12): de luchtfoto van het legplan — per project onthouden en meegegeven aan Energie-Compas/offerte (beeldset.foto)
+    var FOTO_LAATST = 0, FOTO = { c: {}, p: {} }, FOTO_T = null, FOTO_NM = ['google', 'overheid', 'esri'];
+    function fotoKeuze(){ if (!STAND_GEKOZEN) return 0; return STAND < 3 ? STAND : FOTO_LAATST; }
+    function fotoGekozen(){ if (STAND < 3) FOTO_LAATST = STAND; if (BEZOEK) staatLater();
+      clearTimeout(FOTO_T); FOTO_T = setTimeout(function(){ var st = fotoKeuze(); fotoLaad(st).then(function(){ if (SLOT && R && st === fotoKeuze()){ try { lpNaarCompas(); } catch (e) {} } }, function(){}); }, 2500); }
+    function fotoSleutel(st){ var B = VIS.rgb; return B && R ? B.w + 'x' + B.h + '|' + R.gebouw.naam + '|' + st : ''; }
+    function fotoNu(){ var st = fotoKeuze(); if (st !== 1 && st !== 2) return null; var c = FOTO.c[fotoSleutel(st)]; if (!c) fotoLaad(st); return c || null; }
+    function fotoBeeld(u){ return new Promise(function(ok){ var im = new Image(), t = setTimeout(function(){ im.src = ''; ok(null); }, 15000); im.crossOrigin = 'anonymous';
+      im.onload = function(){ clearTimeout(t); ok(im); }; im.onerror = function(){ clearTimeout(t); ok(null); }; im.src = u; }); }
+    function fotoLaad(st){
+      var B = VIS.rgb; if ((st !== 1 && st !== 2) || !B || !R || !R.gebouw || !R.gebouw.centrum) return Promise.resolve(null);
+      var k = fotoSleutel(st); if (FOTO.c[k]) return Promise.resolve(FOTO.c[k]); if (FOTO.p[k]) return FOTO.p[k];
+      var W = B.w, H = B.h, RR = 6378137, PI = Math.PI, pl = evPxLL(B);
+      var mer = function(ll){ return [ll[1] * D2R * RR, Math.log(Math.tan(PI / 4 + ll[0] * D2R / 2)) * RR]; };
+      var hk = [pl(0, 0), pl(W, 0), pl(0, H), pl(W, H)].map(mer), o = hk[0], u = [(hk[1][0] - o[0]) / W, (hk[1][1] - o[1]) / W], v = [(hk[2][0] - o[0]) / H, (hk[2][1] - o[1]) / H], det = u[0] * v[1] - v[0] * u[1];
+      var mx0 = Math.min.apply(null, hk.map(function(q){ return q[0]; })), mx1 = Math.max.apply(null, hk.map(function(q){ return q[0]; })), my0 = Math.min.apply(null, hk.map(function(q){ return q[1]; })), my1 = Math.max.apply(null, hk.map(function(q){ return q[1]; }));
+      // mozaïek (mercator) → rooster van het dakbeeld: affiene transformatie (klein gebied)
+      var leg = function(mos, ox, oy, res){ var cv = document.createElement('canvas'); cv.width = W; cv.height = H; var x = cv.getContext('2d'), id = x.createImageData(W, H), d = id.data, r0 = B.ras[0], g0 = B.ras[1], b0 = B.ras[2];
+        for (var i = 0; i < W * H; i++){ d[i*4] = r0[i]; d[i*4+1] = g0[i]; d[i*4+2] = b0[i]; d[i*4+3] = 255; } x.putImageData(id, 0, 0);   // Google eronder (buiten de foto)
+        var dx = ox - o[0], dy = oy - o[1]; x.imageSmoothingEnabled = true;
+        x.setTransform(v[1] * res / det, -u[1] * res / det, v[0] * res / det, -u[0] * res / det, (v[1] * dx - v[0] * dy) / det, (-u[1] * dx + u[0] * dy) / det); x.drawImage(mos, 0, 0); x.setTransform(1, 0, 0, 1, 0, 0);
+        var g = x.getImageData(0, 0, W, H), e = g.data; for (var j = 0; j < W * H; j++){ var gv = Math.round((0.3 * e[j*4] + 0.59 * e[j*4+1] + 0.11 * e[j*4+2]) * 0.55); e[j*4] = gv; e[j*4+1] = gv; e[j*4+2] = gv + 6; e[j*4+3] = 255; }   // zelfde stijl als het dakbeeld
+        x.putImageData(g, 0, 0); return cv; };
+      var tegels = function(z, url){ var m = 2 * PI * RR / (256 * Math.pow(2, z)), T = 256 * m, tx0 = Math.floor((mx0 + PI * RR) / T), tx1 = Math.floor((mx1 + PI * RR) / T), ty0 = Math.floor((PI * RR - my1) / T), ty1 = Math.floor((PI * RR - my0) / T);
+        if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 400) return Promise.resolve(null);
+        var mos = document.createElement('canvas'); mos.width = (tx1 - tx0 + 1) * 256; mos.height = (ty1 - ty0 + 1) * 256; var mx = mos.getContext('2d'), L2 = [];
+        for (var ty = ty0; ty <= ty1; ty++) for (var tx = tx0; tx <= tx1; tx++) (function(tx, ty){ L2.push(fotoBeeld(url(z, tx, ty)).then(function(im){ if (!im) return 0; mx.drawImage(im, (tx - tx0) * 256, (ty - ty0) * 256);
+          try { var q = mx.getImageData((tx - tx0) * 256 + 128, (ty - ty0) * 256 + 128, 1, 1).data; return q[3] > 0 ? 1 : 0; } catch (eT) { return 0; } })); })(tx, ty);
+        return Promise.all(L2).then(function(a){ var n = a.reduce(function(s2, x2){ return s2 + x2; }, 0); return n >= a.length / 2 ? leg(mos, -PI * RR + tx0 * T, PI * RR - ty0 * T, m) : null; }); };
+      var wms = function(){ var w = Math.min(2048, W), h = Math.min(2048, Math.round(w * (my1 - my0) / (mx1 - mx0)));
+        return fotoBeeld('https://geoservices.wallonie.be/arcgis/services/IMAGERIE/ORTHO_LAST/MapServer/WMSServer?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1&LAYERS=0&STYLES=&FORMAT=image/jpeg&SRS=EPSG:3857&BBOX=' + [mx0, my0, mx1, my1].map(function(q){ return q.toFixed(2); }).join(',') + '&WIDTH=' + w + '&HEIGHT=' + h)
+          .then(function(im){ return im ? leg(im, mx0, my1, (mx1 - mx0) / w) : null; }); };
+      var pr = st === 2 ? tegels(19, function(z, x, y){ return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/' + z + '/' + y + '/' + x; })
+        : tegels(20, function(z, x, y){ return 'https://geo.api.vlaanderen.be/OMWRGBMRVL/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=omwrgbmrvl&STYLE=&TILEMATRIXSET=GoogleMapsVL&TILEMATRIX=' + z + '&TILEROW=' + y + '&TILECOL=' + x + '&FORMAT=image/png'; }).then(function(c){ return c || wms(); });
+      FOTO.p[k] = pr.then(function(c){ delete FOTO.p[k]; if (c) FOTO.c[k] = c; return c; }, function(e){ delete FOTO.p[k]; console.warn('luchtfoto legplan', e); return null; });
+      return FOTO.p[k]; }
     map.createPane('dakbeeld'); map.getPane('dakbeeld').style.zIndex = 350;
     var paneelLaag = L.layerGroup().addTo(map), dakKader = null;
     var MODUS = 'kies';   // kies | vast
@@ -1050,7 +1090,7 @@
       if (!BEZOEK || !LOC) return null;
       var geb = {}; GEB.forEach(function(g){ if (!g.manueel) geb[g.naam] = g.aan ? 1 : 0; });
       return { lat: LOC.lat, lng: LOC.lng, zicht: LOC.zicht, adres: ADRES || '', vloot: VLOOT.n, venster: VLOOT.v, logistiek: VLOOT.logistiek, weg: WEG, geb: geb, terrein: LOC.terrein || null, eigen: evStaatEigen(), eigen_auto: evStaatAuto(), slot: evStaatSlot(), palen: LP && (LP.p.length || LP.bord || LP.bat.length) ? { p: LP.p, bat: LP.bat, bord: LP.bord, bron: LP.bron, jaar: LP.jaar } : undefined, pan: PAN || undefined,
-        kwp: R ? Math.round(keuze().kwp * 10) / 10 : null, mwh: R ? Math.round(keuze().mwh * 10) / 10 : null, scan: !!R, net: NET, net_keuze: NET_KEUZE, cab: CAB, flex: FLEX, fb: FB.man };   // v3.16.0: fb = manuele waarden tab Factuur   // v3.9.0: flex = piek LS/MS + cabine   // v3.2.0: LS/MS + cabine
+        kwp: R ? Math.round(keuze().kwp * 10) / 10 : null, mwh: R ? Math.round(keuze().mwh * 10) / 10 : null, scan: !!R, net: NET, net_keuze: NET_KEUZE, cab: CAB, flex: FLEX, fb: FB.man, foto: STAND_GEKOZEN ? fotoKeuze() : undefined };   // v3.49.0: luchtfoto van het legplan · v3.16.0: fb = manuele waarden tab Factuur   // v3.9.0: flex = piek LS/MS + cabine   // v3.2.0: LS/MS + cabine
     }
     // ------------------------------------------------------------ v3.11.0 BEDRIJF & CONTACT (tab Locatie)
     var BC_T = null, BC_WACHT = false, BC_VUL = false;
@@ -1189,6 +1229,7 @@
         fbStart(j, st); lgToon(j); KERN = null; KERN_PID = null; kernHaal();   // v3.30.0: dossierkern   // v3.16.0: tab Factuur + afspraak uit de Lead Generator
         FLEX = { LS: 56, MS: 150, cab: 0 }; if (st.flex) FLEX = { LS: +st.flex.LS || 56, MS: +st.flex.MS || 150, cab: +st.flex.cab || 0 };   // v3.9.0
         if (st.net === 'MS' || st.net === 'LS') NET = st.net; if (st.cab && st.cab.naam) CAB = st.cab; NET_KEUZE = !!(st.net_keuze || st.cab);   // v3.2.0 · v3.3.0
+        if (st.foto === 0 || st.foto === 1 || st.foto === 2){ STAND = st.foto; FOTO_LAATST = st.foto; STAND_GEKOZEN = true; } else { STAND_GEKOZEN = false; FOTO_LAATST = 0; STAND = 1; } try { zetLaag(); } catch (eZ) {}   // v3.49.0: luchtfoto van het legplan per project
         if (j.ek_vloot && j.ek_vloot.vloot){ var ekv = j.ek_vloot.vloot, nv = {}; Object.keys(ekv).forEach(function(t){ var a = st.vloot && st.vloot[t]; nv[t] = (Array.isArray(a) && +a[0] === +ekv[t][0]) ? a : ekv[t]; });   /* v3.30.2: wagenpark van Compas is de norm (dossierkern); groei uit Bezoek blijft als jaar 1 gelijk is */
           st.vloot = nv; if (j.ek_vloot.venster) st.venster = j.ek_vloot.venster; }
         if (st.vloot){ VLOOT.n = st.vloot; if (st.venster) VLOOT.v = st.venster; if (st.logistiek != null) VLOOT.logistiek = st.logistiek; }
@@ -1276,7 +1317,7 @@
         laadWaarde();
         if (j.lagen && j.lagen.flux){
           Promise.all([haalTif(j.lagen.rgb), haalTif(j.lagen.mask), haalTif(j.lagen.flux)])
-            .then(function(a){ VIS.rgb = a[0]; VIS.mask = a[1]; VIS.flux = a[2]; dakOverlay(); return VAST ? null : burenZoeken(); })   // v3.28.1
+            .then(function(a){ VIS.rgb = a[0]; VIS.mask = a[1]; VIS.flux = a[2]; dakOverlay(); try { fotoLaad(fotoKeuze()); } catch (eF) {} return VAST ? null : burenZoeken(); })   // v3.28.1 · v3.49.0 luchtfoto legplan
             .then(function(){ aanv(VAST ? '🔒 Vergrendeld legplan leggen — schaduwberekening per paneel…' : 'Dakvlakken leggen…'); return new Promise(function(ok){ setTimeout(ok, 30); }); })
             .then(function(){ terreinGeb(); legAlles(); evLaden(); if (!EV_AUTO){ try { evAuto(); } catch (eA) { console.warn('auto dakvlakken', eA); } EV_AUTO = true; evBewaar(); } VAST = false; combineer(); leegZoeken(); aanv(''); setTimeout(lpSync, 1500); tekenGebouwen(); if (EK_KEUZE_ACTIEF) setTimeout(function(){ status('Keuze in Energie-Compas: ' + nf(keuze().kwp, 0) + ' kWp — de beste ' + nf(keuze().n) + ' van ' + nf(R.max.panelen) + ' panelen', 4000); }, 400); var y = window.scrollY; toon(); window.scrollTo(0, y); startInstraling(); staatLater(); })
             .catch(function(e){ var wasV = VAST; VAST = false; aanv(''); if (wasV) toon(); var el = $('dak-m'); if (el) el.innerHTML = '<span class="w">Dakbeeld niet geladen: ' + esc(e.message) + '</span>'; });
@@ -1609,7 +1650,7 @@
       var mg = 5 / Math.abs(B.rx); x0 = Math.max(0, Math.floor(x0 - mg)); y0 = Math.max(0, Math.floor(y0 - mg)); x1 = Math.min(B.w - 1, Math.ceil(x1 + mg)); y1 = Math.min(B.h - 1, Math.ceil(y1 + mg));
       var w0 = x1 - x0 + 1, h0 = y1 - y0 + 1, sc = Math.min(3, Math.max(1, 900 / Math.max(w0, h0))), w = Math.round(w0 * sc), h = Math.round(h0 * sc);
       if (!INS.off){ tekenInstraling(); } if (!INS.off) return null;
-      var cv = document.createElement('canvas'); cv.width = w; cv.height = h; var x = cv.getContext('2d'); x.imageSmoothingEnabled = true; x.drawImage(INS.off, x0, y0, w0, h0, 0, 0, w, h);
+      var FO = fotoNu(), cv = document.createElement('canvas'); cv.width = w; cv.height = h; var x = cv.getContext('2d'); x.imageSmoothingEnabled = true; x.drawImage(FO || INS.off, x0, y0, w0, h0, 0, 0, w, h);   // v3.49.0: de gekozen luchtfoto
       var idx = function(L2, px, py){ var E = B.x0 + (px + 0.5) * B.rx, N = B.y0 + (py + 0.5) * B.ry, ix = Math.floor((E - L2.x0) / L2.rx), iy = Math.floor((N - L2.y0) / L2.ry); return (ix < 0 || iy < 0 || ix >= L2.w || iy >= L2.h) ? -1 : iy * L2.w + ix; };
       var r1 = function(v){ return Math.round(v * 10) / 10; };
       var panAl = PP.concat(PPr).map(function(pp){
@@ -1626,7 +1667,7 @@
       var geo = null; try { var pl = evPxLL(B), nw = pl(x0, y0), se = pl(x0 + w0, y0 + h0); geo = { nw: [Math.round(nw[0] * 1e7) / 1e7, Math.round(nw[1] * 1e7) / 1e7], se: [Math.round(se[0] * 1e7) / 1e7, Math.round(se[1] * 1e7) / 1e7] }; } catch (eG) {}
       var mS = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], mT = 0; pan.forEach(function(p){ for (var m = 0; m < 12; m++){ mS[m] += p[11 + m]; mT += p[11 + m]; } });
       return { v: 1, w: w, h: h, beeld: cv.toDataURL('image/jpeg', 0.82), lat: R.gebouw.centrum[0], lon: R.gebouw.centrum[1], m_px: r1(Math.abs(B.rx) / sc * 100) / 100,
-        kwp: Math.round(k.kwp * 10) / 10, paneel_w: k.n > 0 ? Math.round(k.kwp * 1000 / k.n) : R.gebouw.paneel_w, ac: R.ac_factor || 0.85, panelen: pan, rest: panRest, geo: geo, maand: mT > 0 ? mS.map(function(x){ return Math.round(x / mT * 10000) / 10000; }) : null };
+        kwp: Math.round(k.kwp * 10) / 10, paneel_w: k.n > 0 ? Math.round(k.kwp * 1000 / k.n) : R.gebouw.paneel_w, ac: R.ac_factor || 0.85, panelen: pan, rest: panRest, geo: geo, foto: FO ? FOTO_NM[fotoKeuze()] : 'google', maand: mT > 0 ? mS.map(function(x){ return Math.round(x / mT * 10000) / 10000; }) : null };
     }
 
     // ------------------------------------------------------------ overdracht naar Energie-Compas
@@ -3059,7 +3100,8 @@
       var nu = function(){ var lp = KERN && KERN.zon && KERN.zon.legplan, mx = lp && lp.v ? (+lp.v.kwp_max || +lp.v.kwp || 0) : 0;
         if (!lp || Math.abs(mx - R.max.kwp) > 0.5){ try { lpNaarCompas(); } catch (e) {} } };
       if (KERN) nu(); else kernHaal(nu); }
-    function lpNaarCompas(){   // v3.29.0: volledig legplan → dossier (max. PV in het rooster = het legplan, opbrengst + maandverdeling uit het legplan)
+    function lpNaarCompas(){ var st = fotoKeuze(); if ((st === 1 || st === 2) && !FOTO.c[fotoSleutel(st)] && VIS.rgb){ fotoLaad(st).then(lpNaarCompas0, lpNaarCompas0); return; } lpNaarCompas0(); }   // v3.49.0: eerst de gekozen luchtfoto
+    function lpNaarCompas0(){   // v3.29.0: volledig legplan → dossier (max. PV in het rooster = het legplan, opbrengst + maandverdeling uit het legplan)
       var pid = pidNu(); if (!pid || !R || !R.configs || !R.configs.length || !LOC) return;
       var K0 = KEUZE, body = null; KEUZE = R.configs.length - 1;
       try { body = ecBody(); } catch (e) { console.warn('legplan → compas', e); } KEUZE = K0; if (!body) return;
