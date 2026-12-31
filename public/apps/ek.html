@@ -3,6 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="ek-build" content="0.85.0">
+<!-- ek.html v0.440.0 (2026-12-31, Johan: «minder overbodige rekensessies», «commando's pas zichtbaar na berekeningen», «nooit terug naar hetzelfde scherm», «studie als startpagina in de variantenfase»):
+     (1) schermgeheugen per dossier/tabblad (tab, invoerstap, variant, scroll) na verversen, «Bijwerken» en hertekenen, met bewaking tot de gebruiker zelf iets doet;
+     (2) dossier in de fase offerte of later opent meteen Offerte › STUDIO (ECS) of Offerte › Offertes, zonder «Toon mijn resultaat»;
+     (3) onbalans-opbrengst en offertecellen eerst stil uit de rekencache van de server (?cache=1, server ≥ 15.664.0): enkel wat echt nog niet berekend is komt op «Bijwerken»;
+     (4) terugverdientijd live in het prijsvak van de studio (lokaal, op de besparing van de laatste berekening);
+     (5) «Variant hiervan» met eigen laadplein: de kaart verschijnt meteen, niet pas na het doorrekenen; (6) teksten STUDIO en Bijwerken volgen de werkwijze met varianten. -->
 <!-- ek.html v0.439.4 (2026-12-31, Johan): vaste laders (Enershare GX064/GX063/GX102, Raedian) nemen de datasheet uit de catalogus over («Enershare (VAPEL) DC-laadpalen 20–400 kW»), zodat de fiche in de bijlagen van de offerte staat. -->
 <!-- ek.html v0.439.3 (2026-12-31, Johan): datasheets uit de catalogus-bucket (CFE-DC100MA, Sunplus SP-HV5120-S, Enershare DC-laadpaal GX064 …) als publieke link in de offerte (server ≥ 15.663.0, /ds-pub/), en de fiche van de laadpaal in de lijst van datasheets. -->
 <!-- ek.html v0.439.2 (2026-12-31, Johan, controle offertes): (1) offerte-profiel «gemeten» enkel als de databron gemeten kwartierdata is (Privé = standaardprofiel); (2) laadbeurt-tekst met kWh per beurt uit de simulatie i.p.v. de rekensom min × kW. -->
@@ -1546,7 +1552,7 @@ document.addEventListener('DOMContentLoaded', function(){ try{ if(window.EC_LANG
   function tk(){ try{ return (typeof TOKEN!=='undefined'&&TOKEN)||''; }catch(e){ return ''; } }
   function el(id){ return document.getElementById(id); }
   function start(){ if(!window.ECSamen) return;
-    window.ECSamen.init({ app:'ek', api:(typeof API!=='undefined'?API:''), versie:'0.439.4', versieSleutel:'ek',
+    window.ECSamen.init({ app:'ek', api:(typeof API!=='undefined'?API:''), versie:'0.440.0', versieSleutel:'ek',
       token:tk, pid:function(){ try{ return (typeof STATE_CODE!=='undefined'&&STATE_CODE)||''; }catch(e){ return ''; } },
       hdr:function(){ return window._ekAuthHeaders?window._ekAuthHeaders():Promise.resolve({}); },
       mag:function(){ try{ return !!(EK_IS_OEKENE||EK_IS_ADV) && !!tk(); }catch(e){ return false; } },
@@ -1562,6 +1568,65 @@ document.addEventListener('DOMContentLoaded', function(){ try{ if(window.EC_LANG
           if(s.tab && window._ekTabZet && String(window._EK_TAB||'2')!==String(s.tab)) window._ekTabZet(String(s.tab), false); }
         try{ if(s.v && window._ekEcs && window._ekEcs.varNu && window._ekEcs.naarVariant && window._ekEcs.varNu()!==+s.v) window._ekEcs.naarVariant(+s.v); }catch(e){} }) }); }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+</script>
+<script>
+/* ek.html v0.440.0 (Johan 31-12): CX BIJ HET WERKEN MET VARIANTEN
+   (1) SCHERMGEHEUGEN — «Als je bijwerkt of een scherm ververst, dan springen we nooit terug naar hetzelfde scherm»: per dossier en per tabblad
+       (sessionStorage EK_SCHERM_<token>) onthouden we tab, invoerstap, variant en scrollpositie. Na verversen (F5), «Bijwerken» of een herteken
+       zetten we dat scherm terug en bewaken we het enkele seconden (tot de gebruiker zelf iets doet).
+   (2) START IN STUDIO — «als het project in de fase van varianten zit, zou de studie de startpagina moeten zijn»: een dossier in de fase offerte
+       of later opent meteen het resultaat op Offerte › STUDIO (ECS; anders Offerte › Offertes), zonder «Toon mijn resultaat». Er wordt niet
+       opnieuw gesimuleerd: de rekencache van de server levert de cellen. Een link met ?tab=… gaat voor, het schermgeheugen gaat daar weer voor. */
+(function(){
+  var Q=null; try{ Q=new URLSearchParams(location.search); }catch(e){}
+  function tk(){ var t=''; try{ t=(typeof TOKEN!=='undefined'&&TOKEN)||''; }catch(e){} return t||(Q&&Q.get('case'))||''; }
+  function el(id){ return document.getElementById(id); }
+  function sk(){ var t=tk(); return t?('EK_SCHERM_'+t):''; }
+  function lees(){ var k=sk(); if(!k) return null; try{ var o=JSON.parse(sessionStorage.getItem(k)||'null'); if(o && o.s && (Date.now()-(+o.ts||0))<12*3600e3) return o; }catch(e){} return null; }
+  function schrijf(o){ var k=sk(); if(!k) return; try{ sessionStorage.setItem(k, JSON.stringify(o)); }catch(e){} }
+  function adv(){ try{ return !!(EK_IS_OEKENE||EK_IS_ADV) && !EK_KLANTVIEW; }catch(e){ return false; } }
+  function dashZicht(){ var d=el('dash'); return !!(d && !d.classList.contains('hidden')); }
+  function intakeZicht(){ var i=el('intake'); return !!(i && !i.classList.contains('hidden')); }
+  var userTs=0, t0=Date.now();
+  ['pointerdown','keydown','wheel','touchstart'].forEach(function(ev){ window.addEventListener(ev, function(e){ if(e && e.isTrusted!==false) userTs=Date.now(); }, true); });
+  var START=lees(), urlTab=!!(Q && Q.get('tab'));
+  window._EK_SCHERM_ANKER=!!START;   // de handler van ?tab=… (v0.331.0) wijkt dan voor het geheugen
+  var klaar=false, bewaakTot=0, bewaakSinds=0, doel=null;
+  function gelijk(a, b){ if(!a || !b) return false; if(!!+a.inv !== !!+b.inv) return false; if(+a.inv) return String(a.stap)===String(b.stap);
+    if(String(a.tab||'2')!==String(b.tab||'2')) return false; if(b.v && a.v && +a.v!==+b.v) return false; return true; }
+  function nu(){ try{ return window._ekScherm?window._ekScherm():null; }catch(e){ return null; } }
+  function zet(D){ var s=nu(); try{ if(D.s && window._ekZetScherm && !gelijk(s, D.s)) window._ekZetScherm(D.s); }catch(e){}
+    try{ if(D.s && !+D.s.inv && D.s.tab==='e' && String(window._EK_TAB||'')!=='e' && Date.now()-bewaakSinds>1500){ D.s.tab='4'; } }catch(eT){}   // geen STUDIO (geen ECS) → Offertes
+    try{ var y=+D.y||0; if(Math.abs((window.scrollY||0)-y)>40) window.scrollTo(0, y); }catch(e2){} }
+  window._ekSchermBewaak=function(D, ms){ if(!D || !D.s) return; doel={ s:Object.assign({}, D.s), y:+D.y||0 }; bewaakSinds=Date.now(); bewaakTot=Date.now()+(ms||8000); zet(doel); };
+  function bewaarNu(){ try{ if(!klaar || !sk() || !window._ekScherm) return; if(window._EK_LAAD_BEZIG) return; if(window._ekBijwerk && window._ekBijwerk.bezig()) return;
+      if(Date.now()<bewaakTot) return; if(!dashZicht() && !intakeZicht()) return; var s=nu(); if(!s) return; schrijf({ s:s, y:Math.round(window.scrollY||0), ts:Date.now() }); }catch(e){} }
+  setInterval(bewaarNu, 1000);
+  window.addEventListener('pagehide', bewaarNu); window.addEventListener('beforeunload', bewaarNu);
+  // bewaken: verschuift het scherm zonder handeling van de gebruiker (herteken, rooster, varianten), dan terugzetten
+  setInterval(function(){ if(!doel || Date.now()>bewaakTot) return; if(userTs>bewaakSinds){ bewaakTot=0; doel=null; return; } if(window._EK_LAAD_BEZIG) return;
+    var s=nu(); if(!gelijk(s, doel.s) || Math.abs((window.scrollY||0)-doel.y)>120) zet(doel); }, 400);
+  function fase(){ try{ var L=window._EK_LEVENS; return String((L&&L.stap)||'').toLowerCase(); }catch(e){ return ''; } }
+  function variantFase(){ return /^(offerte|besproken|getekend|uitvoering|besteld|sturing)/.test(fase()); }
+  // openen van het dossier
+  var iv=setInterval(function(){ try{
+    if(klaar){ clearInterval(iv); return; }
+    if(Date.now()-t0>90000 || (userTs>t0 && Date.now()-userTs<60000 && !START)){ klaar=true; clearInterval(iv); return; }   // de gebruiker is zelf bezig
+    if(!tk() || !adv() || window._EK_LAAD_BEZIG) return;
+    var D=START;
+    if(dashZicht()){ klaar=true; clearInterval(iv);
+      if(D && !+D.s.inv) window._ekSchermBewaak(D, 9000);
+      else if(!D && !urlTab && variantFase()) window._ekSchermBewaak({ s:{ inv:0, tab:'e' }, y:0 }, 6000);
+      return; }
+    if(!intakeZicht()) return;
+    if(D && +D.s.inv){ klaar=true; clearInterval(iv); window._ekSchermBewaak(D, 6000); return; }
+    var wil=(D && !+D.s.inv) || (!D && variantFase()); if(!wil) return;
+    var bs=el('btn-start'), K=null; try{ K=window._ekKompasNu?window._ekKompasNu():null; }catch(eK){}
+    if(!bs || bs.disabled || !(K && K.st && K.st.data)) return;
+    if(!D && !(K.st.advies)) return;   // nog nooit een resultaat getoond → niet automatisch
+    if(!bs._ekAuto){ bs._ekAuto=1; try{ bs.click(); }catch(eC){} }
+  }catch(e){} }, 700);
 })();
 </script>
 <script>
@@ -1583,7 +1648,7 @@ document.addEventListener('DOMContentLoaded', function(){ try{ if(window.EC_LANG
       b.addEventListener('click', function(ev){ var x=ev.target.closest&&ev.target.closest('[data-bw]'); if(!x) return; if(x.getAttribute('data-bw')==='ok') run(); else { verborgen=sig(); teken(); } });
       document.body.appendChild(b); }
     var h=bezig?'<span style="flex:1;min-width:200px">⏳ Bijwerken… '+esc(bezig)+'</span>'
-      :'<span style="flex:1;min-width:200px">🔄 <b>Nog niet doorgerekend:</b> '+K.map(function(k){ return esc(L[k].label); }).join(' · ')+'<br><span style="font-size:12px;color:#5A6577">Kost en marge zijn al bijgewerkt. «Bijwerken» rekent besparing, rendement en terugverdientijd door en bewaart het dossier.</span></span>'+
+      :'<span style="flex:1;min-width:200px">🔄 <b>Nog niet doorgerekend:</b> '+K.map(function(k){ return esc(L[k].label); }).join(' · ')+'<br><span style="font-size:12px;color:#5A6577">Kost, marge en de terugverdientijd in de studio zijn al bijgewerkt (op de vorige besparing). «Bijwerken» rekent de besparing en het rendement exact door en bewaart het dossier.</span></span>'+
         '<button type="button" data-bw="ok" style="font:inherit;font-size:13px;padding:6px 14px;border-radius:999px;border:0;background:#1F3A5F;color:#fff;cursor:pointer;font-weight:700">Bijwerken</button><button type="button" data-bw="x" title="Verbergen tot er iets nieuws bij komt" style="font:inherit;border:0;background:none;cursor:pointer;font-size:15px">✕</button>';
     if(b._h!==h){ b._h=h; b.innerHTML=h; } }
   function voeg(k, label, fn){ if(!k || typeof fn!=='function') return; var nieuw=!L[k] || L[k].label!==label; L[k]={ label:String(label||k), fn:fn, ts:Date.now() }; if(nieuw) teken(); }
@@ -1592,7 +1657,7 @@ document.addEventListener('DOMContentLoaded', function(){ try{ if(window.EC_LANG
   function heeft(pre){ return Object.keys(L).filter(function(k){ return past(k, pre); }); }
   // v0.429.1 (Johan 29-12): na «Bijwerken» terug naar hetzelfde scherm (tab, invoerstap, variant) en dezelfde scrollpositie
   function schermBewaar(){ try{ return { s:(window._ekScherm?window._ekScherm():null), y:window.scrollY||0 }; }catch(e){ return null; } }
-  function schermTerug(B){ if(!B) return; var zet=function(){ try{ if(B.s && window._ekZetScherm) window._ekZetScherm(B.s); }catch(e){} try{ window.scrollTo(0, B.y); }catch(e2){} }; setTimeout(zet, 150); setTimeout(function(){ try{ if(Math.abs((window.scrollY||0)-B.y)>40) window.scrollTo(0, B.y); }catch(e){} }, 900); }
+  function schermTerug(B){ if(!B) return; try{ if(window._ekSchermBewaak && B.s){ window._ekSchermBewaak(B, 10000); return; } }catch(eSb){}   /* v0.440.0: bewaakt het scherm tot de gebruiker zelf iets doet */ var zet=function(){ try{ if(B.s && window._ekZetScherm) window._ekZetScherm(B.s); }catch(e){} try{ window.scrollTo(0, B.y); }catch(e2){} }; setTimeout(zet, 150); setTimeout(function(){ try{ if(Math.abs((window.scrollY||0)-B.y)>40) window.scrollTo(0, B.y); }catch(e){} }, 900); }
   window._ekSchermBewaar=schermBewaar; window._ekSchermTerug=schermTerug;
   async function run(pre){ if(bezig) return false; if(!master()){ try{ window.ECSamen && window.ECSamen.tik(); }catch(e){} return false; } var _SB=schermBewaar();
     var K=Object.keys(L).filter(function(k){ return past(k, pre); }).sort(function(a,b){ return (a==='invoer'||a==='cfg'||a==='kern'?-1:0)-(b==='invoer'||b==='cfg'||b==='kern'?-1:0); });
@@ -4002,6 +4067,11 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
   function _ekStuCel(){ try{ var hl=window._EK_HERO_LAST; if(hl&&hl.c) return hl.c; }catch(e0){} try{ var S=window._ekSelectie?window._ekSelectie():null; if(S&&S.cel) return S.cel; }catch(e){} var H=(typeof HM!=='undefined')?HM:null; return H&&(H.sel||H.best); }   // v0.168.0: eerst de cel van de antwoordkaart
   // v0.163.0: onbalans-extra ophalen als belofte (tab Sturing + A4). Resolve → {extra} | {fout} | null (geen batterij).
   var _ekOnbProm={};
+  /* v0.440.0 (Johan 31-12: «minder overbodige rekensessies»): eerst stil uit de rekencache van de server (± 0,2 s); enkel wat echt nog niet berekend is komt op «Bijwerken» */
+  var _ekOnbProbed={};
+  function _ekOnbProbe(a, fnEcht){ try{ var B=window._ekBijwerk; if(!B || B.heeft('onb').length) return; var k=_ekOnbKc(a); if(_ekOnbProbed[k]==='bezig') return;
+      if(_ekOnbProbed[k]==='mis'){ B.voeg('onb', 'onbalans-opbrengst van de gekozen combinatie (± 20 s)', fnEcht); return; }
+      _ekOnbProbed[k]='bezig'; _ekOnbHaal(a, true).then(function(r){ if(r && r.cache_mis){ _ekOnbProbed[k]='mis'; if(!B.heeft('onb').length) B.voeg('onb', 'onbalans-opbrengst van de gekozen combinatie (± 20 s)', fnEcht); } else { _ekOnbProbed[k]='ok'; B.weg('onb'); } }, function(){ _ekOnbProbed[k]='mis'; }); }catch(e){} }
   // v0.178.0 (Johan 03-11): BANKCIJFERS — één bron voor A4 en tab Dossiers. Lening = investering PV + batterij (bruto, 100 %),
   //   bedrijf 7 j · 4,5 %, particulier 10 j · 3,5 %. Besparing = jaar 1 van het plan NA sturingskost/exploitatie (zoals het energierapport
   //   en «Je profiel verdient meer»), mét de domme pieken bij «laden met verzwaring»; gemiddelde over de looptijd uit het meerjarenmodel.
@@ -4155,21 +4225,21 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
   }catch(e){} }
   setInterval(_ekCtlToon, 4000);
   function _ekVglBody(){ try{ var o=_onbRefV(); return o ? { vgl_laden:'verzwaring', onb_ref:o } : { vgl_laden:(EK_VGL==='verzwaring'?'verzwaring':'') }; }catch(e){ return {}; } }   // v0.177.0: rapport = rooster (onbeheerste referentie)
-  function _ekOnbHaal(a){ if(!a || !window._RAP_PAYLOAD) return Promise.resolve(null);
+  function _ekOnbHaal(a, alleenCache){ if(!a || !window._RAP_PAYLOAD) return Promise.resolve(null);   /* v0.440.0: alleenCache → server ?cache=1, geen simulatie */
     var pv=Math.round(_anchorKwp(a)||0), kw=Math.round(+a.battKw||0), kwh=Math.round(+a.battKwh||0), k=_ekOnbKc(a), m=_ekOnbMap()||{};
     // v0.186.0: ook zonder batterij en zolang de rapport-besparing (één simulatie) van deze combinatie + vergelijking ontbreekt
     // v0.192.0: ook een offerte-cel — met de invoer van de offerte (vroeger: onbalans en besparing van het advies → A4 ≠ offerterapport)
     if(!(pv>0||kwh>0)) return Promise.resolve(null); if(m[k] && m[k].extra!=null && _ekRapBesp(a)) return Promise.resolve(m[k]);
-    if(_ekOnbProm[k]) return _ekOnbProm[k];
+    if(_ekOnbProm[k]) return _ekOnbProm[k]; var _mis=false;
     var P=window._RAP_PAYLOAD, _Psig=''; try{ _Psig=JSON.stringify(P); }catch(eS){} _ekOnbBezig[k]=Date.now(); _ekOnbSig='';   // v0.361.2: starttijd (waakhond)
     var _zelfde=function(){ if(window._RAP_PAYLOAD===P) return true; try{ return !!_Psig && JSON.stringify(window._RAP_PAYLOAD)===_Psig; }catch(eZ){ return false; } };   // v0.312.0: zelfde invoer, nieuw object (rooster herrekend) → resultaat niet weggooien
     var _offB=null; try{ if(a._offId && window._ekOffOpt){ var _oo=window._ekOffOpt(a._offId,''); _offB=(_oo&&_oo.body)||null; } }catch(eOb){}
     var body=Object.assign({}, P, { pv_kwp:pv, batt_kw:kw, batt_kwh:kwh }, _ekVglBody(), _offB||{});
-    _ekOnbProm[k]=fetch(API+'/api/energiekompas/bedrijf-rapport',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) })
+    _ekOnbProm[k]=fetch(API+'/api/energiekompas/bedrijf-rapport'+(alleenCache?'?cache=1':''),{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) })
       .then(function(r){ return r.json().catch(function(){ return {}; }); })
-      .then(function(j){ if(j&&j.ok && _zelfde()) window._ekOnbBewaar(body,j,a); else if(_zelfde()){ var mm=_ekOnbMap(); if(mm) mm[k]={ fout:true }; } })
-      .catch(function(){ var mm=_ekOnbMap(); if(mm && _zelfde()) mm[k]={ fout:true }; })
-      .then(function(){ delete _ekOnbBezig[k]; delete _ekOnbProm[k]; _ekOnbSig=''; try{ _ekStuBesp(); }catch(e){} var mm=_ekOnbMap(); return (mm&&mm[k])||null; });
+      .then(function(j){ if(j && j.cache_mis){ _mis=true; return; } if(j&&j.ok && _zelfde()) window._ekOnbBewaar(body,j,a); else if(_zelfde() && !alleenCache){ var mm=_ekOnbMap(); if(mm) mm[k]={ fout:true }; } })
+      .catch(function(){ if(alleenCache){ _mis=true; return; } var mm=_ekOnbMap(); if(mm && _zelfde()) mm[k]={ fout:true }; })
+      .then(function(){ delete _ekOnbBezig[k]; delete _ekOnbProm[k]; _ekOnbSig=''; try{ _ekStuBesp(); }catch(e){} if(_mis) return { cache_mis:true }; var mm=_ekOnbMap(); return (mm&&mm[k])||null; });
     return _ekOnbProm[k]; }
   function _ekStuBesp(){ var box=$('stu-besp'); if(!box) return;
     var H=(typeof HM!=='undefined')?HM:null, a=_ekStuCel(), L=(typeof _ekL3==='function')?_ekL3:function(n){return n;};
@@ -4197,7 +4267,7 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
   //   financieel.onbalans_extra_jaar van het rapport van die combinatie). Nog niet opgehaald → één keer ophalen (± 20 s).
   window._ekOnbExtra=function(c){ try{ if(!c || _ekIsPart()) return { x:0 }; var K=_ekKern(c), o=(_ekOnbMap()||{})[_ekOnbKc(c)]||null;
     var x=Math.round(Math.max(+(K&&K.onb&&K.onb.extra)||0, +(o&&o.extra)||0)), laad=!(o && (o.extra!=null || o.fout)) && !!window._RAP_PAYLOAD;
-    if(laad){ if(window._ekSimManueel && window._ekSimManueel()){ if(window._ekBijwerk && !window._ekBijwerk.heeft('onb').length) window._ekBijwerk.voeg('onb', 'onbalans-opbrengst van de gekozen combinatie (± 20 s)', function(){ return _ekOnbHaal(c); }); } else _ekOnbHaal(c); } return { x:x, laad:laad }; }catch(e){ return { x:0 }; } };   /* v0.432.0 */
+    if(laad){ if(window._ekSimManueel && window._ekSimManueel()){ _ekOnbProbe(c, function(){ return _ekOnbHaal(c); }); } else _ekOnbHaal(c); } return { x:x, laad:laad }; }catch(e){ return { x:0 }; } };   /* v0.432.0 */
   window._ekOnbOpnieuw=function(){ try{ var a=_ekStuCel(); if(!a) return; var m=_ekOnbMap(); if(m) delete m[_ekOnbKc(a)]; _ekOnbSig=''; _ekStuBesp(); }catch(e){} };
   // v0.361.2 (Johan 20-12): ONBALANS ALTIJD OPHALEN — niet enkel als de tab Sturing open staat: voor de gekozen combinatie meteen berekenen
   //   (nodig voor basis/pro in de offerte); waakhond: hangt een berekening langer dan 75 s, dan opnieuw (max. 3 pogingen); komt ze binnen, dan tekent de tab ECS opnieuw.
@@ -4207,7 +4277,7 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
     if(o && (o.extra!=null || o.fout)){ if(!_ekOnbHad[k]){ _ekOnbHad[k]=1; try{ if(window._ekEcs && window._ekEcs.herteken) window._ekEcs.herteken(); }catch(eH){} } return; }
     _ekOnbHad[k]=0;
     if(_ekOnbBezig[k]){ if(nu-(+_ekOnbBezig[k]||nu)>75000 && (_ekOnbTry[k]||0)<3){ delete _ekOnbBezig[k]; delete _ekOnbProm[k]; } else return; }
-    if((_ekOnbTry[k]||0)>=3) return; if(window._ekSimManueel && window._ekSimManueel()){ if(window._ekBijwerk && !window._ekBijwerk.heeft('onb').length) window._ekBijwerk.voeg('onb', 'onbalans-opbrengst van de gekozen combinatie (± 20 s)', function(){ var a2=_ekStuCel(); return a2?_ekOnbHaal(a2):Promise.resolve(); }); return; }   /* v0.432.0: manueel → via «Bijwerken» */
+    if((_ekOnbTry[k]||0)>=3) return; if(window._ekSimManueel && window._ekSimManueel()){ _ekOnbProbe(a, function(){ var a2=_ekStuCel(); return a2?_ekOnbHaal(a2):Promise.resolve(); }); return; }   /* v0.432.0: manueel → via «Bijwerken» */
     _ekOnbTry[k]=(_ekOnbTry[k]||0)+1; _ekOnbHaal(a); }
   try{ setInterval(function(){ try{ _ekStuBesp(); }catch(e){} try{ _ekInvOffNoot(); }catch(e2){} try{ _ekOnbAuto(); }catch(e3){} }, 1200); }catch(e){}
   // v0.169.0: tab Pas aan — de gekozen offerte bovenaan (de tabel eronder rekent met onze richtprijzen)
@@ -8354,13 +8424,14 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
   window._ekVarCel=function(o){ var pl=window._ekPleinenVan?window._ekPleinenVan(o.rows||[]):null, P=window._ekPalenVan?window._ekPalenVan(pl||[]):{ac:0,dc:0};
     return _offSimCel({ pv:+o.pv||0, kw:+o.kw||0, kwh:+o.kwh||0, evRows:(o.rows||[]), prijsPvBatt:0, prijsLp:0, totaal:null }).then(function(c){ if(!c) return null;
       c._offData={ pv_kwp:+o.pv||0, batt_kw:+o.kw||0, batt_kwh:+o.kwh||0, ac:P.ac, dc:P.dc, ev_rows:(o.rows||[]) }; c._varCel=true; try{ window._ekCelInRooster&&window._ekCelInRooster(c); }catch(e){} return c; }); };
-  function _offSimCel(pr){
+  function _offSimCel(pr, alleenCache){   /* v0.440.0: alleenCache → server ?cache=1 (geen simulatie; null als het nog niet berekend is) */
+    var _cq=alleenCache?'?cache=1':'';
     var body=Object.assign({}, window._RAP_PAYLOAD||{}, { pv_kwp:pr.pv, batt_kw:pr.kw, batt_kwh:pr.kwh });
     if(pr.kwh>0){ if(pr.rte>0) body.rte_pct=pr.rte; if(pr.dod>0) body.dod_pct=pr.dod; }
     if(pr.dcbKwh>0){ body.dc_buffer_kwh=pr.dcbKwh; body.dc_buffer_kw=(pr.dcbKw>0?pr.dcbKw:pr.dcbKwh); }   // v0.127.0: DC-laadbuffer (server 15.359.0)
     if(Array.isArray(pr.evRows) && window._ekPleinenVan){ var _plV=window._ekPleinenVan(pr.evRows); if(_plV) body.pleinen=_plV; }   // v0.345.0: laadplein van deze variant/offerte
-    var _refP=(Array.isArray(pr.evRows) && body.pleinen)?_post('/api/energiekompas/bedrijf-cel', Object.assign({}, body, { pv_kwp:0, batt_kw:0, batt_kwh:0, pleinen:body.pleinen.map(function(q){ var r=Object.assign({}, q); delete r.net_begrensd; delete r.net_kva; return r; }) })).catch(function(){ return null; }):Promise.resolve(null);   // v0.345.1: referentie = zelfde plein zonder installatie · v0.439.0 (nazicht 31-12, Spar): de referentie laadt ONBEGRENSD (laden zonder installatie = aansluiting verzwaren); met «laden binnen het toegangsvermogen» liep de referentie zonder batterij grotendeels mis → laadkost zonder installatie € 2.828 i.p.v. € 18.551 → nettomarge laadplein € 15.723 te hoog
-    return Promise.all([_post('/api/energiekompas/bedrijf-cel', body), _refP]).then(function(JJ){ var j=JJ[0], jr=JJ[1], _rE=(jr&&jr.ok&&jr.cel)?{ kost:+jr.cel.kost||0, netk:(jr.cel.netk!=null?+jr.cel.netk:null) }:null;
+    var _refP=(Array.isArray(pr.evRows) && body.pleinen)?_post('/api/energiekompas/bedrijf-cel'+_cq, Object.assign({}, body, { pv_kwp:0, batt_kw:0, batt_kwh:0, pleinen:body.pleinen.map(function(q){ var r=Object.assign({}, q); delete r.net_begrensd; delete r.net_kva; return r; }) })).catch(function(){ return null; }):Promise.resolve(null);   // v0.345.1: referentie = zelfde plein zonder installatie · v0.439.0 (nazicht 31-12, Spar): de referentie laadt ONBEGRENSD (laden zonder installatie = aansluiting verzwaren); met «laden binnen het toegangsvermogen» liep de referentie zonder batterij grotendeels mis → laadkost zonder installatie € 2.828 i.p.v. € 18.551 → nettomarge laadplein € 15.723 te hoog
+    return Promise.all([_post('/api/energiekompas/bedrijf-cel'+_cq, body), _refP]).then(function(JJ){ var j=JJ[0], jr=JJ[1]; if(alleenCache && ((j&&j.cache_mis) || (jr&&jr.cache_mis))) return null; var _x0=0, _rE=(jr&&jr.ok&&jr.cel)?{ kost:+jr.cel.kost||0, netk:(jr.cel.netk!=null?+jr.cel.netk:null) }:null;
       if(!(j&&j.ok&&j.cel)) return null;
       if(Array.isArray(pr.evRows) && !(pr.prijsLp>0) && pr.prijsPvBatt>0 && +j.cel.capex_laadpalen>0){ var _lpC=Math.min(+j.cel.capex_laadpalen, pr.prijsPvBatt); pr=Object.assign({}, pr, { prijsLp:_lpC, prijsPvBatt:pr.prijsPvBatt-_lpC }); }   // v0.345.0: totaal van de offerte bevat de palen al → niet dubbel
       var c=j.cel, besp=(HM&&HM.refKost!=null)?(HM.refKost-c.kost):null, bespNet=(HM&&HM.refNetk!=null&&c.netk!=null)?(HM.refNetk-c.netk):null;
@@ -8537,7 +8608,7 @@ var EK_KLANTVIEW=false;   // v0.30.0 (Johan): adviseur kan wisselen tussen de ad
     BEZIG=true;
     var _mis=0; for(var i=0;i<L.length;i++){ var k=sleutel(L[i]); if(CEL[k]!==undefined) continue;
       var _ck=_offCacheKey(L[i]), c=null; try{ var _cs=_ck?JSON.parse(localStorage.getItem(_ck)||'null'):null; if(_cs && _cs.c && (Date.now()-(+_cs.t||0))<7*864e5) c=_cs.c; }catch(eC){ c=null; }   // v0.169.0: bewaarde offerte-cel (max. 7 dagen) → meteen «Je offerte»
-      if(!c && alleenCache){ _mis++; continue; } if(!c) st('⏳ '+L3('Offerte ','Offre ','Offer ')+(i+1)+'/'+L.length+L3(' wordt doorgerekend…',' en calcul…',' being calculated…'));
+      if(!c && alleenCache){ try{ c=await _offSimCel(pr(L[i].data||{}), true); if(c && _ck){ try{ localStorage.setItem(_ck, JSON.stringify({ t:Date.now(), c:c })); }catch(eS2){} } }catch(eQ){ c=null; } if(!c){ _mis++; continue; } }   /* v0.440.0: eerst stil uit de rekencache */ if(!c) st('⏳ '+L3('Offerte ','Offre ','Offer ')+(i+1)+'/'+L.length+L3(' wordt doorgerekend…',' en calcul…',' being calculated…'));
       if(!c){ c=await _offSimCel(pr(L[i].data||{})); if(c && _ck){ try{ localStorage.setItem(_ck, JSON.stringify({ t:Date.now(), c:c })); }catch(eS){} } }
       if(c){ c._offData=L[i].data; c._offId=L[i].id; } CEL[k]=c||null; tabel(); try{ window._ekEcs && window._ekEcs.herteken && window._ekEcs.herteken(); }catch(eH){} try{ window._ekOffHmSync && window._ekOffHmSync(); }catch(eHm){} }   // v0.390.0: variantkaarten krijgen de kerncijfers van de offerte
     BEZIG=false; st(''); tabel();
@@ -13350,6 +13421,7 @@ window._ekAmb=(function(){
       '<div class="std-rij"><span>Kostprijs (incl. '+pc(K.onvP/100)+' onvoorzien)</span><b>'+eur(K.kostIncl)+'</b></div>'+
       '<div class="std-rij"><span>Totale marge ECS</span><b id="std-marge" style="color:'+(mV<0.1?'#B23':(mV<0.18?'#B45309':'#1E7B4A'))+'">'+eur(vk-K.kostIncl)+' · '+pc(mV)+'</b></div>'+
       '<div class="std-br" id="std-marge-u" style="padding:2px 0 4px">gemiddelde van '+esc(margeUitleg(K,vk))+(P.rijen.some(function(r){ return r[6].eigen; })?' · lijnen met eigen marge':'')+'</div>'+
+      (function(){ var KO=null; try{ KO=offKpi(s,c,d,o,P); }catch(eT){} return '<div class="std-rij" title="Live: rekent met de besparing van de laatste berekening. Kost, marge en korting veranderen de besparing niet, enkel de terugverdientijd."><span>Terugverdientijd (live)</span><b id="std-tvt">'+tvtTxt(KO)+'</b></div><div class="std-br" id="std-tvt-u" style="padding:0 0 4px">'+esc(tvtUitleg(s,c,KO))+'</div>'; })()+   /* v0.440.0 (Johan 31-12): payback meteen bij kost en marge */
       (function(){ var h='', T=prijsToets(s,c,o,P,vk), V=ecsVarianten(s,c,d,o,P);   // v0.361.0
         if(T && (T.pv!=null || T.bat!=null)) h+='<div class="std-br" style="padding:4px 0;'+((T.pvT||T.batT)?'color:#B23':'')+'"><b>Prijstoets markt (C2)</b>: '+(T.pv!=null?'PV '+eur(T.pv)+'/kWp (markt ± '+eur(MARKT_REF.pv_kwp)+')':'')+(T.pv!=null&&T.bat!=null?' · ':'')+(T.bat!=null?'batterijsysteem '+eur(T.bat)+'/kWh (markt ± '+eur(MARKT_REF.bat_kwh)+', incl. omvormer, bord en studies)':'')+((T.pvT||T.batT)?' — meer dan 10 % boven de markt: kijk bord, marge en studieposten na':' — ok')+'</div>';
         if(+s.hyb<100 && o.hyb.length) h+='<div class="std-br" style="padding:2px 0;color:#B45309"><b>R23</b>: '+(100-s.hyb)+' % van de PV op stringomvormers. Nieuwe PV hoort op de MPPT van de hybride; stringomvormers enkel als de MPPT vol zit, de strings niet passen of de afstand te groot is.</div>';
@@ -13401,9 +13473,14 @@ window._ekAmb=(function(){
         '<label style="white-space:nowrap">Rekenwijze <select data-k="methode" style="font-size:12px"><option value=""'+(s.methode!=='oud'?' selected':'')+'>catalogus (nieuw)</option><option value="oud"'+(s.methode==='oud'?' selected':'')+'>ontwerplogica (oud)</option></select></label></p></div>';
     return h; }
   // live: enkel het prijsvak bijwerken terwijl je typt (volledige render bij «change»)
+  /* v0.440.0: terugverdientijd live in het prijsvak — lokaal (geen simulatie), op de besparing van de laatste berekening */
+  function tvtTxt(KO){ return (KO && KO.tvt!=null && isFinite(KO.tvt))?(f1(KO.tvt)+' jaar'):'—'; }
+  function tvtUitleg(s, c, KO){ if(!KO || !(KO.besp>0)) return 'nog geen besparing berekend voor deze combinatie'; var ex=true; try{ ex=celKlopt(s,c) && !(c && c._interp && !c._exact); }catch(e){} return 'op '+eur(KO.besp)+' besparing per jaar'+(ex?'':' (geschat — «Bijwerken» rekent de combinatie exact)')+'; kost en marge veranderen enkel de terugverdientijd'; }
+  var TVT_T=0;
   function studioLive(){ try{ var s=S(), c=combo(); if(!c) return; var d=dossier(), o=ontwerp(s,c,d), P=prijsOL(s,c,d,o); if(!P.kat) return; var K=P.kat, vk=vkVan(s,c,o,P), mV=vk>0?(vk-K.kostIncl)/vk:0, pc=function(x){ return (Math.round(x*1000)/10).toLocaleString('nl-BE')+' %'; };
       var a=el('std-prijs'); if(a) a.textContent=eur(vk); var b=el('std-marge'); if(b){ b.textContent=eur(vk-K.kostIncl)+' · '+pc(mV); b.style.color=(mV<0.1?'#B23':(mV<0.18?'#B45309':'#1E7B4A')); }
       var t=el('std-tov'); if(t && !(s.eind!==''&&num(s.eind)>0)) t.textContent=(Math.abs(vk-K.advP)<1?'= advies volgens de methode':(vk>K.advP?'+ ':'− ')+eur(Math.abs(vk-K.advP))+' t.o.v. advies '+eur(K.advP));
+      if(el('std-tvt')){ clearTimeout(TVT_T); TVT_T=setTimeout(function(){ try{ var KO=offKpi(s,c,d,o,P), tv=el('std-tvt'), tu=el('std-tvt-u'); if(tv) tv.textContent=tvtTxt(KO); if(tu) tu.textContent=tvtUitleg(s,c,KO); }catch(eTv){} }, 150); }   /* v0.440.0 */
       var g=el('std-balk'); if(g) g.style.width=Math.max(0,Math.min(100,mV/0.45*100))+'%'; var m=el('std-mg-v'); if(m) m.textContent=pc(K.mG); var u=el('std-marge-u'); if(u) u.textContent='gemiddelde van '+margeUitleg(K,vk)+(P.rijen.some(function(r){ return r[6].eigen; })?' · lijnen met eigen marge':''); }catch(e){} }
   // ── v0.343.0: OFFERTEKAARTEN — elke variant als kaart bovenaan de tab, met «Open», «⧉ Variant hiervan» en «＋ Nieuwe variant»
   function varLijst(s){ var m={}, cur=Math.max(1,Math.round(+s.variant||1)); ecsOffAlle().forEach(function(x){ var n=varVan(x.data&&x.data.referentie); if(!m[n]) m[n]={ n:n, off:x }; }); if(!m[cur]) m[cur]={ n:cur, off:null };
@@ -13540,6 +13617,7 @@ window._ekAmb=(function(){
     bewaar(s); vmSluit();
     var kies=function(){ if(Array.isArray(V.rows) && window._ekVarCel && simMan()){ var bmM=(V.ro.battMap&&V.ro.battMap[V.ry])||((+V.ry>0&&+V.ry<100000)?{ kw:Math.round(+V.ry/2), kwh:+V.ry }:{ kw:0, kwh:0 }); bwVoeg('herst'+V.nv, VL(V.nv)+': nieuwe variant met eigen laadplein doorrekenen', function(){ return window._ekVarCel({ pv:+V.cx||0, kw:+bmM.kw||0, kwh:+bmM.kwh||0, rows:V.rows }).then(function(){ var k2=el('sec-ecs'); if(k2) k2._sig=''; render(); }); }); var kV=el('sec-ecs'); if(kV) kV._sig=''; render(); return; }   /* v0.432.0 */
       if(Array.isArray(V.rows) && window._ekVarCel){ var bm=(V.ro.battMap&&V.ro.battMap[V.ry])||((+V.ry>0&&+V.ry<100000)?{ kw:Math.round(+V.ry/2), kwh:+V.ry }:{ kw:0, kwh:0 });   // eigen laadplein → exact met dat plein
+        { var kN=el('sec-ecs'); if(kN) kN._sig=''; try{ render(); }catch(eR){} }   /* v0.440.0 (Johan 31-12): de nieuwe kaart meteen tonen, niet pas na het doorrekenen */
         window._ekVarCel({ pv:+V.cx||0, kw:+bm.kw||0, kwh:+bm.kwh||0, rows:V.rows }).then(function(){ var k2=el('sec-ecs'); if(k2) k2._sig=''; render(); }); return; }
       try{ window._ekKiesCel&&window._ekKiesCel(V.ry, V.cx); }catch(eK){} var k=el('sec-ecs'); if(k) k._sig=''; render(); };
     if(window._EK_OFF_KEUZE){ try{ window._ekTerugNaarVast&&window._ekTerugNaarVast(); }catch(eT){} setTimeout(kies, 400); } else kies();
@@ -14272,7 +14350,7 @@ window._ekAmb=(function(){
   function render(){
     var k=kaart(); if(!k) return; ksLaad(false); k._fout=''; try{ if(window._ekOffRekenen && window._ekOffCelVan && Date.now()-RK_T>10000 && ecsOffAlle().some(function(o){ return !window._ekOffCelVan(o.id) && !window._ekOffArch(o); })){ RK_T=Date.now(); var _rkM=simMan(); setTimeout(function(){ window._ekOffRekenen(_rkM); }, RK_GO?0:1500); RK_GO=true; }   /* v0.432.0: manueel → enkel bewaarde offertecellen */ }catch(eRg){}   /* v0.390.0: offertecellen doorrekenen (kerncijfers zoals het rapport) */ var s=ecsVarSync(S()); ecsAutoVariant(s); varEigenZet(s); if(!VC_INIT && window.HM && combo() && KS.geladen===tok()){ VC_INIT=true; VC_T0=Date.now();    /* v0.374.0: pas na het laden van de serverkeuzes (verse browser: anders variant 1 met standaardwaarden) */ var _vn=Math.max(1,Math.round(+s.variant||1)); if(!offVan(_vn) || vcelVan(s,_vn)) vcelHerstel(s, _vn); } vcelZet(s); vmetaNaam(s); var c=combo(), d=dossier(); hybVolg(s, c); dcVolg(s, c); c=varVolg(s, c, d);   // v0.421.0: de variant volgt de studio/EDIT en krijgt meteen haar eigen cel in het rooster (geschat; exact via «Bijwerken» of bij het sluiten) · v0.300.0 · v0.323.0: variant volgt de gekozen ECS-offerte · v0.368.0: andere combinatie → nieuwe variant
     var _tl=TL(), h='<h2 style="margin:0 0 4px">'+(firmaECS()?'ECS':esc(firma().naam))+' — keuzes per project</h2>'+
-      '<p class="ecs-noot" style="font-size:13px;margin:0 0 6px">Van een combinatie uit het rooster naar een offerte, volgens «Ontwerplogica C&amp;I-installaties v0» (4.4). '+(firmaECS()?'Jan':'De installateur')+' komt op drie momenten aan bod: <b>① de factuur</b>, <b>② de ontwerpkeuze</b> en <b>③ de definitieve offerte</b>. Al de rest beslist het systeem. <i>De keuzes worden in het dossier bewaard.</i> <a href="/apps/ontwerplogica.html" target="_blank" rel="noopener">🧩 Ontwerplogica: vragen, regels en prijzen →</a></p>'+
+      '<p class="ecs-noot" style="font-size:13px;margin:0 0 6px">Werkwijze: <b>① open of maak een variant</b> (⧉ Variant hiervan), <b>② zet kost en marge in de studio</b> — de terugverdientijd volgt live, zonder herberekening — en <b>③ sluit de variant met het slotje</b> (kiezen en bewaren). Enkel wat de besparing verandert (panelen, batterij, omvormers, laadplein) komt op «Bijwerken». Ontwerp volgens «Ontwerplogica C&amp;I-installaties v0» (4.4); de keuzes worden in het dossier bewaard. <a href="/apps/ontwerplogica.html" target="_blank" rel="noopener">🧩 Ontwerplogica: vragen, regels en prijzen →</a></p>'+   /* v0.440.0 (Johan 31-12): tekst volgt de huidige werkwijze met varianten */
       (function(){ var sv=(KS.tok===tok())?KS.server:null; if(KS.fout && KS.tok===tok()) return '<p class="ecs-noot nee" style="margin:0 0 6px">⚠ Keuzes niet bewaard in het dossier ('+esc(KS.fout)+') — ze staan wel in deze browser.</p>'; return sv&&sv.ts?'<p class="ecs-noot ok" style="margin:0 0 6px;font-weight:400">✓ Keuzes bewaard in het dossier · '+new Date(sv.ts).toLocaleString('nl-BE')+(sv.door?' · '+esc(sv.door):'')+'</p>':''; })();
     try{ h+=pdfKnopH(s); }catch(ePk){}   // v0.405.0: «📄 PDF's maken» bovenaan STUDIO
     if(NV_MELD) h+='<div class="ecs-st" style="border-left:4px solid #05B050;background:#F1FAF4;padding:10px 12px"><b>⧉ '+esc(NV_MELD)+'</b> <button type="button" class="ecs-knop" data-act="nv-ok" style="margin:6px 0 0">OK</button></div>';   // v0.368.0
@@ -15484,6 +15562,7 @@ window._ekAmb=(function(){
   // ---------- (6) v0.331.0: ?tab=ecs (of documenten / offertes / een interne code) opent meteen die tab — link in de kostendetail-mail aan Jan
   (function(){ var q=''; try{ q=String(new URLSearchParams(location.search).get('tab')||'').toLowerCase(); }catch(e){} var M={ ecs:'e', studio:'e', docs:'d', documenten:'5', offertes:'4', resultaat:'2' }, code=M[q]||(/^[2rvhl64e5ad]$/.test(q)?q:''); if(!code) return;
     var t0=Date.now(), n=0, iv=setInterval(function(){ try{ if(Date.now()-t0>120000){ clearInterval(iv); return; } var d=el('dash'); if(!d || d.classList.contains('hidden') || !window._ekTabZet || !el('ek-tabbar')) return;
+      if(window._EK_SCHERM_ANKER){ clearInterval(iv); return; }   /* v0.440.0: na verversen gaat het schermgeheugen voor */
       if(String(window._EK_TAB)===code){ if(++n>=3) clearInterval(iv); return; } n=0; window._ekTabZet(code, true); }catch(e){} }, 1000); })();
   setInterval(function(){ try{ teken(false); }catch(e){} try{ var d=el('dash'); if(d && !d.classList.contains('hidden')){ hubTeken(); if(String(window._EK_TAB)==='d') docsTeken(); } }catch(e2){} try{ scenAuto(); }catch(e3){} }, 1500);
   setInterval(function(){ try{ if(intern() && !document.hidden) window._ekLevensHaal(); }catch(e){} }, 120000);
