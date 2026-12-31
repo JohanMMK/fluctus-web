@@ -1,5 +1,6 @@
 /* ============================================================================================================
-   legplan-zon.js v1.2.0 (16-12-2026, Johan) — v1.2.0: o.tussen (energiestromen direct onder het legplan, vóór klok en maand) + o.maxH. v1.1.0: speler meldt het tijdstip (o.opTijd(maand, klokKwartier)) → energiestromen lopen mee.
+   legplan-zon.js v1.3.0 (31-12-2026, Johan) — v1.3.0: LZ.beeld (offerte, rapport) tekent een fijne witte rand rond elk paneel (raster), de speler blijft zoals hij was.
+   v1.2.0 (16-12-2026, Johan) — v1.2.0: o.tussen (energiestromen direct onder het legplan, vóór klok en maand) + o.maxH. v1.1.0: speler meldt het tijdstip (o.opTijd(maand, klokKwartier)) → energiestromen lopen mee.
    v1.0.1 (30-11-2026, Johan) — groene naald in de zon weg.
    v1.0.0 (30-11-2026, Johan) — gedeeld door zonnescan, Energie-Compas (tab Legplan) en het klantrapport.
    - LZ.zon(lat, lon, m): zonnestand per kwartier (standaardtijd UTC+1) op de 15e van maand m: G (gewicht), sa (sin hoogte), az
@@ -69,16 +70,17 @@
   }
   // ── legplan op één moment tekenen (achtergrond + panelen)
   function laadBeeld(data) { if (data._img) return data._img; var im = new Image(); data._img = new Promise(function (ok) { im.onload = function () { ok(im); }; im.onerror = function () { ok(null); }; im.src = data.beeld; }); return data._img; }
-  function tekenMoment(cv, data, img, Z, q, max, dagE) {
+  function tekenMoment(cv, data, img, Z, q, max, dagE, raster) {
     var sc = Math.max(1, Math.min(3, Math.round(900 / Math.max(data.w, data.h) * 10) / 10));
     cv.width = Math.round(data.w * sc); cv.height = Math.round(data.h * sc);
     var x = cv.getContext('2d'); x.imageSmoothingEnabled = true;
     if (img) x.drawImage(img, 0, 0, cv.width, cv.height); else { x.fillStyle = '#3A4150'; x.fillRect(0, 0, cv.width, cv.height); }
-    x.setTransform(sc, 0, 0, sc, 0, 0); x.lineWidth = 0.4; x.strokeStyle = 'rgba(255,255,255,.3)';
+    x.setTransform(sc, 0, 0, sc, 0, 0); x.lineWidth = 0.4; x.strokeStyle = 'rgba(255,255,255,.3)'; x.lineJoin = 'miter';   // v1.3.0: raster = fijne witte rand rond elk paneel (offerte/rapport)
     var so = { O: [0, 0], W: [0, 0], X: [0, 0] }, kw = 0;
     data.panelen.forEach(function (p, i) { var E = dagE[i], e = E ? E[q] : 0, k = p[10] === 'O' ? 'O' : p[10] === 'W' ? 'W' : 'X';
       so[k][0] += e; so[k][1]++; kw += e;
-      x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(p[2], p[3]); x.lineTo(p[4], p[5]); x.lineTo(p[6], p[7]); x.closePath(); x.fillStyle = css(schaal(IJZER, max > 0 ? e / max : 0)); x.fill(); x.stroke(); });
+      x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(p[2], p[3]); x.lineTo(p[4], p[5]); x.lineTo(p[6], p[7]); x.closePath(); x.fillStyle = css(schaal(IJZER, max > 0 ? e / max : 0)); x.fill();
+      if (raster) { x.lineWidth = 2.8 / sc; x.strokeStyle = 'rgba(15,25,55,.45)'; x.stroke(); x.lineWidth = 1.3 / sc; x.strokeStyle = 'rgba(255,255,255,.95)'; } x.stroke(); });   // v1.3.0: wit streepje met een donkere zoom — zichtbaar op lichte én donkere panelen
     x.setTransform(1, 0, 0, 1, 0, 0);
     return so;
   }
@@ -87,7 +89,7 @@
   // statisch beeld (rapport): maand m, klok-kwartier qKlok, schaal max (kW/kWp) → canvas
   function beeld(data, m, qKlok, max) {
     var cv = document.createElement('canvas'), R = dagReeks(data, m), q = (qKlok - 4 * zomeruur(m) + 96) % 96;
-    return laadBeeld(data).then(function (img) { tekenMoment(cv, data, img, R.Z, q, max, R.E); return cv; });
+    return laadBeeld(data).then(function (img) { tekenMoment(cv, data, img, R.Z, q, max, R.E, true); return cv; });   // v1.3.0 (Johan 31-12): in de offerte een wit raster zodat je elk paneel ziet
   }
   function maxOver(data, maanden, qKlokken) { var mx = 0; maanden.forEach(function (m, i) { var R = dagReeks(data, m), q = (qKlokken[i] - 4 * zomeruur(m) + 96) % 96; R.E.forEach(function (E) { if (E[q] > mx) mx = E[q]; }); }); return mx || 1; }
   // ── speler (EC): dag laten lopen, maand kiezen, zon links boven
@@ -132,5 +134,5 @@
     laadBeeld(data).then(function (img) { st.img = img; teken(); if (o.speel !== false) speel(); });
     return { stop: stop, teken: teken, zetMaand: function (m) { st.m = m; $('lz-maand').value = m; teken(); } };
   }
-  window.LZ = { versie: '1.2.0', zon: zon, rb: rb, zomeruur: zomeruur, tekenZon: tekenZon, speler: speler, beeld: beeld, maxOver: maxOver, klok: klok, MND: MND, IJZER: IJZER, grad: grad };
+  window.LZ = { versie: '1.3.0', zon: zon, rb: rb, zomeruur: zomeruur, tekenZon: tekenZon, speler: speler, beeld: beeld, maxOver: maxOver, klok: klok, MND: MND, IJZER: IJZER, grad: grad };
 })();
